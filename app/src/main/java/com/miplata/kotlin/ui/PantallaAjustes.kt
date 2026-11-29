@@ -34,6 +34,7 @@ class AccionesAjustes(
     val reproducirDemo: () -> Unit = {},
     val abrirWebIA: () -> Unit = {}, val avisar: (String) -> Unit = {},
     val abrirTaller: () -> Unit = {},
+    val repartirGastosDesde29: (Boolean) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +108,12 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
             AlertDialog(onDismissRequest = { eligiendoHoraRec = false }, title = { Text("Hora del recordatorio") }, text = { TimePicker(est) },
                 confirmButton = { TextButton(onClick = { a.horaRecordatorio("%02d:%02d".format(est.hour, est.minute)); eligiendoHoraRec = false }) { Text("Listo") } },
                 dismissButton = { TextButton(onClick = { eligiendoHoraRec = false }) { Text("Cancelar") } })
+        }
+
+        Tarjeta {
+            Titulo("Gastos desde el día 29")
+            Subtitulo("Los gastos que anotes desde el 29 se distribuyen en partes iguales entre los días que quedan del período. Los ingresos y el saldo de tus cuentas no cambian.")
+            Interruptor("Repartir los gastos hasta el próximo cobro", S.reparteGastosDesde29, a.repartirGastosDesde29)
         }
 
         Tarjeta {
