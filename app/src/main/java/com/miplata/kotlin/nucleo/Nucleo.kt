@@ -76,7 +76,16 @@ object Nucleo {
 
         fun idxDe(e: Movimiento) = Fechas.dia(e.date) - inicio
         fun gastado(a: Long, b: Long) = S.spent.filter { it.cuentaEnDia && idxDe(it) in a..b }.sumOf { it.amt }
-        val gastoHoy = gastado(hoyIdx.toLong(), hoyIdx.toLong())
+        /* Los gastos desde el 29 se distribuyen desde su fecha hasta el último día del período.
+           Las entradas (amt negativo) y el saldo real siguen usando el movimiento completo. */
+        fun gastoDiario(i: Int): Double = S.spent.filter { it.cuentaEnDia }.sumOf { e ->
+            val k = idxDe(e).toInt()
+            val esFinDeMes = runCatching { java.time.LocalDate.parse(e.date).dayOfMonth >= 29 }.getOrDefault(false)
+            if (S.reparteGastosDesde29 && e.amt > 0 && esFinDeMes && k in 0 until dias && i in k until dias)
+                e.amt / (dias - k)
+            else if (k == i) e.amt else 0.0
+        }
+        val gastoHoy = gastoDiario(hoyIdx)
 
         /* Rendimiento estimado del dinero disponible (Mercado Pago) */
         val tasaD = min(300.0, max(0.0, S.rendTasa))
@@ -105,7 +114,9 @@ object Nucleo {
 
         var acumulado = 0.0
         for (i in desde..hoyIdx) acumulado += presupuestoDia(i)
-        val quedaHoy = acumulado - gastado(desde.toLong(), hoyIdx.toLong())
+        var gastoAcumulado = 0.0
+        for (i in desde..hoyIdx) gastoAcumulado += gastoDiario(i)
+        val quedaHoy = acumulado - gastoAcumulado
         val hayManana = hoyIdx < dias - 1
 
         /* "Repartir lo que me sobra" (función aparte, con o sin fondo): desde el día elegido, lo que sobra de cada día
@@ -157,7 +168,7 @@ object Nucleo {
                 if (recal != null && i == recal.day) arrastre = 0.0
                 val sin = presupuestoDia(i) + (extraRetiro[i] ?: 0.0) + (repartoSobra[i] ?: 0.0)
                 val presupuesto = if (i <= hoyIdx + 1) sin + arrastre else sin
-                val gasto = gastado(i.toLong(), i.toLong())
+                val gasto = gastoDiario(i)
                 val sobra = presupuesto - gasto
                 val previo = i < iniFondo
                 val reparte = reparteDia(i)
@@ -210,7 +221,7 @@ object Nucleo {
 
         /* Sin fondo pero con "Repartir lo que me sobra": antes del día elegido todo pasa al día siguiente (como siempre);
            desde ese día lo que sobra se reparte en los días que quedan */
-        if (!modoFondo && iniReparte >= 0) {
+        if (!modoFondo && (iniReparte >= 0 || S.reparteGastosDesde29)) {
             val reparto = HashMap<Int, Double>()
             val fs = mutableListOf<Fila>()
             var arrastre = 0.0
@@ -230,7 +241,7 @@ object Nucleo {
             mananaF = if (hayManana) presupuestoDia(hoyIdx + 1) + (reparto[hoyIdx + 1] ?: 0.0) +
                 (if (reparteHoy) max(0.0, quedaHoyF) / (dias - hoyIdx - 1) + min(0.0, quedaHoyF) else quedaHoyF) else null
         }
-        val usaFilas = modoFondo || iniReparte >= 0
+        val usaFilas = modoFondo || iniReparte >= 0 || S.reparteGastosDesde29
 
         val saldo = disp - S.spent.filter { it.cuentaEnSaldo }.sumOf { it.amt }
         return Calculo(
@@ -262,7 +273,15 @@ object Nucleo {
             val presupuesto = if (i <= c.hoyIdx + 1) sinArrastre + arrastre else sinArrastre
             val n = inicio + i
             val iso = Fechas.iso(n)
-            val gasto = S.spent.filter { it.date == iso && it.cuentaEnDia }.sumOf { it.amt }
+            val gasto = if (S.reparteGastosDesde29) {
+                val inicio = Fechas.dia(S.start); val idx = Fechas.dia(iso) - inicio
+                S.spent.filter { it.cuentaEnDia }.sumOf { e ->
+                    val k = Fechas.dia(e.date) - inicio
+                    val finDeMes = runCatching { java.time.LocalDate.parse(e.date).dayOfMonth >= 29 }.getOrDefault(false)
+                    if (e.amt > 0 && finDeMes && k in 0 until c.dias.toLong() && idx in k until c.dias.toLong()) e.amt / (c.dias - k)
+                    else if (e.date == iso) e.amt else 0.0
+                }
+            } else S.spent.filter { it.date == iso && it.cuentaEnDia }.sumOf { it.amt }
             val sobra = presupuesto - gasto
             arrastre = sobra
             salida += Dia(i, iso, Fechas.nombreDia(n), presupuesto, gasto, sobra)

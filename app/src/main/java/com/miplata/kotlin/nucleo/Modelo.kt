@@ -112,6 +112,8 @@ data class Estado(
     val fondoExceso: String = "",
     /** Desde qué día del mes lo que sobra se reparte en los días que quedan, en vez de ir al fondo (0 = nunca). */
     val sobraReparteDia: Int = 0,
+    /** Distribuir los gastos anotados desde el día 29 entre los días restantes del período. */
+    val reparteGastosDesde29: Boolean = true,
     val fondoUsos: List<UsoFondo> = emptyList(),
     val fondoPrev: Double = 0.0,
     val fondoRetirado: Double = 0.0,
@@ -201,6 +203,7 @@ data class Estado(
             fondoDesde = o["fondoDesde"].texto() ?: "",
             fondoExceso = o["fondoExceso"].texto() ?: "",
             sobraReparteDia = o["sobraReparteDia"].num().toInt(),
+            reparteGastosDesde29 = (o["reparteGastosDesde29"] as? JsonPrimitive)?.booleanOrNull != false,
             fondoUsos = o.lista("fondoUsos").map {
                 UsoFondo(it["id"].num().toLong(), it["date"].texto() ?: "", it["amt"].num(), it["note"].texto() ?: "", it["para"].texto() ?: "hoy")
             },
