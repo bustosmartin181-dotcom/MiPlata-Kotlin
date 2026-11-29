@@ -428,6 +428,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         aviso = { campo("aviso", num(it)) },
                         fondo = { on -> almacen.activarFondo(on); vuelta++; if (on) asegurarNotis() },
                         excesoAparte = { campo("fondoExceso", JsonPrimitive(if (it) "aparte" else "siguiente")) },
+                        repartirGastosDesde29 = { on -> campo("reparteGastosDesde29", JsonPrimitive(on)); vuelta++ },
                         sobraReparte = { d -> almacen.sobraSeReparte(d); vuelta++; aviso(when { d == Estado.REPARTE_TODO -> "Todo el mes, lo que te sobre se reparte en los días que quedan"; d > 0 -> "Desde el día $d lo que te sobre se reparte en los días que quedan"; else -> "Reparto apagado: lo que te sobre vuelve a funcionar como antes" }) },
                         fondoPrev = { campo("fondoPrev", num(it)) },
                         avisoReserva = { on -> campo("resAviso", JsonPrimitive(on)); if (on) asegurarNotis() },
