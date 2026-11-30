@@ -35,6 +35,7 @@ class AccionesAjustes(
     val abrirWebIA: () -> Unit = {}, val avisar: (String) -> Unit = {},
     val abrirTaller: () -> Unit = {},
     val repartirGastosDesde29: (Boolean) -> Unit = {},
+    val cobroOn: (Boolean) -> Unit = {}, val cobroDia: (Int) -> Unit = {}, val cobroHora: (String) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,6 +95,8 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
             Subtitulo("Los muchachos, los precios y tu horario. A la hora del desayuno o la merienda la app se pone en modo Taller sola.")
             Button(onClick = a.abrirTaller, Modifier.fillMaxWidth()) { Text("Abrir Compras del taller") }
         }
+
+        TarjetaCuandoCobras(S, a.cobroOn, a.cobroDia, a.cobroHora)
 
         var eligiendoHoraRec by remember { mutableStateOf(false) }
         Tarjeta {

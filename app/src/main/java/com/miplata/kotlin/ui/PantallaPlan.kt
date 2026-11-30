@@ -32,7 +32,8 @@ private sealed interface HojaPlan {
 }
 
 @Composable
-fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (String) -> Unit, alPagarMP: (Int) -> Unit = {}, abrirPeriodoNuevo: Boolean = false, alAbrirPeriodo: () -> Unit = {}) {
+fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (String) -> Unit, alPagarMP: (Int) -> Unit = {}, abrirPeriodoNuevo: Boolean = false, alAbrirPeriodo: () -> Unit = {},
+                abrirAguinaldo: Boolean = false, alAbrirAgui: () -> Unit = {}) {
     val k = LocalColores.current
     val c = Nucleo.calcular(S, Fechas.hoy())
     var hoja by remember { mutableStateOf<HojaPlan?>(if (abrirPeriodoNuevo) HojaPlan.Nuevo else null) }
@@ -40,6 +41,7 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
     var pagandoPlan by remember { mutableStateOf<Plan?>(null) }   // ✅ Pagado: ¿con qué lo pagaste?
     var pagandoGasto by remember { mutableStateOf<Int?>(null) }   // lo mismo, para un gasto importante
     LaunchedEffect(abrirPeriodoNuevo) { if (abrirPeriodoNuevo) { hoja = HojaPlan.Nuevo; alAbrirPeriodo() } }
+    LaunchedEffect(abrirAguinaldo) { if (abrirAguinaldo) { hoja = HojaPlan.Agui; alAbrirAgui() } }
 
     fun avisoPago(medio: String?, monto: Double) = aviso(when (medio) {
         null -> "Marcado como pagado ✅ (sin tocar tus cuentas)"

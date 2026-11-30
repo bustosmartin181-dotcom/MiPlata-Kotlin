@@ -1,0 +1,85 @@
+package com.miplata.kotlin.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.miplata.kotlin.nucleo.Calculo
+import com.miplata.kotlin.nucleo.Cobro
+import com.miplata.kotlin.nucleo.Estado
+
+/* 💰 Ventanitas del día de cobro: el sueldo nuevo (empieza el período) y el aguinaldo. */
+
+@Composable
+fun HojaCobroSueldo(S: Estado, c: Calculo, inicio: String, alEmpezar: (sueldo: Double, previo: Double, inicio: String, fin: String) -> Unit,
+                    alTodaviaNo: () -> Unit) {
+    val k = LocalColores.current
+    val cfg = Cobro.config(S.crudo)
+    val fin = Cobro.finDelPeriodo(inicio, cfg.dia)
+    val sueldoAntes = S.ingresos.firstOrNull { it.cat.equals("Sueldo", true) }?.a ?: S.sueldo
+    var sueldo by remember { mutableStateOf(textoMonto(sueldoAntes)) }
+    var previo by remember { mutableStateOf(textoMonto(Math.max(0.0, Math.round(c.saldo - (if (c.fondo.activo) c.fondo.ahorroPeriodo else 0.0)).toDouble()))) }
+    Hoja(alTodaviaNo, "💰 ¡Período nuevo!") {
+        Text("Hoy, ${Cobro.conNombre(inicio)}, es tu ${cfg.dia}º día hábil. ¿Cuál es tu sueldo nuevo?", color = k.texto, fontSize = 16.sp)
+        CampoMonto(sueldo, { sueldo = it }, "Sueldo nuevo")
+        CampoMonto(previo, { previo = it }, "Lo que te quedó del período (saldo previo)")
+        Text("Período nuevo: del ${Cobro.conNombre(inicio)} al ${Cobro.conNombre(fin)} (tu próximo cobro).", fontSize = 13.sp, color = k.suave)
+        Text("Se guarda el período actual en el historial. Quedan tus ingresos y los gastos importantes que se repiten; las cuotas avanzan y tus planes del mes que viene se activan.",
+            fontSize = 13.sp, color = k.suave)
+        val monto = aNumero(sueldo)
+        Button(onClick = { if (monto > 0) alEmpezar(monto, aNumero(previo), inicio, fin) }, Modifier.fillMaxWidth().height(52.dp), enabled = monto > 0) {
+            Text("Empezar período nuevo", fontWeight = FontWeight.SemiBold)
+        }
+        OutlinedButton(onClick = alTodaviaNo, Modifier.fillMaxWidth()) { Text("⏳ Todavía no depositaron") }
+        Text("Con \"Todavía no depositaron\" te vuelvo a preguntar en una hora.", fontSize = 12.sp, color = k.suave)
+    }
+}
+
+@Composable
+fun HojaCobroAguinaldo(alCargar: (Double) -> Unit, alTodaviaNo: () -> Unit) {
+    val k = LocalColores.current
+    var monto by remember { mutableStateOf("") }
+    Hoja(alTodaviaNo, "💰 ¿Te depositaron el aguinaldo?") {
+        Text("Si ya lo cobraste, poné cuánto y lo repartís. Queda aparte: no se suma a tu día.", color = k.texto, fontSize = 15.sp)
+        CampoMonto(monto, { monto = it }, "¿Cuánto cobraste?")
+        val m = aNumero(monto)
+        Button(onClick = { if (m > 0) alCargar(m) }, Modifier.fillMaxWidth().height(52.dp), enabled = m > 0) { Text("Sí, cargarlo y repartirlo", fontWeight = FontWeight.SemiBold) }
+        OutlinedButton(onClick = alTodaviaNo, Modifier.fillMaxWidth()) { Text("⏳ Todavía no depositaron") }
+        Text("Te vuelvo a preguntar mañana a la misma hora (solo días hábiles).", fontSize = 12.sp, color = k.suave)
+    }
+}
+
+/** La tarjeta de Ajustes: "¿Cuándo cobrás?" */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TarjetaCuandoCobras(S: Estado, alPrender: (Boolean) -> Unit, alDia: (Int) -> Unit, alHora: (String) -> Unit) {
+    val k = LocalColores.current
+    val cfg = Cobro.config(S.crudo)
+    var eligiendoHora by remember { mutableStateOf(false) }
+    Tarjeta {
+        Titulo("💰 ¿Cuándo cobrás?")
+        Interruptor("Cobro automático", cfg.on, alPrender,
+            "El día que cobrás, a la hora del depósito, te pregunto el sueldo nuevo y arranca el período. También te pregunto por el aguinaldo desde la fecha legal.")
+        if (cfg.on) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { alDia((cfg.dia - 1).coerceAtLeast(1)) }) { Text("−") }
+                Text("${cfg.dia}º día hábil del mes", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = k.texto)
+                OutlinedButton(onClick = { alDia((cfg.dia + 1).coerceAtMost(20)) }) { Text("+") }
+            }
+            OutlinedButton(onClick = { eligiendoHora = true }, Modifier.fillMaxWidth()) { Text("Hora del depósito: ${cfg.hora}") }
+            val hoy = com.miplata.kotlin.nucleo.Fechas.hoy()
+            Text("Próximo cobro: ${Cobro.conNombre(Cobro.siguienteCobro(hoy, cfg.dia))} a las ${cfg.hora}. Cuenta los feriados de Argentina.",
+                fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    if (eligiendoHora) {
+        val (h, m) = cfg.hora.split(":").map { it.toIntOrNull() ?: 0 }
+        val est = rememberTimePickerState(h, m, is24Hour = true)
+        AlertDialog(onDismissRequest = { eligiendoHora = false }, title = { Text("Hora del depósito") }, text = { TimePicker(est) },
+            confirmButton = { TextButton(onClick = { alHora("%02d:%02d".format(est.hour, est.minute)); eligiendoHora = false }) { Text("Listo") } },
+            dismissButton = { TextButton(onClick = { eligiendoHora = false }) { Text("Cancelar") } })
+    }
+}

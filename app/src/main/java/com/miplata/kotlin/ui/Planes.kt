@@ -94,12 +94,15 @@ fun TarjetaPlanes(S: Estado, c: Calculo, alAgregar: () -> Unit, alEditar: (Plan)
     preguntando?.let { p ->
         val hoy = Fechas.hoy()
         val conEste = remember(S, p.id) { PlanesSim.baseHoySimulada(S, hoy, setOf(p.id)) }
-        val finDeMes = c.faltan <= PlanesSim.DIAS_FIN_DE_MES
+        val cfgCobro = com.miplata.kotlin.nucleo.Cobro.config(S.crudo)
+        val proxCobro = if (cfgCobro.on) com.miplata.kotlin.nucleo.Cobro.siguienteCobro(hoy, cfgCobro.dia) else S.end
+        val faltanCobro = (Fechas.dia(proxCobro) - Fechas.dia(hoy)).toInt().coerceAtLeast(0)
+        val finDeMes = faltanCobro <= PlanesSim.DIAS_FIN_DE_MES
         Hoja({ preguntando = null }, if (finDeMes) "¿Lo dejás para el mes que viene?" else "¿Lo descontamos de este mes?") {
             Text(p.n.ifBlank { "Plan" } + " · " + dinero(p.cuota) + if (p.meses > 1) " (cuota ${p.cuotaNumero} de ${p.meses})" else "",
                 fontWeight = FontWeight.Bold, color = k.texto, fontSize = 17.sp)
             if (finDeMes) {
-                Text("Faltan ${c.faltan} día${if (c.faltan == 1) "" else "s"} para que cobres. Si lo dejás para el mes que viene, se activa solo cuando cobrás y se reparte en todo el período.",
+                Text("Faltan $faltanCobro día${if (faltanCobro == 1) "" else "s"} para que cobres (${com.miplata.kotlin.nucleo.Cobro.conNombre(proxCobro)}). Si lo dejás para el mes que viene, se activa solo cuando cobrás y se reparte en todo el período.",
                     fontSize = 14.sp, color = k.suave)
                 Text("Si lo descontás ahora, tu base del día pasa de ${dinero(c.baseHoy)} a ${dinero(conEste)}.",
                     fontSize = 14.sp, color = if (conEste < 0) k.rojo else k.naranja, fontWeight = FontWeight.SemiBold)

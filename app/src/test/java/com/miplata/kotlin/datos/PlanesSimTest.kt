@@ -77,4 +77,28 @@ class PlanesSimTest {
         assertFalse(a.estado!!.planes.first().prox)
         assertEquals(1, PlanesSim.enCurso(a.estado!!).size)
     }
+
+    /** Período nuevo desde la ventanita del cobro: cambia solo el Sueldo, los otros ingresos quedan. */
+    @Test fun periodoNuevoConSueldoNuevo() {
+        val a = nuevo()
+        a.guardarIngresos(listOf("Sueldo" to 300000.0, "Changas" to 20000.0))
+        a.cobroTodaviaNo()
+        val S0 = a.estado!!
+        a.periodoNuevoConSueldo(350000.0, 1000.0, S0.end, Fechas.iso(Fechas.dia(S0.end) + 31))
+        val S = a.estado!!
+        assertEquals(S0.end, S.start)
+        assertEquals(370000.0, S.sueldo, 1e-6)
+        assertEquals(350000.0, S.ingresos.first { it.cat == "Sueldo" }.a, 1e-6)
+        assertEquals(20000.0, S.ingresos.first { it.cat == "Changas" }.a, 1e-6)
+        assertNull(S.crudo["cobroNo"])
+    }
+
+    @Test fun aguinaldoNuevoMarcaLaTemporada() {
+        val a = nuevo()
+        a.cargarAguinaldoNuevo(400000.0)
+        val ag = com.miplata.kotlin.nucleo.Aguinaldo.desde(a.crudo)
+        assertEquals(400000.0, ag.cobrado, 1e-6)
+        assertTrue(ag.usos.isEmpty())
+        assertNotNull(a.crudo!!["aguiTemp"])
+    }
 }

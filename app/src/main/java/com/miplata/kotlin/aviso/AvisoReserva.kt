@@ -168,10 +168,12 @@ class ReceptorAviso : BroadcastReceiver() {
                 return
             }
             "com.miplata.kotlin.RECORDATORIO" -> AvisoReserva.textoRecordatorio(ctx)?.let { AvisoReserva.mostrar(ctx, it, recordatorio = true) }
-            else -> if (AvisoTaller.esAccion(intent.action)) runCatching { AvisoTaller.alRecibir(ctx, intent.getStringExtra("tipo")) }
+            else -> if (AvisoCobro.esAccion(intent.action)) runCatching { AvisoCobro.alRecibir(ctx, intent.action) }
+                else if (AvisoTaller.esAccion(intent.action)) runCatching { AvisoTaller.alRecibir(ctx, intent.getStringExtra("tipo")) }
         }
         AvisoReserva.programar(ctx)   // los de mañana (y vuelve a programar al prender el teléfono)
         AvisoReserva.programarRecordatorio(ctx)
         runCatching { AvisoTaller.programar(ctx) }
+        runCatching { AvisoCobro.programar(ctx) }
     }
 }

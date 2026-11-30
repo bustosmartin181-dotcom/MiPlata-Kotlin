@@ -103,6 +103,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     var colaboraAbierta by remember { mutableStateOf(false) }          // "fondo", "cuentas", "pase", "pin"
     var errorPin by remember { mutableStateOf<String?>(null) }
     var irAPeriodoNuevo by remember { mutableStateOf(false) }
+    var irAAguinaldo by remember { mutableStateOf(false) }
     var pendientePase by remember { mutableDoubleStateOf(0.0) }
     var pendienteDejar by remember { mutableDoubleStateOf(0.0) }
     val taller = remember(vuelta) { com.miplata.kotlin.nucleo.Taller.de(almacen.crudo) }
@@ -180,6 +181,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         if (runCatching { almacen.aplicarRendimientos() }.getOrDefault(false)) { vuelta++; return@LaunchedEffect }   // rendimientos a Mis cuentas
         runCatching { AvisoReserva.programar(ctx) }
         runCatching { AvisoReserva.programarRecordatorio(ctx) }
+        runCatching { com.miplata.kotlin.aviso.AvisoCobro.programar(ctx) }
         runCatching { com.miplata.kotlin.aviso.AvisoTaller.programar(ctx) }
         com.miplata.kotlin.widget.Widget.actualizar(ctx)
         /* la copia automática ya la escribe el Almacén cada vez que guarda un cambio */
@@ -418,7 +420,8 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                                     alMasTarde = { prefsCopia.edit().putLong("posponer", System.currentTimeMillis() + 3 * 86_400_000L).apply(); avisoCopiaVersion++ })
                             }) else null
                         })
-                    Pestana.PLAN -> PantallaPlan(estado, almacen, { vuelta++ }, ::aviso, ::pagarMP, irAPeriodoNuevo) { irAPeriodoNuevo = false }
+                    Pestana.PLAN -> PantallaPlan(estado, almacen, { vuelta++ }, ::aviso, ::pagarMP, irAPeriodoNuevo, alAbrirPeriodo = { irAPeriodoNuevo = false },
+                        abrirAguinaldo = irAAguinaldo, alAbrirAgui = { irAAguinaldo = false })
                     Pestana.DIAS -> PantallaDias(estado, tocar,
                         alObjetivo = { n -> almacen.aplicarObjetivo(n); vuelta++; aviso(if (n > 0) "Listo: tu límite de hoy ahora es ${pesos(n)}" else "Volviste a tu límite normal") },
                         alRecalibrar = { almacen.recalibrar(); vuelta++; aviso("Recalibrado desde hoy") },
@@ -453,6 +456,9 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         ocultar = { campo("ocultar", JsonPrimitive(it)) },
                         recordatorio = { on -> campo("recOn", JsonPrimitive(on)); if (on) { asegurarNotis(); aviso("Te recuerdo todos los días a las ${estado.recHora}") } },
                         horaRecordatorio = { campo("recHora", JsonPrimitive(it)); aviso("Te recuerdo a las $it") },
+                        cobroOn = { on -> campo("cobroOn", JsonPrimitive(on)); if (on) { asegurarNotis(); aviso("Listo: el día que cobrás te pregunto el sueldo nuevo") } },
+                        cobroDia = { campo("cobroDia", JsonPrimitive(it)) },
+                        cobroHora = { campo("cobroHora", JsonPrimitive(it)); aviso("Te pregunto a las $it") },
                         excel = { exportarExcel.launch("mi-plata-${Fechas.hoy()}.xlsx") },
                         pdf = { exportarPdf.launch("mi-plata-${Fechas.hoy()}.pdf") },
                         copias = (estado.crudo["copias"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.get("iso").texto() } ?: emptyList(),
@@ -488,6 +494,24 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
 
     if (estado != null) {
         val c = remember(vuelta) { Nucleo.calcular(estado, Fechas.hoy()) }
+        /* 💰 Día de cobro: a la hora del depósito salta la ventanita del sueldo nuevo (o la del aguinaldo) */
+        var reloj by remember { mutableStateOf(java.time.LocalTime.now()) }
+        LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); reloj = java.time.LocalTime.now() } }
+        val hhmm = "%02d:%02d".format(reloj.hour, reloj.minute)
+        val crudoCobro = remember(vuelta, hhmm) { almacen.crudo }
+        val cobroInicio = if (hojaHoy.isEmpty() && !Demo.corriendo && !estado.demo) crudoCobro?.let {
+            com.miplata.kotlin.nucleo.Cobro.sueldoPendiente(it, Fechas.hoy(), hhmm, System.currentTimeMillis()) } else null
+        val aguiPend = if (cobroInicio == null && hojaHoy.isEmpty() && !Demo.corriendo && !estado.demo) crudoCobro?.let {
+            com.miplata.kotlin.nucleo.Cobro.aguinaldoPendiente(it, Fechas.hoy(), hhmm) } else null
+        if (cobroInicio != null) com.miplata.kotlin.ui.HojaCobroSueldo(estado, c, cobroInicio,
+            alEmpezar = { sueldo, previo, ini, fin ->
+                val terminadas = almacen.periodoNuevoConSueldo(sueldo, previo, ini, fin); vuelta++
+                aviso(if (terminadas.isEmpty()) "¡Período nuevo! Cobraste ${pesos(sueldo)}" else "Período nuevo. Terminaste de pagar: " + terminadas.joinToString(", "))
+            },
+            alTodaviaNo = { almacen.cobroTodaviaNo(); vuelta++; aviso("Dale, te pregunto de nuevo en una hora") })
+        else if (aguiPend != null) com.miplata.kotlin.ui.HojaCobroAguinaldo(
+            alCargar = { m -> almacen.cargarAguinaldoNuevo(m); vuelta++; irAAguinaldo = true; pestana = Pestana.PLAN; aviso("Aguinaldo cargado: ${pesos(m)}. Ahora repartilo") },
+            alTodaviaNo = { almacen.aguiTodaviaNo(); vuelta++; aviso("Dale, te pregunto mañana") })
         when (hojaHoy) {
             "fondo" -> if (c.fondo.activo) HojaFondo(estado, c, { hojaHoy = "" },
                 alSacar = { m, n, p -> almacen.usarFondo(m, n, p); vuelta++; hojaHoy = ""; aviso("Listo: sacaste ${pesos(m)} del fondo") },

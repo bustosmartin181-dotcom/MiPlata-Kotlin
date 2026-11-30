@@ -67,6 +67,11 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "12.0" to listOf("💰 ¿Cuándo cobrás? (Ajustes): prendés \"Cobro automático\" y la app sabe sola qué día cobrás cada mes (4º día hábil, contando feriados)",
+        "🪟 Ese día, a la hora del depósito (15:30), salta la ventanita \"¡Período nuevo! ¿Cuál es tu sueldo nuevo?\" y arranca el período con las fechas ya puestas. Con \"Todavía no depositaron\" te vuelve a preguntar en una hora",
+        "🔔 Si tenés la app cerrada, te llega una notificación",
+        "🎁 Aguinaldo: desde el 18/12 (y el 30/6), cada día hábil a la misma hora, \"¿Te depositaron el aguinaldo?\" hasta que lo cargues",
+        "📅 Los feriados que se repiten (fijos, Carnaval y Semana Santa) se calculan solos para cualquier año"),
     "11.30" to listOf("🎯 Mis planes rediseñado: el tilde activa el plan. Arriba ves la suma de los tildados y abajo los grupos Este mes, Para el mes que viene, Sin tildar (ideados) y Ya pagados (plegado y en gris)",
         "🪟 Al tildar salta una ventanita que te dice cómo te queda la base del día. En los últimos días antes de cobrar te pregunta si lo dejás para el mes que viene: se activa solo cuando cobrás",
         "💸 \"Ya lo pagué\" en cada plan tildado (con la ventanita de Transferencia o Efectivo)",
