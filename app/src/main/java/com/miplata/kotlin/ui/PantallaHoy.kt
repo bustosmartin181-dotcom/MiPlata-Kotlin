@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -165,6 +166,10 @@ fun PantallaHoy(S: Estado, nombre: String, alTocarMovimiento: (Movimiento) -> Un
                     }
                     Text("Faltan ${c.faltan} días (con hoy) · base del día ${dinero(c.baseHoy)}", fontSize = 13.sp, color = k.suave,
                         modifier = Modifier.padding(horizontal = 4.dp))
+                    /* Gastos ideados (Mis planes en espera): un límite "sombra" que avisa sin descontar nada */
+                    val conPlanes = remember(S, c) { com.miplata.kotlin.nucleo.PlanesSim.baseHoyConTodoEnEspera(S, com.miplata.kotlin.nucleo.Fechas.hoy()) }
+                    if (conPlanes != null) Text("💡 Con tus planes en espera: ${dinero(conPlanes)} por día", fontSize = 13.sp, color = k.naranja,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
                 }
                 /* Dos números de un vistazo */
                 "saldo" -> if (c.fondo.activo)

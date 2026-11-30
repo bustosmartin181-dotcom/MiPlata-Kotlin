@@ -111,6 +111,8 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                 TarjetaPlanes(S, c, alAgregar = { hoja = HojaPlan.UnPlan(null) }, alEditar = { hoja = HojaPlan.UnPlan(it) },
                     alActivar = { p, on -> almacen.activarPlan(p.id, on); alCambiar()
                         aviso(if (on) "Activado: se descuentan ${dinero(p.cuota)} de este período" else "Desactivado: la plata vuelve a tu disponible") },
+                    alActivarVarios = { l -> l.forEach { almacen.activarPlan(it.id, true) }; alCambiar()
+                        aviso("Activados ${l.size}: se descuentan ${dinero(l.sumOf { it.cuota })} de este período") },
                     alPagado = { p, v ->
                         if (v) pagandoPlan = p
                         else { almacen.marcarPlanPagado(p.id, false); alCambiar(); avisoPendiente(p.pMed, p.pMonto) } })

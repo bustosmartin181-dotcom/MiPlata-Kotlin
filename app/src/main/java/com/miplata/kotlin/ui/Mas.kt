@@ -67,6 +67,9 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "11.30" to listOf("🎯 Mis planes rediseñado: arriba el Total planeado, y los planes separados en Activos, En espera (ideados, no tocan tu plata) y Ya pagados (abajo, plegado y en gris)",
+        "🧮 Simulador: marcá planes en espera y ves cómo te quedaría la base del día si los hacés. No cambia nada hasta que tocás \"Activar marcados\"",
+        "💡 En Hoy, debajo de la base del día: cuánto te quedaría por día con tus planes en espera"),
     "11.27" to listOf("🚗✈️ Vacaciones: en el Viaje elegís Auto o Avión. Con avión ponés los pasajes; con auto se abre la calculadora de nafta (km, km por litro, precio del litro y peajes)",
         "🏖️ Vacaciones (en Plan): una ventanita para simular los gastos del viaje (días, viaje, alojamiento, comida, salidas, imprevistos)",
         "✅ Con \"Cargar\" entra como UN solo gasto importante del período. Si lo pagás con aguinaldo o ahorro, tu límite de cada día no cambia",
