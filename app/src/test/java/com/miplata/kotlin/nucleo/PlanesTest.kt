@@ -53,4 +53,16 @@ class PlanesTest {
         assertTrue(S.planes.any { it.id == 2L })                   // el que no se activó sigue esperando
         assertTrue(r.terminadas.any { it.contains("Heladera") })
     }
+
+    @Test fun paraElMesQueVieneNoTocaYSeActivaAlCobrar() {
+        val sin = calc("[]")
+        val con = calc("""[{"id":3,"n":"Radiador","total":205000,"meses":1,"activo":false,"prox":true}]""")
+        assertEquals(sin.presupuestoDia(10), con.presupuestoDia(10), 0.001)   // este mes no cambia
+        var o = estado("""[{"id":3,"n":"Radiador","total":205000,"meses":1,"activo":false,"prox":true}]""")
+        o = Periodo.iniciar(o, "2026-12-01", 0.0, "2026-12-01", "2027-01-01").estado
+        val p = Estado.desdeJson(o).planes.first { it.id == 3L }
+        assertTrue(p.activo); assertEquals(false, p.prox); assertEquals(null, p.desde); assertEquals(0, p.hechas)
+        val c = Nucleo.calcular(Estado.desdeJson(o), "2026-12-01")
+        assertEquals((600000.0 - 205000) / 31, c.presupuestoDia(0), 0.001)    // se reparte en todo el período nuevo
+    }
 }

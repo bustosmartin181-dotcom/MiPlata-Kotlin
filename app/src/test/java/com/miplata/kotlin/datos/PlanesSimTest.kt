@@ -56,4 +56,25 @@ class PlanesSimTest {
         a.guardarPlan(null, "Algo", 0.0, 1)
         assertNull(PlanesSim.baseHoyConTodoEnEspera(a.estado!!, Fechas.hoy()))
     }
+
+    /** "Para el mes que viene": no toca este período y al cobrar se activa solo, desde el primer día. */
+    @Test fun paraElMesQueVieneSeActivaAlCobrar() {
+        val a = nuevo()
+        val hoy = Fechas.hoy()
+        a.guardarPlan(null, "Radiador", 205000.0, 1)
+        val id = a.estado!!.planes.first().id
+        val base0 = Nucleo.calcular(a.estado!!, hoy).baseHoy
+        a.planParaProximo(id, true)
+        val S = a.estado!!
+        assertEquals(base0, Nucleo.calcular(S, hoy).baseHoy, 1e-6)       // no toca este mes
+        assertEquals(1, PlanesSim.paraProximo(S).size)
+        assertTrue(PlanesSim.enEspera(S).isEmpty())
+        assertNull(PlanesSim.baseHoyConTodoEnEspera(S, hoy))               // ya no es "sin tildar"
+        a.planParaProximo(id, false)
+        assertEquals(1, PlanesSim.enEspera(a.estado!!).size)
+        a.planParaProximo(id, true)
+        a.activarPlan(id, true)                                            // "Descontarlo ahora" saca la reserva
+        assertFalse(a.estado!!.planes.first().prox)
+        assertEquals(1, PlanesSim.enCurso(a.estado!!).size)
+    }
 }

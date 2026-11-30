@@ -26,19 +26,25 @@ import com.miplata.kotlin.nucleo.Plan
 @Composable
 fun TarjetaPlanes(S: Estado, c: Calculo, alAgregar: () -> Unit, alEditar: (Plan) -> Unit,
                   alActivar: (Plan, Boolean) -> Unit, alPagado: (Plan, Boolean) -> Unit,
-                  alActivarVarios: (List<Plan>) -> Unit = { l -> l.forEach { alActivar(it, true) } }) {
+                  alParaProximo: (Plan, Boolean) -> Unit = { _, _ -> }) {
     val k = LocalColores.current
     val pleg = rememberPlegado("planes")
     val enCurso = PlanesSim.enCurso(S)
+    val prox = PlanesSim.paraProximo(S)
     val espera = PlanesSim.enEspera(S)
     val pagados = PlanesSim.pagados(S)
     val totCurso = enCurso.sumOf { it.cuota }
+    val totProx = prox.sumOf { it.cuota }
     val totEspera = espera.sumOf { it.cuota }
-    /* Los que marcás en "En espera" para simular (no se guarda nada hasta tocar Activar) */
-    var marcados by remember { mutableStateOf(setOf<Long>()) }
-    marcados = marcados.filter { id -> espera.any { it.id == id && it.total > 0 } }.toSet()
-    val hoy = Fechas.hoy()
-    val simulado = if (marcados.isEmpty()) null else remember(S, marcados) { PlanesSim.baseHoySimulada(S, hoy, marcados) }
+    /* El tilde activa de verdad, pero antes pregunta en una ventanita */
+    var preguntando by remember { mutableStateOf<Plan?>(null) }
+    val tildar: (Plan, Boolean) -> Unit = { p, on ->
+        when {
+            on -> preguntando = p
+            p.prox -> alParaProximo(p, false)
+            else -> alActivar(p, false)
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Estilo.separacion)) {
         Tarjeta {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -50,42 +56,29 @@ fun TarjetaPlanes(S: Estado, c: Calculo, alAgregar: () -> Unit, alEditar: (Plan)
                 if (pleg.abierto) Text("Ej.: arreglar el radiador del auto · $100.000", fontSize = 13.sp, color = k.suave)
                 return@Tarjeta
             }
-            /* El total de lo que tenés planeado gastar (lo que falta pagar este período) */
-            Text("Total planeado", fontSize = 13.sp, color = k.suave)
-            Text(dinero(totCurso + totEspera), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = k.texto)
+            /* Lo tildado: lo que ya se descuenta (o se va a descontar al cobrar) */
+            Text("Tildados", fontSize = 13.sp, color = k.suave)
+            Text(dinero(totCurso + totProx), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = k.texto)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Etiqueta("🟢 Activos ${dinero(totCurso)}", k.verdeClaro, k.verde)
-                Etiqueta("💡 En espera ${dinero(totEspera)}", k.naranja.copy(alpha = 0.15f), k.naranja)
+                Etiqueta("🟢 Este mes ${dinero(totCurso)}", k.verdeClaro, k.verde)
+                if (totProx > 0) Etiqueta("📅 Mes que viene ${dinero(totProx)}", k.verdeClaro, k.verde)
             }
+            if (totEspera > 0) Text("💡 Sin tildar (ideados): ${dinero(totEspera)}", fontSize = 13.sp, color = k.naranja, fontWeight = FontWeight.SemiBold)
             if (!pleg.abierto) return@Tarjeta
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = k.linea)
-            Renglon("Tu base del día hoy", dinero(c.baseHoy))
-            if (simulado != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Si hacés lo marcado", Modifier.weight(1f), color = k.texto)
-                    Text(dinero(simulado) + " por día", fontWeight = FontWeight.Bold, color = if (simulado < 0) k.rojo else k.naranja)
-                }
-                Text("Es una simulación: no toca tu plata hasta que toques Activar.", fontSize = 12.sp, color = k.suave)
-            } else if (espera.any { it.total > 0 })
-                Text("Marcá planes en espera para ver cómo te quedaría el día antes de activarlos.", fontSize = 12.sp, color = k.suave)
+            Renglon("Tu base del día hoy", dinero(c.baseHoy), colorDer = if (c.baseHoy < 0) k.rojo else k.texto)
+            Text("Tildá un plan para descontarlo. Destildalo y la plata vuelve.", fontSize = 12.sp, color = k.suave)
         }
         if (!pleg.abierto) return@Column
 
-        if (enCurso.isNotEmpty()) {
-            GrupoPlanes("🟢 Activos · se reparten en los días")
-            enCurso.forEach { p -> key(p.id) { TarjetaUnPlan(p, c, { alEditar(p) }, { alActivar(p, it) }, { alPagado(p, it) }) } }
-        }
-        if (espera.isNotEmpty()) {
-            GrupoPlanes("💡 En espera · ideados, no tocan tu plata")
-            espera.forEach { p -> key(p.id) {
-                TarjetaUnPlan(p, c, { alEditar(p) }, { alActivar(p, it) }, { alPagado(p, it) },
-                    marcado = if (p.total > 0) p.id in marcados else null,
-                    alMarcar = { on -> marcados = if (on) marcados + p.id else marcados - p.id })
-            } }
-            if (marcados.isNotEmpty()) Button(onClick = {
-                alActivarVarios(espera.filter { it.id in marcados }); marcados = emptySet()
-            }, Modifier.fillMaxWidth()) { Text("✅ Activar marcados (${marcados.size})") }
-        }
+        val tarjeta: @Composable (Plan) -> Unit = { p -> key(p.id) {
+            TarjetaUnPlan(p, c, { alEditar(p) }, { alPagado(p, it) },
+                tildado = if (p.total > 0 && !p.p && !p.fin) (p.activo || p.prox) else null,
+                alTildar = { on -> tildar(p, on) })
+        } }
+        if (enCurso.isNotEmpty()) { GrupoPlanes("🟢 Este mes · se reparten en los días"); enCurso.forEach { tarjeta(it) } }
+        if (prox.isNotEmpty()) { GrupoPlanes("📅 Para el mes que viene · se activan al cobrar"); prox.forEach { tarjeta(it) } }
+        if (espera.isNotEmpty()) { GrupoPlanes("💡 Sin tildar · ideados, no tocan tu plata"); espera.forEach { tarjeta(it) } }
         if (pagados.isNotEmpty()) {
             val plegPag = rememberPlegado("planes_pagados", abiertoAlPrincipio = false)
             CabeceraPlegable(plegPag, Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -93,8 +86,32 @@ fun TarjetaPlanes(S: Estado, c: Calculo, alAgregar: () -> Unit, alEditar: (Plan)
             }
             if (plegPag.abierto) {
                 Text("Los que terminaron de pagarse se borran solos cuando cobrás.", fontSize = 12.sp, color = k.suave, modifier = Modifier.padding(horizontal = 4.dp))
-                pagados.forEach { p -> key(p.id) { TarjetaUnPlan(p, c, { alEditar(p) }, { alActivar(p, it) }, { alPagado(p, it) }) } }
+                pagados.forEach { tarjeta(it) }
             }
+        }
+    }
+
+    preguntando?.let { p ->
+        val hoy = Fechas.hoy()
+        val conEste = remember(S, p.id) { PlanesSim.baseHoySimulada(S, hoy, setOf(p.id)) }
+        val finDeMes = c.faltan <= PlanesSim.DIAS_FIN_DE_MES
+        Hoja({ preguntando = null }, if (finDeMes) "¿Lo dejás para el mes que viene?" else "¿Lo descontamos de este mes?") {
+            Text(p.n.ifBlank { "Plan" } + " · " + dinero(p.cuota) + if (p.meses > 1) " (cuota ${p.cuotaNumero} de ${p.meses})" else "",
+                fontWeight = FontWeight.Bold, color = k.texto, fontSize = 17.sp)
+            if (finDeMes) {
+                Text("Faltan ${c.faltan} día${if (c.faltan == 1) "" else "s"} para que cobres. Si lo dejás para el mes que viene, se activa solo cuando cobrás y se reparte en todo el período.",
+                    fontSize = 14.sp, color = k.suave)
+                Text("Si lo descontás ahora, tu base del día pasa de ${dinero(c.baseHoy)} a ${dinero(conEste)}.",
+                    fontSize = 14.sp, color = if (conEste < 0) k.rojo else k.naranja, fontWeight = FontWeight.SemiBold)
+                Button(onClick = { alParaProximo(p, true); preguntando = null }, Modifier.fillMaxWidth()) { Text("📅 Sí, para el mes que viene") }
+                OutlinedButton(onClick = { alActivar(p, true); preguntando = null }, Modifier.fillMaxWidth()) { Text("Descontarlo ahora") }
+            } else {
+                Text("Se reparte en los ${c.faltan} días que quedan.", fontSize = 14.sp, color = k.suave)
+                Text("Tu base del día pasa de ${dinero(c.baseHoy)} a ${dinero(conEste)}.",
+                    fontSize = 15.sp, color = if (conEste < 0) k.rojo else k.naranja, fontWeight = FontWeight.SemiBold)
+                Button(onClick = { alActivar(p, true); preguntando = null }, Modifier.fillMaxWidth()) { Text("✅ Sí, descontarlo") }
+            }
+            TextButton(onClick = { preguntando = null }, Modifier.fillMaxWidth()) { Text("Cancelar") }
         }
     }
 }
@@ -111,19 +128,18 @@ private fun Etiqueta(texto: String, fondo: androidx.compose.ui.graphics.Color, c
         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color)
 }
 
-/** Un plan = una tarjeta propia. Plegada solo se ve el título con un ícono de estado:
-    🟢 activo · ✅ pagado · ⚪ desactivado · 🏁 cumplido. Desplegada salen los botones. */
+/** Un plan = una tarjeta propia. El tilde lo activa (o lo deja para el mes que viene); destildado no toca tu plata.
+    Desplegada: el detalle y "Ya lo pagué". Pagados y cumplidos quedan en gris y tachados. */
 @Composable
-private fun TarjetaUnPlan(p: Plan, c: Calculo, alEditar: () -> Unit, alActivar: (Boolean) -> Unit, alPagado: (Boolean) -> Unit,
-                          marcado: Boolean? = null, alMarcar: (Boolean) -> Unit = {}) {
+private fun TarjetaUnPlan(p: Plan, c: Calculo, alEditar: () -> Unit, alPagado: (Boolean) -> Unit,
+                          tildado: Boolean? = null, alTildar: (Boolean) -> Unit = {}) {
     val k = LocalColores.current
     val pleg = rememberPlegado("plan_${p.id}", abiertoAlPrincipio = false)
-    val icono = when { p.fin -> "🏁"; p.activo && p.p -> "✅"; p.activo -> "🟢"; else -> "⚪" }
     val pagado = p.fin || (p.activo && p.p)
     Tarjeta(Modifier.alpha(if (pagado) 0.6f else 1f)) {
         CabeceraPlegable(pleg, Modifier.fillMaxWidth()) {
-            if (marcado != null) Checkbox(marcado, onCheckedChange = alMarcar, modifier = Modifier.size(32.dp))
-            else Text(icono, fontSize = 16.sp)
+            if (tildado != null) Checkbox(tildado, onCheckedChange = alTildar, modifier = Modifier.size(32.dp))
+            else Text(if (pagado) "✅" else "⚪", fontSize = 16.sp)
             Spacer(Modifier.width(8.dp))
             Text(p.n.ifBlank { "Plan" }, Modifier.weight(1f), fontWeight = FontWeight.Bold, color = k.texto, fontSize = 16.sp,
                 textDecoration = if (pagado) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
@@ -134,20 +150,17 @@ private fun TarjetaUnPlan(p: Plan, c: Calculo, alEditar: () -> Unit, alActivar: 
         if (!pleg.abierto) return@Tarjeta
         Text(when {
             p.fin -> "✅ Cumplido" + if (p.meses > 1) " · ${p.meses} cuotas" else ""
-            p.total <= 0 -> "Cuando sepas cuánto sale, tocá Editar y cargá el monto para poder activarlo."
+            p.total <= 0 -> "Cuando sepas cuánto sale, tocá Poner monto para poder tildarlo."
             p.meses > 1 -> "En ${p.meses} meses · cuota ${p.cuotaNumero} de ${p.meses}: ${dinero(p.cuota)}"
             else -> "Un solo pago"
         }, fontSize = 13.sp, color = k.suave)
-        if (p.activo && !p.fin) {
+        if (p.prox) Text("📅 Se activa solo cuando cobrás", fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
+        if (p.activo && !p.fin && !p.p) {
             val dias = if (p.desde != null) c.faltan else c.dias
             Text("Se descuenta ${dinero(p.cuota)} en este período (≈ ${dinero(p.cuota / dias.coerceAtLeast(1))} por día)", fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
         }
-        if (!p.fin) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (p.activo) {
-                OutlinedButton(onClick = { alActivar(false) }, colors = ButtonDefaults.outlinedButtonColors(contentColor = k.rojo)) { Text("❌ Desactivar") }
-                FilterChip(selected = p.p, onClick = { alPagado(!p.p) }, label = { Text(if (p.p) "✅ Pagado" else "Pendiente") })
-            } else if (p.total > 0) Button(onClick = { alActivar(true) }) { Text("✅ Activar") }
-        }
+        if (p.activo && !p.fin) FilterChip(selected = p.p, onClick = { alPagado(!p.p) },
+            label = { Text(if (p.p) "✅ Pagado (tocá para volver a pendiente)" else "💸 Ya lo pagué") })
         TextButton(onClick = alEditar) { Text(if (p.total <= 0) "✏️ Poner monto" else "✏️ Editar") }
     }
 }

@@ -8,7 +8,11 @@ object PlanesSim {
     /** Ya pagados este período (o cumplidos): quedan abajo, en gris, y los cumplidos se borran al cobrar */
     fun pagados(S: Estado) = S.planes.filter { (it.activo && it.p) || it.fin }
     /** Ideados: anotados pero sin tocar tu plata */
-    fun enEspera(S: Estado) = S.planes.filter { !it.activo && !it.fin }
+    fun enEspera(S: Estado) = S.planes.filter { !it.activo && !it.fin && !it.prox }
+    /** Reservados para el mes que viene: se activan solos al cobrar */
+    fun paraProximo(S: Estado) = S.planes.filter { it.prox && !it.activo && !it.fin }
+    /** En los últimos días del período, al tildar se pregunta si lo dejás para el mes que viene */
+    const val DIAS_FIN_DE_MES = 5
 
     /** Mismo "desde" que usa Almacen.activarPlan: si el período ya empezó, desde hoy; si no, desde el cobro. */
     fun desdeAlActivar(start: String, end: String, hoy: String): String? =
@@ -18,7 +22,7 @@ object PlanesSim {
     fun conActivados(S: Estado, hoy: String, ids: Set<Long>): Estado {
         val desde = desdeAlActivar(S.start, S.end, hoy)
         return S.copy(planes = S.planes.map { p ->
-            if (p.id in ids && !p.activo && !p.fin && p.total > 0) p.copy(activo = true, p = false, desde = desde) else p
+            if (p.id in ids && !p.activo && !p.fin && p.total > 0) p.copy(activo = true, p = false, desde = desde, prox = false) else p
         })
     }
 

@@ -166,9 +166,9 @@ fun PantallaHoy(S: Estado, nombre: String, alTocarMovimiento: (Movimiento) -> Un
                     }
                     Text("Faltan ${c.faltan} días (con hoy) · base del día ${dinero(c.baseHoy)}", fontSize = 13.sp, color = k.suave,
                         modifier = Modifier.padding(horizontal = 4.dp))
-                    /* Gastos ideados (Mis planes en espera): un límite "sombra" que avisa sin descontar nada */
+                    /* Gastos ideados (Mis planes sin tildar): un límite "sombra" que avisa sin descontar nada */
                     val conPlanes = remember(S, c) { com.miplata.kotlin.nucleo.PlanesSim.baseHoyConTodoEnEspera(S, com.miplata.kotlin.nucleo.Fechas.hoy()) }
-                    if (conPlanes != null) Text("💡 Con tus planes en espera: ${dinero(conPlanes)} por día", fontSize = 13.sp, color = k.naranja,
+                    if (conPlanes != null) Text("💡 Con tus planes sin tildar: ${dinero(conPlanes)} por día", fontSize = 13.sp, color = k.naranja,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
                 }
                 /* Dos números de un vistazo */

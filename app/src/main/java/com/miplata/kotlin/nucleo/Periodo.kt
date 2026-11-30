@@ -143,6 +143,9 @@ object Periodo {
                     x["fin"] = JsonPrimitive(true); x["activo"] = JsonPrimitive(false)
                     terminadas += "Plan cumplido: " + (x["n"].texto()?.takeIf { it.isNotEmpty() } ?: "plan")
                 }
+            } else if (x["prox"].verdadero() && !x["fin"].verdadero()) {
+                /* Los que dejaste "para el mes que viene" se activan solos al cobrar, desde el primer día */
+                x["activo"] = JsonPrimitive(true); x.remove("prox"); x["p"] = JsonPrimitive(false); x.remove("desde")
             }
             x.obj()
         }.filterNot { (it as? JsonObject)?.get("fin").verdadero() })

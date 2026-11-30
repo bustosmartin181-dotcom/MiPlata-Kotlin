@@ -359,7 +359,7 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
             "meses" to JsonPrimitive(meses.coerceIn(1, 24)), "activo" to JsonPrimitive(false), "hechas" to JsonPrimitive(0), "p" to JsonPrimitive(false)))
     } else cambiarPlan(id) {
         it["n"] = JsonPrimitive(nombre); it["total"] = num(total); it["meses"] = JsonPrimitive(meses.coerceIn(1, 24))
-        if (total <= 0) { it["activo"] = JsonPrimitive(false); it.remove("desde") }     // sin monto no se puede descontar
+        if (total <= 0) { it["activo"] = JsonPrimitive(false); it.remove("desde"); it.remove("prox") }     // sin monto no se puede descontar
     }
     fun borrarPlan(id: Long) = cambiarPlanes { l -> l.removeAll { it["id"].num().toLong() == id } }
     /** Activar: se descuenta desde hoy (o desde el cobro si el período todavía no empezó). Desactivar: la plata vuelve. */
@@ -368,9 +368,13 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         val hoy = Fechas.hoy(); val start = o["start"].texto() ?: hoy; val end = o["end"].texto() ?: hoy
         val desde = if (Fechas.dia(hoy) > Fechas.dia(start)) Fechas.iso(minOf(Fechas.dia(hoy), Fechas.dia(end) - 1)) else null
         cambiarPlan(id) { m ->
-            m["activo"] = JsonPrimitive(on); m["p"] = JsonPrimitive(false); m.remove("pMed"); m.remove("pMonto")
+            m["activo"] = JsonPrimitive(on); m["p"] = JsonPrimitive(false); m.remove("pMed"); m.remove("pMonto"); m.remove("prox")
             if (on && desde != null) m["desde"] = JsonPrimitive(desde) else m.remove("desde")
         }
+    }
+    /** Dejar un plan para el mes que viene: no toca este período; al cobrar se activa solo. */
+    fun planParaProximo(id: Long, on: Boolean) = cambiarPlan(id) { m ->
+        if (on) { m["prox"] = JsonPrimitive(true); m["activo"] = JsonPrimitive(false); m.remove("desde") } else m.remove("prox")
     }
     /** Pagado / pendiente. Si decís con qué lo pagaste (`medio`), baja `monto` de esa cuenta;
         al volverlo a pendiente, esa plata vuelve a la misma cuenta. */
