@@ -268,7 +268,7 @@ fun HojaCobrar(S: Estado, t: Taller, alCerrar: () -> Unit, alAnotar: (Muchacho, 
 
 @Composable
 fun TarjetaMeDeben(lista: List<Deuda>, alCobrar: (Deuda, Cobro) -> Unit, alNoPagaron: (Deuda) -> Unit, alDevolviFavor: (Deuda) -> Unit,
-                   taller: Taller = Taller(), alGuardarTaller: (Taller) -> Unit = {}) {
+                   alMeLoDejo: (List<Deuda>) -> Unit = {}, taller: Taller = Taller(), alGuardarTaller: (Taller) -> Unit = {}) {
     val k = LocalColores.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var confirmar by remember { mutableStateOf<Deuda?>(null) }
@@ -302,7 +302,7 @@ fun TarjetaMeDeben(lista: List<Deuda>, alCobrar: (Deuda, Cobro) -> Unit, alNoPag
                 alCobrarWa = { val tel = taller.muchachos.firstOrNull { it.id == d0.tp }?.tel.orEmpty()
                     if (Taller.numeroWhatsApp(tel) != null) cobrar(d0, tel) else pedirTel = d0 },
                 alNoPaga = { confirmar = it }, alDevolviFavor = alDevolviFavor,
-                alElegirNoPaga = { eligiendo = it })
+                alElegirNoPaga = { eligiendo = it }, alMeLoDejo = alMeLoDejo)
             val levantada = FocoDeuda.clave == clave
             if (levantada) CapaFocoDeuda { TarjetaPersona(l, taller, grande = true, acciones = acciones) }
             Box(Modifier.onGloballyPositioned { val p = it.positionOnScreen()
@@ -352,7 +352,7 @@ fun TarjetaMeDeben(lista: List<Deuda>, alCobrar: (Deuda, Cobro) -> Unit, alNoPag
 
 /** Lo que se puede hacer con una persona desde su tarjeta. */
 class AccionesPersona(val alMePago: (Double) -> Unit, val alCobrarWa: () -> Unit, val alNoPaga: (Deuda) -> Unit, val alDevolviFavor: (Deuda) -> Unit,
-                      val alElegirNoPaga: (List<Deuda>) -> Unit)
+                      val alElegirNoPaga: (List<Deuda>) -> Unit, val alMeLoDejo: (List<Deuda>) -> Unit = {})
 
 /** La tarjeta de una persona: nombre y total arriba, cada cosa con su fecha abajo, con marco como los bloques de Hoy.
     Chica (en la lista): solo para ver, se toca para levantarla. Grande (levantada): con los botones. */
@@ -403,6 +403,7 @@ fun TarjetaPersona(l: List<Deuda>, taller: Taller, grande: Boolean, acciones: Ac
             TextButton(onClick = { FocoDeuda.cerrar() }, Modifier.fillMaxWidth()) { Text("Cerrar", color = k.suave) }
         } else {
             favor.firstOrNull()?.let { d -> OutlinedButton(onClick = { acciones.alDevolviFavor(d) }, Modifier.fillMaxWidth().height(50.dp)) { Text("Ya se lo devolví") } }
+            if (favor.isNotEmpty()) OutlinedButton(onClick = { acciones.alMeLoDejo(favor) }, Modifier.fillMaxWidth().height(50.dp)) { Text("Me lo dejo yo") }
             TextButton(onClick = { FocoDeuda.cerrar() }, Modifier.fillMaxWidth()) { Text("Cerrar", color = k.suave) }
         }
     }

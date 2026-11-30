@@ -390,6 +390,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         alYaPase = { pendientePase = it; hojaHoy = "pase" }, alDejarEnDisponible = { pendienteDejar = it; hojaHoy = "dejar" }, alAbrirMP = ::abrirMP,
                         alCobrar = { d, c -> cobrarDeuda(d.id, d.tp, d.previo, d.monto, c) },
                         alDevolviFavor = { d -> almacen.cobrado(d.id, false, d.efectivo); vuelta++; aviso("Listo: se lo devolviste") },
+                        alMeLoDejo = { l -> almacen.meLoDejo(l.map { it.id }); vuelta++; aviso("Listo: ${pesos(-l.sumOf { it.monto })} quedan para vos 💵") },
                         alAbrirPersona = { personaAbierta = it.fecha to it.tp },
                         alNoPagaron = { d -> almacen.noPagaron(d.id, d.previo); vuelta++; aviso("Pasó a ser un gasto tuyo") },
                         alPeriodoNuevo = { irAPeriodoNuevo = true; pestana = Pestana.PLAN },
@@ -561,7 +562,8 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                 aviso(if (c.dado > g.debe + 0.005 && c.aFavor) "Anotado · le quedan ${pesos(c.dado - g.debe)} a favor 🤝" else "Anotado lo que te entregó 💵") },
             alWhatsApp = { if (!mandarCobro(ctx, tp, deudas(S), taller)) aviso("Cargale el WhatsApp en Ajustes → Compras del taller") },
             alDevolviFavor = { e -> almacen.cobrado(e.id, false, e.extra["med"].texto() == com.miplata.kotlin.datos.MEDIO_EFECTIVO); vuelta++
-                aviso("Listo: se lo devolviste") })
+                aviso("Listo: se lo devolviste") },
+            alMeLoDejo = { e -> almacen.meLoDejo(listOf(e.id)); vuelta++; aviso("Listo: ${pesos(-e.amt)} quedan para vos 💵") })
     }
 
     preguntarPago?.let { (i, n) ->

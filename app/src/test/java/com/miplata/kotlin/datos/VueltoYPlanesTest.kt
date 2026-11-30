@@ -129,4 +129,19 @@ class VueltoYPlanesTest {
         a.marcarPagado(k, false)
         assertEquals(200.0, a.ef(), 1e-6)                    // y no devuelve plata de otro período
     }
+
+    /** "Me lo dejo yo": los $200 a su favor pasan a ser tuyos. Las cuentas no se mueven y te suben lo de hoy. */
+    @Test fun meLoDejoYo() {
+        val a = nuevo()
+        a.cobrarPersona("w", "Wachito", 1200.0, efectivo = true, dejarAFavor = true)   // debía 1.000, te dio 1.200
+        val favor = a.estado!!.favoresTaller()
+        assertEquals(200.0, favor["w"]!!, 1e-6)
+        val ef0 = a.ef(); val mp0 = a.mp(); val hoy0 = a.quedaHoy(); val dif0 = a.dif()
+        val ids = a.estado!!.spent.filter { it.dev == 1 && it.amt < 0 }.map { it.id }
+        a.meLoDejo(ids)
+        assertTrue(a.estado!!.favoresTaller().isEmpty())
+        assertEquals(ef0, a.ef(), 1e-6); assertEquals(mp0, a.mp(), 1e-6)   // la plata sigue donde estaba
+        assertEquals(dif0, a.dif(), 1e-6)                                   // las cuentas siguen cuadrando
+        assertEquals(hoy0 + 200.0, a.quedaHoy(), 1e-6)                      // ahora es tuya: suma a lo de hoy
+    }
 }

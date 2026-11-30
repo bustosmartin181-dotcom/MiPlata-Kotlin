@@ -874,6 +874,22 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
             this["meDeben"] = JsonArray(deben)
         }
     }
+    /** "Me lo dejo yo": la plata que un compañero tenía a su favor pasa a ser tuya.
+        Las cuentas no se mueven (esa plata ya estaba en tu efectivo o en Mercado Pago);
+        queda como una entrada de hoy, así te suma a lo que tenés para gastar. */
+    fun meLoDejo(ids: Collection<Long>) = cambiar {
+        val hoy = Fechas.hoy()
+        val lista = spent()
+        for (i in lista.indices) {
+            val x = lista[i] as? JsonObject ?: continue
+            if (x["id"].num().toLong() !in ids || x["dev"].num().toInt() != 1 || x["amt"].num() >= 0) continue
+            val nombre = x["note"].texto().orEmpty().substringAfter("a favor de ", "").trim()
+            lista[i] = JsonObject(x - "dev" - "tp" - "taller" - "favor" - "cob" - "cobMed" + mapOf(
+                "date" to JsonPrimitive(hoy),
+                "note" to JsonPrimitive("Me quedé con lo de a favor" + (if (nombre.isNotEmpty()) " de $nombre" else ""))))
+        }
+        this["spent"] = JsonArray(lista)
+    }
     /** No me lo van a pagar: pasa a ser un gasto propio. */
     fun noPagaron(id: Long, previo: Boolean) = cambiarTodo { o ->
         if (previo) JsonObject(o + ("meDeben" to JsonArray(lista(o, "meDeben").filter { (it as? JsonObject)?.get("id").num().toLong() != id })))

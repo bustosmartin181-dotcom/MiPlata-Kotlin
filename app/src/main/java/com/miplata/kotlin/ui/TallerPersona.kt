@@ -117,7 +117,7 @@ fun FilaPersonaTaller(g: GrupoTaller, alTocar: () -> Unit) {
 /** La ficha de una persona: qué pidió, cómo te pagó cada cosa, cuánto debe y el botón "Me entregó". */
 @Composable
 fun HojaPersonaTaller(g: GrupoTaller, alCerrar: () -> Unit, alTocarMovimiento: (Movimiento) -> Unit,
-                      alMeEntrego: (Cobro) -> Unit, alWhatsApp: () -> Unit, alDevolviFavor: (Movimiento) -> Unit) {
+                      alMeEntrego: (Cobro) -> Unit, alWhatsApp: () -> Unit, alDevolviFavor: (Movimiento) -> Unit, alMeLoDejo: (Movimiento) -> Unit = {}) {
     val k = LocalColores.current
     var cobrando by remember { mutableStateOf(false) }
     val color = when { g.esYo -> k.suave; g.debe > 0.005 -> k.naranja; else -> k.verde }
@@ -166,7 +166,8 @@ fun HojaPersonaTaller(g: GrupoTaller, alCerrar: () -> Unit, alTocarMovimiento: (
                 }
                 Text(dinero(Math.abs(e.amt)), fontWeight = FontWeight.SemiBold, color = if (e.amt < 0) k.verde else k.texto)
             }
-            if (e.amt < 0) TextButton(onClick = { alDevolviFavor(e) }) { Text("Ya se lo devolví", fontSize = 12.sp) }
+            if (e.amt < 0) Row { TextButton(onClick = { alDevolviFavor(e) }) { Text("Ya se lo devolví", fontSize = 12.sp) }
+                TextButton(onClick = { alMeLoDejo(e) }) { Text("Me lo dejo yo", fontSize = 12.sp) } }
         }
         if (!g.esYo) {
             Spacer(Modifier.height(4.dp))
