@@ -104,6 +104,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     var errorPin by remember { mutableStateOf<String?>(null) }
     var irAPeriodoNuevo by remember { mutableStateOf(false) }
     var irAAguinaldo by remember { mutableStateOf(false) }
+    var preguntaReparto by remember { mutableStateOf<Long?>(null) }
     /* "¿Es este pago?": ya te entró plata de esa persona por Mercado Pago y la app la había anotado sola */
     var preguntaEntrada by remember { mutableStateOf<Triple<com.miplata.kotlin.datos.Almacen.EntradaSuelta, String, (Boolean) -> Unit>?>(null) }
     var pendientePase by remember { mutableDoubleStateOf(0.0) }
@@ -224,6 +225,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     }
     /* Al abrir: cierre nocturno de los días que quedaron sin cerrar (si la app estaba cerrada a medianoche) */
     LaunchedEffect(Unit) { if (almacen.cambiarSiHace { com.miplata.kotlin.nucleo.Periodo.congelarDias(it, Fechas.hoy()) }) vuelta++ }
+    LaunchedEffect(Unit) { runCatching { almacen.asegurarCorteFinMes() } }
     LaunchedEffect(Unit) {
         val hayIpc = estado?.items?.any { Ipc.de(it) != null } == true
         val cuando = ctx.getSharedPreferences("ipc", android.content.Context.MODE_PRIVATE).getLong("cuando", 0)
@@ -468,7 +470,10 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         aviso = { campo("aviso", num(it)) },
                         fondo = { on -> almacen.activarFondo(on); vuelta++; if (on) asegurarNotis() },
                         excesoAparte = { campo("fondoExceso", JsonPrimitive(if (it) "aparte" else "siguiente")) },
-                        repartirGastosDesde29 = { on -> campo("reparteGastosDesde29", JsonPrimitive(on)); vuelta++ },
+                        repartirGastosDesde29 = { on -> almacen.finDeMes(on); vuelta++ },
+                        finMesModo = { campo("finMesModo", JsonPrimitive(it)) },
+                        finMesNumero = { modo, n -> campo(if (modo == "dias") "finMesN" else "finMesDia", JsonPrimitive(n)) },
+                        finMesPreg = { campo("finMesPreg", JsonPrimitive(it)) },
                         sobraReparte = { d -> almacen.sobraSeReparte(d); vuelta++; aviso(when { d == Estado.REPARTE_TODO -> "Todo el mes, lo que te sobre se reparte en los días que quedan"; d > 0 -> "Desde el día $d lo que te sobre se reparte en los días que quedan"; else -> "Reparto apagado: lo que te sobre vuelve a funcionar como antes" }) },
                         fondoPrev = { campo("fondoPrev", num(it)) },
                         avisoReserva = { on -> campo("resAviso", JsonPrimitive(on)); if (on) asegurarNotis() },
@@ -539,6 +544,12 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
             com.miplata.kotlin.nucleo.Cobro.sueldoPendiente(it, Fechas.hoy(), hhmm, System.currentTimeMillis()) } else null
         val aguiPend = if (cobroInicio == null && hojaHoy.isEmpty() && !Demo.corriendo && !estado.demo) crudoCobro?.let {
             com.miplata.kotlin.nucleo.Cobro.aguinaldoPendiente(it, Fechas.hoy(), hhmm) } else null
+        preguntaReparto?.let { id ->
+            com.miplata.kotlin.ui.HojaRepartirGasto(estado, id,
+                alSi = { almacen.marcarReparto(id, true); preguntaReparto = null; vuelta++; aviso("Repartido en los días que quedan") },
+                alNo = { almacen.marcarReparto(id, false); preguntaReparto = null; vuelta++ },
+                alCerrar = { preguntaReparto = null })
+        }
         preguntaEntrada?.let { (e, quien, seguir) ->
             com.miplata.kotlin.ui.HojaEsEstePago(quien, e.monto, e.fecha,
                 alSi = { preguntaEntrada = null; seguir(true) }, alNo = { preguntaEntrada = null; seguir(false) },
@@ -656,8 +667,15 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                 hojaAbierta = false; vuelta++
                 aviso("Taller anotado: te deben ${pesos(deEllos)}")
             } else {
-                almacen.anotar(m.monto, m.nota, m.categoria, m.entrada, m.meLoDevuelven, m.fecha, m.editarId, efectivo = m.efectivo)
+                val quedabaHoy = almacen.estado?.let { Nucleo.calcular(it, Fechas.hoy()).quedaHoy }
+                val idGasto = almacen.anotar(m.monto, m.nota, m.categoria, m.entrada, m.meLoDevuelven, m.fecha, m.editarId, efectivo = m.efectivo)
                 hojaAbierta = false; vuelta++
+                /* 🗓️ Fin de mes: un gasto que pasa lo que te queda del día → "¿Lo repartís en los días que quedan?" */
+                almacen.estado?.let { S2 ->
+                    val desde = Nucleo.finMesDesde(S2)
+                    if (m.editarId == null && !m.entrada && !m.meLoDevuelven && desde != null && S2.finMesPreg && m.fecha == Fechas.hoy() &&
+                        m.fecha >= desde && quedabaHoy != null && m.monto > quedabaHoy) preguntaReparto = idGasto
+                }
                 if (!m.pagarConMP) aviso(when { m.entrada -> "Entrada anotada: +${pesos(m.monto)}"; m.meLoDevuelven -> "Anotado en \"Me deben\""; else -> "Gasto anotado" })
             }
             if (m.pagarConMP) {

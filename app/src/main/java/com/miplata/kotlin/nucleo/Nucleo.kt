@@ -1,5 +1,7 @@
 package com.miplata.kotlin.nucleo
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlin.math.max
 import kotlin.math.min
 
@@ -76,14 +78,18 @@ object Nucleo {
 
         fun idxDe(e: Movimiento) = Fechas.dia(e.date) - inicio
         fun gastado(a: Long, b: Long) = S.spent.filter { it.cuentaEnDia && idxDe(it) in a..b }.sumOf { it.amt }
-        /* Los gastos desde el 29 se distribuyen desde su fecha hasta el último día del período.
-           Las entradas (amt negativo) y el saldo real siguen usando el movimiento completo. */
+        /* 🗓️ Fin de mes: los gastos elegidos (o todos) desde el día elegido se distribuyen desde su fecha hasta el
+           último día del período. Las entradas (amt negativo) y el saldo real siguen usando el movimiento completo. */
+        val desdeFinMes = finMesDesde(S)
         fun gastoDiario(i: Int): Double = S.spent.filter { it.cuentaEnDia }.sumOf { e ->
             val k = idxDe(e).toInt()
-            val esFinDeMes = runCatching { java.time.LocalDate.parse(e.date).dayOfMonth >= 29 }.getOrDefault(false)
-            if (S.reparteGastosDesde29 && e.amt > 0 && esFinDeMes && k in 0 until dias && i in k until dias)
-                e.amt / (dias - k)
+            if (k in 0 until dias && seReparte(S, e, desdeFinMes)) { if (i in k until dias) e.amt / (dias - k) else 0.0 }
             else if (k == i) e.amt else 0.0
+        }
+        /** Lo que le toca al día i de gastos repartidos de días anteriores (para "Mañana vas a tener"). */
+        fun repartidoDeAntes(i: Int): Double = S.spent.filter { it.cuentaEnDia }.sumOf { e ->
+            val k = idxDe(e).toInt()
+            if (k in 0 until i && i < dias && seReparte(S, e, desdeFinMes)) e.amt / (dias - k) else 0.0
         }
         val gastoHoy = gastoDiario(hoyIdx)
 
@@ -207,7 +213,8 @@ object Nucleo {
             }
             quedaHoyF = fs[hoyIdx].presupuesto - fs[hoyIdx].gasto
             mananaF = if (hayManana) presupuestoDia(hoyIdx + 1) + (extraReparte[hoyIdx + 1] ?: 0.0) + (repartoSobra[hoyIdx + 1] ?: 0.0) +
-                (if (reparteHoy) max(0.0, quedaHoyF) / (dias - hoyIdx - 1) else 0.0) + (if (regla == "siguiente") min(0.0, quedaHoyF) else 0.0) else null
+                (if (reparteHoy) max(0.0, quedaHoyF) / (dias - hoyIdx - 1) else 0.0) + (if (regla == "siguiente") min(0.0, quedaHoyF) else 0.0) -
+                repartidoDeAntes(hoyIdx + 1) else null
             fondo = Fondo(
                 activo = true, regla = regla, fondoPrev = previo, ahorroPeriodo = ahorroPeriodo, usos = usos,
                 total = previo + ahorroPeriodo - usos,
@@ -229,7 +236,7 @@ object Nucleo {
                 if (recal != null && i == recal.day) arrastre = 0.0
                 val sin = presupuestoDia(i) + (reparto[i] ?: 0.0)
                 val presupuesto = if (i <= hoyIdx + 1) sin + arrastre else sin
-                val gasto = gastado(i.toLong(), i.toLong())
+                val gasto = gastoDiario(i)
                 val sobra = presupuesto - gasto
                 val reparte = reparteDia(i)
                 if (reparte && i < hoyIdx && sobra > 0) { val parte = sobra / (dias - i - 1); for (j in i + 1 until dias) reparto[j] = (reparto[j] ?: 0.0) + parte }
@@ -239,7 +246,8 @@ object Nucleo {
             filas = fs
             quedaHoyF = fs[hoyIdx].presupuesto - fs[hoyIdx].gasto
             mananaF = if (hayManana) presupuestoDia(hoyIdx + 1) + (reparto[hoyIdx + 1] ?: 0.0) +
-                (if (reparteHoy) max(0.0, quedaHoyF) / (dias - hoyIdx - 1) + min(0.0, quedaHoyF) else quedaHoyF) else null
+                (if (reparteHoy) max(0.0, quedaHoyF) / (dias - hoyIdx - 1) + min(0.0, quedaHoyF) else quedaHoyF) -
+                repartidoDeAntes(hoyIdx + 1) else null
         }
         val usaFilas = modoFondo || iniReparte >= 0 || S.reparteGastosDesde29
 
@@ -255,6 +263,40 @@ object Nucleo {
             gastadoAntesDeHoy = gastado(-1_000_000_000L, (hoyIdx - 1).toLong()),
             reparteHoy = reparteHoy,
         )
+    }
+
+    /** Desde qué día rige "Fin de mes" en este período (null = apagado). "dias": los últimos N días antes de cobrar;
+        "dia": desde ese día del mes (si el mes es más corto, el último día del mes). */
+    fun finMesDesde(S: Estado): String? {
+        if (!S.reparteGastosDesde29) return null
+        val ini = Fechas.dia(S.start); val ult = Fechas.dia(S.end) - 1
+        if (ult < ini) return null
+        if (S.finMesModo == "dias") return Fechas.iso(max(ini, ult - (S.finMesN - 1)))
+        var d = ult
+        while (d >= ini) {
+            val f = java.time.LocalDate.ofEpochDay(d)
+            if (f.dayOfMonth == min(S.finMesDia, f.lengthOfMonth())) return Fechas.iso(d)
+            d--
+        }
+        return null
+    }
+    /** ¿Este gasto se reparte? Si lo elegiste en la ventanita ("rep"); si no, los viejos (anteriores a la ventanita)
+        se reparten como antes, y si "preguntar" está apagado se reparten todos. */
+    fun seReparte(S: Estado, e: Movimiento, desde: String?): Boolean {
+        if (desde == null || e.amt <= 0 || e.date < desde) return false
+        (e.extra["rep"] as? JsonPrimitive)?.booleanOrNull?.let { return it }
+        return !S.finMesPreg || e.id <= S.finMesCorte
+    }
+    /** Para Días: las partes de gastos repartidos que le tocan a ese día ("Compra del 29: $1.200 de $6.000"). */
+    data class Parte(val mov: Movimiento, val parte: Double)
+    fun partesDelDia(S: Estado, iso: String): List<Parte> {
+        val desde = finMesDesde(S) ?: return emptyList()
+        val inicio = Fechas.dia(S.start); val dias = max(1L, Fechas.dia(S.end) - inicio).toInt()
+        val i = (Fechas.dia(iso) - inicio).toInt()
+        return S.spent.filter { it.cuentaEnDia && seReparte(S, it, desde) }.mapNotNull { e ->
+            val k = (Fechas.dia(e.date) - inicio).toInt()
+            if (k in 0 until dias && i in k until dias) Parte(e, e.amt / (dias - k)) else null
+        }
     }
 
     data class Dia(val i: Int, val iso: String, val dia: String, val presupuesto: Double, val gasto: Double, val sobra: Double)
@@ -274,13 +316,8 @@ object Nucleo {
             val n = inicio + i
             val iso = Fechas.iso(n)
             val gasto = if (S.reparteGastosDesde29) {
-                val inicio = Fechas.dia(S.start); val idx = Fechas.dia(iso) - inicio
-                S.spent.filter { it.cuentaEnDia }.sumOf { e ->
-                    val k = Fechas.dia(e.date) - inicio
-                    val finDeMes = runCatching { java.time.LocalDate.parse(e.date).dayOfMonth >= 29 }.getOrDefault(false)
-                    if (e.amt > 0 && finDeMes && k in 0 until c.dias.toLong() && idx in k until c.dias.toLong()) e.amt / (c.dias - k)
-                    else if (e.date == iso) e.amt else 0.0
-                }
+                val desde = finMesDesde(S)
+                S.spent.filter { it.cuentaEnDia && it.date == iso && !seReparte(S, it, desde) }.sumOf { it.amt } + partesDelDia(S, iso).sumOf { it.parte }
             } else S.spent.filter { it.date == iso && it.cuentaEnDia }.sumOf { it.amt }
             val sobra = presupuesto - gasto
             arrastre = sobra

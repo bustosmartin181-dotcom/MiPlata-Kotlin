@@ -36,6 +36,7 @@ class AccionesAjustes(
     val abrirTaller: () -> Unit = {},
     val repartirGastosDesde29: (Boolean) -> Unit = {},
     val cobroOn: (Boolean) -> Unit = {}, val cobroDia: (Int) -> Unit = {}, val cobroHora: (String) -> Unit = {},
+    val finMesModo: (String) -> Unit = {}, val finMesNumero: (String, Int) -> Unit = { _, _ -> }, val finMesPreg: (Boolean) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,9 +115,32 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
         }
 
         Tarjeta {
-            Titulo("Gastos desde el día 29")
-            Subtitulo("Los gastos que anotes desde el 29 se distribuyen en partes iguales entre los días que quedan del período. Los ingresos y el saldo de tus cuentas no cambian.")
-            Interruptor("Repartir los gastos hasta el próximo cobro", S.reparteGastosDesde29, a.repartirGastosDesde29)
+            Titulo("🗓️ Fin de mes: repartir gastos")
+            Subtitulo("En los últimos días antes de cobrar, un gasto grande no te come el día: se reparte en partes iguales entre ese día y los que quedan hasta el cobro. Tus cuentas no cambian.")
+            Interruptor("Repartir gastos a fin de mes", S.reparteGastosDesde29, a.repartirGastosDesde29)
+            if (S.reparteGastosDesde29) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("dias" to "Últimos días", "dia" to "Desde un día").forEachIndexed { i, (v, t) ->
+                        SegmentedButton(S.finMesModo == v, { a.finMesModo(v) }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(t, fontSize = 13.sp) }
+                    }
+                }
+                val esDias = S.finMesModo == "dias"
+                val n = if (esDias) S.finMesN else S.finMesDia
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { a.finMesNumero(S.finMesModo, (n - 1).coerceAtLeast(1)) }) { Text("−") }
+                    Text(if (esDias) "Los últimos $n día${if (n == 1) "" else "s"} antes de cobrar" else "Desde el día $n del mes",
+                        Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = k.texto)
+                    OutlinedButton(onClick = { a.finMesNumero(S.finMesModo, (n + 1).coerceAtMost(if (esDias) 20 else 31)) }) { Text("+") }
+                }
+                com.miplata.kotlin.nucleo.Nucleo.finMesDesde(S)?.let {
+                    Text("Este período: desde el ${com.miplata.kotlin.nucleo.Cobro.conNombre(it)} hasta que cobrás." +
+                        (if (!esDias && n > 28) " Si el mes es más corto (febrero), arranca el último día del mes." else ""),
+                        fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
+                }
+                Interruptor("Preguntarme en cada gasto grande", S.finMesPreg, a.finMesPreg,
+                    if (S.finMesPreg) "Si un gasto pasa lo que te queda del día, salta una ventanita: \"¿Lo repartís?\". Los chicos se descuentan normal."
+                    else "Se reparten todos los gastos de esos días, hasta los chicos.")
+            }
         }
 
         Tarjeta {

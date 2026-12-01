@@ -67,6 +67,10 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "12.2" to listOf("🗓️ Fin de mes (Ajustes): elegís \"Los últimos N días antes de cobrar\" o \"Desde el día N del mes\" (en febrero arranca el último día)",
+        "🪟 En esos días, si un gasto pasa lo que te queda del día, salta \"¿Lo repartís en los días que quedan?\": Sí, repartir o No, todo hoy. Los chicos se descuentan normal",
+        "🔧 Arreglos: ahora reparte también sin el fondo de ahorro, y \"Mañana vas a tener\" ya resta la parte que le toca a mañana",
+        "📅 En Días ves la parte que le toca a cada día: \"Compra (29/11): $1.200 de $6.000\""),
     "12.1" to listOf("🤝 Plata por adelantado: si un compañero del taller te pasa plata por Mercado Pago sin tener pedido, queda a su favor (no suma a tu día). Cuando anotás su pedido, se descuenta solo. En el aviso tenés \"No, es para mí\" por si era otra cosa",
         "🪟 Si tocás \"Me lo pagaron\" y esa persona ya te había pasado plata por Mercado Pago (anotada sola), te pregunta \"¿Es este pago?\" para no contarla dos veces"),
     "12.0" to listOf("💰 ¿Cuándo cobrás? (Ajustes): prendés \"Cobro automático\" y la app sabe sola qué día cobrás cada mes (4º día hábil, contando feriados)",

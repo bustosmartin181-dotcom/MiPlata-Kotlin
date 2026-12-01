@@ -27,6 +27,26 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         private set
     private var leidoEn = archivo.lastModified()
 
+    /** Fin de mes: los gastos que ya estaban anotados antes de la ventanita de "¿Lo repartís?" se siguen repartiendo como antes.
+        Se llama al abrir la app. */
+    fun asegurarCorteFinMes() {
+        val o = crudo ?: return
+        if (o["reparteGastosDesde29"].verdadero() && o["finMesCorte"] == null) cambiarCampo("finMesCorte", JsonPrimitive(maxIdGastos(o)))
+    }
+    private fun maxIdGastos(o: JsonObject?): Long =
+        (o?.get("spent") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull }?.maxOrNull() ?: 0L
+
+    /** Prender/apagar "Fin de mes". Al prenderlo, desde ese momento rige la ventanita para los gastos nuevos. */
+    fun finDeMes(on: Boolean) = cambiarTodo { o -> JsonObject(o + mapOf("reparteGastosDesde29" to JsonPrimitive(on)) +
+        (if (on) mapOf("finMesCorte" to JsonPrimitive(maxIdGastos(o))) else emptyMap())) }
+    /** "¿Lo repartís en los días que quedan?": Sí (true) o No, todo hoy (false). */
+    fun marcarReparto(id: Long, rep: Boolean) = cambiar(moverCuenta = false) {
+        this["spent"] = JsonArray(spent().map { e ->
+            val o = e as? JsonObject ?: return@map e
+            if (o["id"]?.jsonPrimitive?.longOrNull == id) JsonObject(o + ("rep" to JsonPrimitive(rep))) else o
+        })
+    }
+
     /** Si otra parte de la app (el aviso, el widget) cambió los datos, los vuelve a leer. true = hubo cambios. */
     fun recargarSiCambio(): Boolean {
         val m = archivo.lastModified()
@@ -116,8 +136,10 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         ((this["spent"] as? JsonArray)?.toMutableList() ?: mutableListOf())
 
     /** Anota un gasto (o una entrada si `entrada`). Igual que la app original. */
+    /** Anota un gasto o entrada. Devuelve el id (el nuevo, o el que se editó). */
     fun anotar(monto: Double, nota: String, categoria: String?, entrada: Boolean, meLoDevuelven: Boolean,
-               fecha: String = Fechas.hoy(), editarId: Long? = null, moverCuenta: Boolean = true, efectivo: Boolean = false) {
+               fecha: String = Fechas.hoy(), editarId: Long? = null, moverCuenta: Boolean = true, efectivo: Boolean = false): Long {
+        var idNuevo = editarId ?: 0L
         cambiar(moverCuenta) {
             val lista = spent()
             val datos = buildMap<String, JsonElement> {
@@ -137,10 +159,12 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
                 if (datos.containsKey("dev") && yaCobrado) viejo["dev"] = JsonPrimitive(2)
                 lista[i] = JsonObject(viejo)
             } else {
-                lista += JsonObject(mapOf("id" to JsonPrimitive(nuevoId(crudo))) + datos)
+                idNuevo = nuevoId(crudo)
+                lista += JsonObject(mapOf("id" to JsonPrimitive(idNuevo)) + datos)
             }
             this["spent"] = JsonArray(lista)
         }
+        return idNuevo
     }
 
     fun borrarMovimiento(id: Long) = cambiar {

@@ -96,3 +96,25 @@ fun HojaEsEstePago(quien: String, monto: Double, fecha: String, alSi: () -> Unit
         OutlinedButton(onClick = alNo, Modifier.fillMaxWidth()) { Text("No, es otra plata") }
     }
 }
+
+/** 🗓️ Fin de mes: "¿Lo repartís en los días que quedan?" para un gasto grande. */
+@Composable
+fun HojaRepartirGasto(S: Estado, id: Long, alSi: () -> Unit, alNo: () -> Unit, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    val mov = S.spent.firstOrNull { it.id == id } ?: run { LaunchedEffect(id) { alCerrar() }; return }
+    val hoy = com.miplata.kotlin.nucleo.Fechas.hoy()
+    val sin = remember(S, id) { com.miplata.kotlin.nucleo.Nucleo.calcular(S, hoy) }
+    val con = remember(S, id) {
+        val S2 = S.copy(spent = S.spent.map { if (it.id == id) it.copy(extra = kotlinx.serialization.json.JsonObject(it.extra + ("rep" to kotlinx.serialization.json.JsonPrimitive(true)))) else it })
+        com.miplata.kotlin.nucleo.Nucleo.calcular(S2, hoy)
+    }
+    val parte = mov.amt / sin.faltan.coerceAtLeast(1)
+    Hoja(alCerrar, "¿Lo repartís en los días que quedan?") {
+        Text("${mov.note.ifBlank { "Este gasto" }} · ${dinero(mov.amt)}", fontWeight = FontWeight.Bold, color = k.texto, fontSize = 17.sp)
+        Text("Todo hoy: te quedaría ${dinero(sin.quedaHoy)} para hoy.", fontSize = 15.sp, color = if (sin.quedaHoy < 0) k.rojo else k.texto)
+        Text("Repartido en los ${sin.faltan} días que quedan hasta que cobrás: ${dinero(parte)} por día. Hoy te quedaría ${dinero(con.quedaHoy)}.",
+            fontSize = 15.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
+        Button(onClick = alSi, Modifier.fillMaxWidth().height(52.dp)) { Text("🗓️ Sí, repartir", fontWeight = FontWeight.SemiBold) }
+        OutlinedButton(onClick = alNo, Modifier.fillMaxWidth()) { Text("No, todo hoy") }
+    }
+}

@@ -115,6 +115,14 @@ data class Estado(
     val sobraReparteDia: Int = 0,
     /** Distribuir los gastos anotados desde el día 29 entre los días restantes del período. */
     val reparteGastosDesde29: Boolean = false,
+    /** Fin de mes: "dia" = desde el día [finMesDia] del mes; "dias" = los últimos [finMesN] días antes de cobrar. */
+    val finMesModo: String = "dia",
+    val finMesDia: Int = 29,
+    val finMesN: Int = 5,
+    /** true = solo se reparten los gastos grandes que elegís en la ventanita; false = se reparten todos. */
+    val finMesPreg: Boolean = true,
+    /** Los gastos anotados antes de prender la ventanita (id ≤ corte) se siguen repartiendo como antes. */
+    val finMesCorte: Long = Long.MAX_VALUE,
     val fondoUsos: List<UsoFondo> = emptyList(),
     val fondoPrev: Double = 0.0,
     val fondoRetirado: Double = 0.0,
@@ -205,6 +213,11 @@ data class Estado(
             fondoExceso = o["fondoExceso"].texto() ?: "",
             sobraReparteDia = o["sobraReparteDia"].num().toInt(),
             reparteGastosDesde29 = (o["reparteGastosDesde29"] as? JsonPrimitive)?.booleanOrNull == true,
+            finMesModo = o["finMesModo"].texto()?.takeIf { it == "dia" || it == "dias" } ?: "dia",
+            finMesDia = (o["finMesDia"] as? JsonPrimitive)?.doubleOrNull?.toInt()?.coerceIn(1, 31) ?: 29,
+            finMesN = (o["finMesN"] as? JsonPrimitive)?.doubleOrNull?.toInt()?.coerceIn(1, 31) ?: 5,
+            finMesPreg = (o["finMesPreg"] as? JsonPrimitive)?.booleanOrNull ?: true,
+            finMesCorte = (o["finMesCorte"] as? JsonPrimitive)?.doubleOrNull?.toLong() ?: Long.MAX_VALUE,
             fondoUsos = o.lista("fondoUsos").map {
                 UsoFondo(it["id"].num().toLong(), it["date"].texto() ?: "", it["amt"].num(), it["note"].texto() ?: "", it["para"].texto() ?: "hoy")
             },
