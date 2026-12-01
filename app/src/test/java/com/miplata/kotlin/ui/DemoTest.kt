@@ -17,7 +17,9 @@ class DemoTest {
         val d = Ipc.de(S.items[k])!!
         assertTrue("debe aparecer el aviso en Hoy", Ipc.toca(d, hoy))
         val r = Ipc.estimacion(S.items[k], Ipc.INDEC)!!
-        assertEquals(0, r.estimados)                         // los 6 meses publicados: no sale el cartel de "faltan meses"
+        // La tabla fija del INDEC se queda atrás con el paso de los meses (en la app se completa sola desde internet):
+        // como mucho pueden faltar los últimos 2 meses
+        assertTrue("faltan demasiados meses de IPC en la tabla fija: ${r.estimados}", r.estimados <= 2)
         assertTrue(r.cadaUno > 180000)
         val nuevo = Estado.desdeJson(Ipc.aplicar(o, k, r.cadaUno, r.factor))
         assertNotNull(Ipc.de(nuevo.items[k]))

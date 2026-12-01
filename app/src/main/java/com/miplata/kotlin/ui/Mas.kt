@@ -75,7 +75,7 @@ val NOVEDADES = listOf(
     "11.30" to listOf("🎯 Mis planes rediseñado: el tilde activa el plan. Arriba ves la suma de los tildados y abajo los grupos Este mes, Para el mes que viene, Sin tildar (ideados) y Ya pagados (plegado y en gris)",
         "🪟 Al tildar salta una ventanita que te dice cómo te queda la base del día. En los últimos días antes de cobrar te pregunta si lo dejás para el mes que viene: se activa solo cuando cobrás",
         "💸 \"Ya lo pagué\" en cada plan tildado (con la ventanita de Transferencia o Efectivo)",
-        "💡 En Hoy, debajo de la base del día: cuánto te quedaría por día con tus planes sin tildar"),
+        "🧹 Hoy más limpio: se sacaron las líneas \"Faltan N días · base del día\" y \"Con tus planes sin tildar\""),
     "11.27" to listOf("🚗✈️ Vacaciones: en el Viaje elegís Auto o Avión. Con avión ponés los pasajes; con auto se abre la calculadora de nafta (km, km por litro, precio del litro y peajes)",
         "🏖️ Vacaciones (en Plan): una ventanita para simular los gastos del viaje (días, viaje, alojamiento, comida, salidas, imprevistos)",
         "✅ Con \"Cargar\" entra como UN solo gasto importante del período. Si lo pagás con aguinaldo o ahorro, tu límite de cada día no cambia",
