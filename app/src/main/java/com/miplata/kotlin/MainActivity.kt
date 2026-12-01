@@ -104,6 +104,8 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     var errorPin by remember { mutableStateOf<String?>(null) }
     var irAPeriodoNuevo by remember { mutableStateOf(false) }
     var irAAguinaldo by remember { mutableStateOf(false) }
+    /* "¿Es este pago?": ya te entró plata de esa persona por Mercado Pago y la app la había anotado sola */
+    var preguntaEntrada by remember { mutableStateOf<Triple<com.miplata.kotlin.datos.Almacen.EntradaSuelta, String, (Boolean) -> Unit>?>(null) }
     var pendientePase by remember { mutableDoubleStateOf(0.0) }
     var pendienteDejar by remember { mutableDoubleStateOf(0.0) }
     val taller = remember(vuelta) { com.miplata.kotlin.nucleo.Taller.de(almacen.crudo) }
@@ -147,7 +149,24 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     fun nombreDe(tp: String) = Taller.de(almacen.crudo).muchachos.firstOrNull { it.id == tp }?.mostrar ?: ""
     /** Lo que te entregó un compañero: si fue parte y parte, primero la transferencia y después el efectivo
         (así, si sobra, el vuelto o lo que queda a favor es en efectivo). */
-    fun recibir(tp: String, c: Cobro, dejarAFavor: Boolean, primero: Long? = null) {
+    fun recibir(tp: String, c: Cobro, dejarAFavor: Boolean, primero: Long? = null, chequear: Boolean = true) {
+        /* Si te lo pagó por transferencia y la app ya había anotado sola una entrada suya de Mercado Pago, se pregunta
+           si es la misma plata (así no se cuenta dos veces) */
+        if (chequear && c.transferencia > 0.005) {
+            val mu = Taller.de(almacen.crudo).muchachos.firstOrNull { it.id == tp }
+            val e = mu?.let { m -> almacen.entradaMPSuelta { com.miplata.kotlin.aviso.EntradasMP.coincide(it, m.nombre, flexible = true) } }
+            if (mu != null && e != null) {
+                preguntaEntrada = Triple(e, mu.apodo.ifBlank { mu.nombre }) { usar ->
+                    if (usar) {
+                        almacen.entradaAFavor(e.id, tp, nombreDe(tp), primero)
+                        if (c.enEfectivo > 0.005) almacen.cobrarPersona(tp, nombreDe(tp), c.enEfectivo, true, dejarAFavor, primero = primero)
+                        aviso("Listo: usé los ${pesos(e.monto)} que ya te había pasado")
+                    } else recibir(tp, c, dejarAFavor, primero, chequear = false)
+                    vuelta++
+                }
+                return
+            }
+        }
         /* el vuelto sale de la cuenta con la que se lo diste (no siempre es la misma con la que te pagó) */
         val medioVuelto = c.vueltoEfectivo?.let { if (it) com.miplata.kotlin.datos.MEDIO_EFECTIVO else com.miplata.kotlin.datos.MEDIO_MP }
         if (c.transferencia > 0.005) almacen.cobrarPersona(tp, nombreDe(tp), c.transferencia, false,
@@ -156,11 +175,28 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         /* si el vuelto ya se descontó antes (cobro "hasta" lo que debía) por el medio equivocado, se pasa de una cuenta a la otra */
         if (c.vueltoCruzado > 0.005) almacen.corregirVuelto(tp, nombreDe(tp), c.vueltoCruzado, c.vueltoEfectivo == true)
     }
-    fun cobrarDeuda(id: Long, tp: String?, previo: Boolean, monto: Double, c: Cobro) {
+    fun cobrarDeuda(id: Long, tp: String?, previo: Boolean, monto: Double, c: Cobro, chequear: Boolean = true) {
         if (tp != null && !previo) recibir(tp, c, c.aFavor, primero = id)
         else {
             /* sin compañero (o del período anterior): se cobra hasta lo que debía, en una o dos partes */
             val pago = c.hasta(monto)
+            /* ¿ya te entró por Mercado Pago (anotado solo) de esa persona? Se pregunta si es este pago */
+            if (chequear && !previo && pago.transferencia > 0.005) {
+                val nota = almacen.estado?.spent?.firstOrNull { it.id == id }?.note ?: ""
+                val e = almacen.entradaMPSuelta { com.miplata.kotlin.aviso.EntradasMP.notaEsDe(nota, it) }
+                if (e != null) {
+                    preguntaEntrada = Triple(e, e.nombre) { usar ->
+                        if (usar) {
+                            almacen.entradaPagaDeuda(e.id, id)
+                            if (pago.enEfectivo > 0.005 && almacen.estado?.spent?.any { it.id == id && it.dev == 1 } == true)
+                                almacen.cobrado(id, false, true, pago.enEfectivo)
+                            aviso("Listo: usé los ${pesos(e.monto)} que ya te había pasado")
+                        } else cobrarDeuda(id, tp, previo, monto, c, chequear = false)
+                        vuelta++
+                    }
+                    return
+                }
+            }
             if (pago.transferencia > 0.005) almacen.cobrado(id, previo, false, if (pago.transferencia >= monto - 0.005) null else pago.transferencia)
             if (pago.enEfectivo > 0.005) almacen.cobrado(id, previo, true, if (pago.dado >= monto - 0.005 && pago.transferencia < 0.005) null else pago.enEfectivo)
             if (pago.vueltoCruzado > 0.005) almacen.corregirVuelto(null, "", pago.vueltoCruzado, pago.vueltoEfectivo == true)
@@ -503,6 +539,11 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
             com.miplata.kotlin.nucleo.Cobro.sueldoPendiente(it, Fechas.hoy(), hhmm, System.currentTimeMillis()) } else null
         val aguiPend = if (cobroInicio == null && hojaHoy.isEmpty() && !Demo.corriendo && !estado.demo) crudoCobro?.let {
             com.miplata.kotlin.nucleo.Cobro.aguinaldoPendiente(it, Fechas.hoy(), hhmm) } else null
+        preguntaEntrada?.let { (e, quien, seguir) ->
+            com.miplata.kotlin.ui.HojaEsEstePago(quien, e.monto, e.fecha,
+                alSi = { preguntaEntrada = null; seguir(true) }, alNo = { preguntaEntrada = null; seguir(false) },
+                alCerrar = { preguntaEntrada = null })
+        }
         if (cobroInicio != null) com.miplata.kotlin.ui.HojaCobroSueldo(estado, c, cobroInicio,
             alEmpezar = { sueldo, previo, ini, fin ->
                 val terminadas = almacen.periodoNuevoConSueldo(sueldo, previo, ini, fin); vuelta++

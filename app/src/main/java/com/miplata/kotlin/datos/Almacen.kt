@@ -207,6 +207,76 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         this["spent"] = JsonArray(lista)
     }
 
+    /** Plata que te pasó un compañero por Mercado Pago SIN tener pedido anotado: es un adelanto.
+        Queda a su favor (no suma a tu día) y cuando anotes su pedido se descuenta solo. Devuelve el id. */
+    fun favorPorMP(tp: String, nombre: String, monto: Double): Long {
+        var id = 0L
+        cambiar {
+            val lista = spent(); id = nuevoId(crudo)
+            lista += JsonObject(mapOf("id" to JsonPrimitive(id), "date" to JsonPrimitive(Fechas.hoy()),
+                "amt" to num(-com.miplata.kotlin.nucleo.redondear2(monto)), "note" to JsonPrimitive("Taller · a favor de $nombre (MP)"),
+                "dev" to JsonPrimitive(1), "tp" to JsonPrimitive(tp), "taller" to JsonPrimitive(2), "favor" to JsonPrimitive(true),
+                "auto" to JsonPrimitive("mp")))
+            saldarConFavor(lista, tp)
+            this["spent"] = JsonArray(lista)
+        }
+        return id
+    }
+    /** "No, es para mí": el adelanto pasa a ser una entrada común (suma a tu día). false = ya se usó para un pedido. */
+    fun favorAEntrada(id: Long, nombre: String): Boolean {
+        var ok = false
+        cambiar {
+            val lista = spent()
+            val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == id }
+            val x = lista.getOrNull(i) as? JsonObject ?: return@cambiar
+            if (x["dev"].num().toInt() != 1) return@cambiar
+            lista[i] = JsonObject(x.filterKeys { it !in setOf("dev", "tp", "taller", "favor") } +
+                ("note" to JsonPrimitive(if (nombre.isNotBlank()) "Entrada MP · $nombre" else "Entrada MP")))
+            this["spent"] = JsonArray(lista); ok = true
+        }
+        return ok
+    }
+
+    /** Una entrada de Mercado Pago que la app anotó sola (de los últimos 3 días) y que todavía no se usó como pago.
+        `esDe` decide si el nombre de quien la mandó es la persona que buscás. */
+    data class EntradaSuelta(val id: Long, val nombre: String, val monto: Double, val fecha: String)
+    fun entradaMPSuelta(esDe: (String) -> Boolean): EntradaSuelta? {
+        val S = estado ?: return null
+        val desde = Fechas.iso(Fechas.dia(Fechas.hoy()) - 3)
+        return S.spent.filter { it.extra["auto"].texto() == "mp" && it.dev == 0 && it.amt < 0 && it.date >= desde && it.note.startsWith("Entrada MP · ") }
+            .map { EntradaSuelta(it.id, it.note.removePrefix("Entrada MP · ").removeSuffix(" (lo que sobró)").trim(), -it.amt, it.date) }
+            .filter { it.nombre.isNotBlank() && esDe(it.nombre) }
+            .maxByOrNull { it.fecha + it.id }
+    }
+    /** "Sí, es este pago" de un compañero del taller: la entrada pasa a ser plata a su favor y paga sus deudas (`primero` antes). */
+    fun entradaAFavor(id: Long, tp: String, nombre: String, primero: Long? = null) = cambiar {
+        val lista = spent()
+        val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == id }
+        val x = lista.getOrNull(i) as? JsonObject ?: return@cambiar
+        lista[i] = JsonObject(x + mapOf("note" to JsonPrimitive("Taller · a favor de $nombre (MP)"), "dev" to JsonPrimitive(1),
+            "tp" to JsonPrimitive(tp), "taller" to JsonPrimitive(2), "favor" to JsonPrimitive(true)))
+        saldarConFavor(lista, tp, primero)
+        this["spent"] = JsonArray(lista)
+    }
+    /** "Sí, es este pago" de una deuda anotada a mano: la entrada paga la deuda (entera o a cuenta) y deja de sumar a tu día.
+        Lo que sobre de la entrada sigue como entrada. */
+    fun entradaPagaDeuda(entrada: Long, deuda: Long) {
+        val S = estado ?: return
+        val e = S.spent.firstOrNull { it.id == entrada } ?: return
+        val d = S.spent.firstOrNull { it.id == deuda && it.dev == 1 } ?: return
+        val plata = -e.amt
+        if (plata >= d.amt - 0.005) cobrarPorMP(listOf(deuda)) else cobrarParcialMP(deuda, plata)
+        val sobra = com.miplata.kotlin.nucleo.redondear2(plata - Math.min(plata, d.amt))
+        cambiar(moverCuenta = false) {
+            val lista = spent()
+            val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == entrada }
+            if (i >= 0) { if (sobra >= 0.01) lista[i] = JsonObject((lista[i] as JsonObject) + ("amt" to num(-sobra))) else lista.removeAt(i) }
+            this["spent"] = JsonArray(lista)
+        }
+        /* la cuenta: el cobro ya sumó la deuda a Mercado Pago; la entrada que se fue lo resta para que quede una sola vez */
+        cambiarTodo { o -> sumarAMercadoPago(o, -(plata - sobra)) }
+    }
+
     /** El vuelto salió por otro lado del que la app lo descontó: la app sacó `monto` del vuelto de un medio
         y en realidad lo diste con el otro. Se anota un movimiento interno (no cuenta en el límite del día)
         que pasa esa plata de una cuenta a la otra. `vueltoEnEfectivo` = cómo diste el vuelto de verdad. */

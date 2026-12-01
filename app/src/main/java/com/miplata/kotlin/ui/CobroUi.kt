@@ -83,3 +83,16 @@ fun TarjetaCuandoCobras(S: Estado, alPrender: (Boolean) -> Unit, alDia: (Int) ->
             dismissButton = { TextButton(onClick = { eligiendoHora = false }) { Text("Cancelar") } })
     }
 }
+
+/** "Gustavo ya te pasó $2.000 por Mercado Pago. ¿Es este pago?" — para no contar la misma plata dos veces. */
+@Composable
+fun HojaEsEstePago(quien: String, monto: Double, fecha: String, alSi: () -> Unit, alNo: () -> Unit, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    val cuando = if (fecha == com.miplata.kotlin.nucleo.Fechas.hoy()) "hoy" else "el " + Cobro.conNombre(fecha)
+    Hoja(alCerrar, "¿Es este pago?") {
+        Text("$quien ya te pasó ${dinero(monto)} por Mercado Pago $cuando, y la app lo anotó sola.", color = k.texto, fontSize = 16.sp)
+        Text("Si es la misma plata, la uso para este pago y no se cuenta dos veces.", fontSize = 14.sp, color = k.suave)
+        Button(onClick = alSi, Modifier.fillMaxWidth().height(52.dp)) { Text("✅ Sí, es ese pago", fontWeight = FontWeight.SemiBold) }
+        OutlinedButton(onClick = alNo, Modifier.fillMaxWidth()) { Text("No, es otra plata") }
+    }
+}

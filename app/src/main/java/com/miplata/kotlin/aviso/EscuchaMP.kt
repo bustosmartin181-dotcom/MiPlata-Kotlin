@@ -46,6 +46,7 @@ object EntradasMP {
     private const val CANAL = "entradas_mp"
     private const val PREFS = "entradas_mp"
     const val DESHACER = "com.miplata.kotlin.ENTRADA_MP_DESHACER"
+    const val ES_PARA_MI = "com.miplata.kotlin.ENTRADA_MP_ES_PARA_MI"
 
     /** Nombres a los que siempre se les reparte la plata en los días que quedan (separados por coma). */
     fun repartirA(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("repartir", "Mariela Villegas") ?: ""
@@ -185,6 +186,7 @@ object EntradasMP {
         val nota = if (l.nombre.isNotBlank()) "Entrada MP · ${l.nombre}" else "Entrada MP"
         var entrada = 0L; var repartida = 0L; var cobradas = emptyList<Long>()
         var parcialNuevo = 0L; var parcialDe = 0L; var parcialMonto = 0.0
+        var favor = 0L
         val texto: String
         /* 1) ¿Alguien que te debe? Un compañero del taller (por su nombre en Compras del taller) o una deuda anotada
               a mano con su nombre en la nota (ej.: "Tortas Gustavo Lemus"). Se cobra de la más vieja a la más nueva;
@@ -208,6 +210,13 @@ object EntradasMP {
                 append(if (falta >= 1) ". Todavía te debe ${pesos(falta)}." else ". ¡Ya no te debe nada!")
                 if (resto >= 1) append(" Sobraron ${pesos(resto)}: los sumé a tu día.")
             }
+        } else if (mu != null) {
+            /* 2) Un compañero del taller SIN pedido anotado: es un adelanto ("pasame la plata antes").
+                  Queda a su favor y no suma a tu día; cuando anotes su pedido se descuenta solo (no se cuenta dos veces). */
+            favor = a.favorPorMP(mu.id, mu.mostrar, l.monto)
+            entrada = favor
+            val quien = mu.apodo.ifBlank { mu.nombre }
+            texto = "Lo guardé a favor de $quien: cuando anotes su pedido se descuenta solo. No suma a tu día."
         } else if (l.nombre.isNotBlank() && repartirA(ctx).split(",").any { it.isNotBlank() && coincide(l.nombre, it) }) {
             /* 2) Alguien de "Repartir siempre" (ej.: Mariela): se reparte en los días que quedan */
             repartida = a.entradaRepartida(l.monto, nota)
@@ -219,11 +228,12 @@ object EntradasMP {
             texto = "La sumé a lo que tenés para hoy."
         }
         runCatching { kotlinx.coroutines.runBlocking { com.miplata.kotlin.widget.Widget.actualizar(ctx) } }
-        avisar(ctx, "✅ Anoté ${pesos(l.monto)}$de", texto, entrada, repartida, cobradas, Triple(parcialNuevo, parcialDe, parcialMonto))
+        avisar(ctx, "✅ Anoté ${pesos(l.monto)}$de", texto, entrada, repartida, cobradas, Triple(parcialNuevo, parcialDe, parcialMonto),
+            favor = favor, nombreFavor = l.nombre)
     }
 
     private fun avisar(ctx: Context, titulo: String, cuerpo: String, entrada: Long, repartida: Long, cobradas: List<Long>,
-                       parcial: Triple<Long, Long, Double> = Triple(0L, 0L, 0.0)) {
+                       parcial: Triple<Long, Long, Double> = Triple(0L, 0L, 0.0), favor: Long = 0L, nombreFavor: String = "") {
         if (!AvisoReserva.hayPermiso(ctx)) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CANAL, "Plata que te entra (Mercado Pago)", NotificationManager.IMPORTANCE_LOW)
@@ -238,13 +248,30 @@ object EntradasMP {
         nm.notify(id, NotificationCompat.Builder(ctx, CANAL).setSmallIcon(R.drawable.ic_noti)
             .setContentTitle(titulo).setContentText(cuerpo).setStyle(NotificationCompat.BigTextStyle().bigText(cuerpo))
             .setContentIntent(abrir).setAutoCancel(true)
-            .apply { if (entrada != 0L || repartida != 0L || cobradas.isNotEmpty() || parcial.first != 0L) addAction(0, "Deshacer", deshacer) }.build())
+            .apply { if (entrada != 0L || repartida != 0L || cobradas.isNotEmpty() || parcial.first != 0L) addAction(0, "Deshacer", deshacer) }
+            .apply { if (favor != 0L) addAction(0, "No, es para mí", PendingIntent.getBroadcast(ctx, id + 1,
+                Intent(ctx, ReceptorEntradaMP::class.java).setAction(ES_PARA_MI).putExtra("id", id).putExtra("favor", favor).putExtra("nombre", nombreFavor),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) }.build())
     }
 }
 
 /** Botón "Deshacer" del aviso. */
 class ReceptorEntradaMP : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == EntradasMP.ES_PARA_MI) {
+            /* "No, es para mí": el adelanto pasa a sumar a tu día (si todavía no se usó para un pedido) */
+            ctx.getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra("id", 0))
+            val fin = goAsync()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                val ok = runCatching { Almacen(ctx).favorAEntrada(intent.getLongExtra("favor", 0), intent.getStringExtra("nombre") ?: "") }.getOrDefault(false)
+                runCatching { com.miplata.kotlin.widget.Widget.actualizar(ctx) }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    android.widget.Toast.makeText(ctx, if (ok) "Listo: lo sumé a tu día" else "Ya se usó para pagar un pedido", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                fin.finish()
+            }
+            return
+        }
         if (intent.action != EntradasMP.DESHACER) return
         ctx.getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra("id", 0))
         val fin = goAsync()

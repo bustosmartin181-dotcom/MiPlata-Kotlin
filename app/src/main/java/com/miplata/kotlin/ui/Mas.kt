@@ -67,6 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "12.1" to listOf("🤝 Plata por adelantado: si un compañero del taller te pasa plata por Mercado Pago sin tener pedido, queda a su favor (no suma a tu día). Cuando anotás su pedido, se descuenta solo. En el aviso tenés \"No, es para mí\" por si era otra cosa",
+        "🪟 Si tocás \"Me lo pagaron\" y esa persona ya te había pasado plata por Mercado Pago (anotada sola), te pregunta \"¿Es este pago?\" para no contarla dos veces"),
     "12.0" to listOf("💰 ¿Cuándo cobrás? (Ajustes): prendés \"Cobro automático\" y la app sabe sola qué día cobrás cada mes (4º día hábil, contando feriados)",
         "🪟 Ese día, a la hora del depósito (15:30), salta la ventanita \"¡Período nuevo! ¿Cuál es tu sueldo nuevo?\" y arranca el período con las fechas ya puestas. Con \"Todavía no depositaron\" te vuelve a preguntar en una hora",
         "🔔 Si tenés la app cerrada, te llega una notificación",
