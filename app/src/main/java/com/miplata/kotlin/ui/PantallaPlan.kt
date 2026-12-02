@@ -150,7 +150,6 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                                     Text(dinero(p.cuota), fontWeight = FontWeight.Bold, color = k.texto, fontSize = 15.sp)
                                 }
                             }
-                            Renglon("Planes del mes que viene (${planesProx.size})", dinero(totPlanes), negrita = false)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Total a pagar el mes que viene", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = k.texto)
                                 Text(dinero(totCuentas + totPlanes), fontWeight = FontWeight.Bold, color = k.texto, fontSize = 18.sp)
