@@ -141,7 +141,16 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = k.linea)
                         Renglon("Total de cuentas", dinero(totCuentas))
                         if (totPlanes > 0) {
-                            Renglon("📅 Planes del mes que viene (${planesProx.size})", dinero(totPlanes), negrita = false)
+                            /* Los planes, uno por uno y en negrita, para distinguirlos de las cuentas */
+                            planesProx.forEach { p ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("📅 " + p.n.ifBlank { "Plan" } + if (p.meses > 1) " (cuota ${p.cuotaNumero} de ${p.meses})" else "",
+                                        Modifier.weight(1f), fontWeight = FontWeight.Bold, color = k.texto, fontSize = 15.sp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(dinero(p.cuota), fontWeight = FontWeight.Bold, color = k.texto, fontSize = 15.sp)
+                                }
+                            }
+                            Renglon("Planes del mes que viene (${planesProx.size})", dinero(totPlanes), negrita = false)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Total a pagar el mes que viene", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = k.texto)
                                 Text(dinero(totCuentas + totPlanes), fontWeight = FontWeight.Bold, color = k.texto, fontSize = 18.sp)

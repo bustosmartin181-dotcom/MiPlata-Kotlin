@@ -69,7 +69,7 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 val NOVEDADES = listOf(
     "12.3" to listOf("💵 Período nuevo: lo que te sobró del período (saldo previo) lo calcula y lo pone la app sola; si querés, tocás Corregir",
         "📅 El botón manual de Período nuevo también pone la fecha del próximo cobro de verdad (con el cobro automático prendido)",
-        "🧮 Para el próximo período: al pie, el Total de cuentas, los planes que dejaste para el mes que viene y el Total a pagar el mes que viene"),
+        "🧮 Para el próximo período: al pie, el Total de cuentas, los planes que dejaste para el mes que viene (uno por uno, en negrita) y el Total a pagar el mes que viene"),
     "12.2" to listOf("🗓️ Fin de mes (Ajustes): elegís \"Los últimos N días antes de cobrar\" o \"Desde el día N del mes\" (en febrero arranca el último día)",
         "🪟 \"¿Lo repartís en los días que quedan?\": elegís si te pregunta En todos los gastos de esos días, Solo en los grandes (los que pasan lo que te queda del día) o Sin preguntar (se reparten todos)",
         "🔧 Arreglos: ahora reparte también sin el fondo de ahorro, y \"Mañana vas a tener\" ya resta la parte que le toca a mañana",
