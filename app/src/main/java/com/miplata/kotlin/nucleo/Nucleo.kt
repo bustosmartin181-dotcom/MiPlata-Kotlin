@@ -285,7 +285,7 @@ object Nucleo {
     fun seReparte(S: Estado, e: Movimiento, desde: String?): Boolean {
         if (desde == null || e.amt <= 0 || e.date < desde) return false
         (e.extra["rep"] as? JsonPrimitive)?.booleanOrNull?.let { return it }
-        return !S.finMesPreg || e.id <= S.finMesCorte
+        return S.finMesAviso == "nunca" || e.id <= S.finMesCorte
     }
     /** Para Días: las partes de gastos repartidos que le tocan a ese día ("Compra del 29: $1.200 de $6.000"). */
     data class Parte(val mov: Movimiento, val parte: Double)

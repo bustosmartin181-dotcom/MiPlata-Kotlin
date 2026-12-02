@@ -473,7 +473,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         repartirGastosDesde29 = { on -> almacen.finDeMes(on); vuelta++ },
                         finMesModo = { campo("finMesModo", JsonPrimitive(it)) },
                         finMesNumero = { modo, n -> campo(if (modo == "dias") "finMesN" else "finMesDia", JsonPrimitive(n)) },
-                        finMesPreg = { campo("finMesPreg", JsonPrimitive(it)) },
+                        finMesAviso = { campo("finMesAviso", JsonPrimitive(it)) },
                         sobraReparte = { d -> almacen.sobraSeReparte(d); vuelta++; aviso(when { d == Estado.REPARTE_TODO -> "Todo el mes, lo que te sobre se reparte en los días que quedan"; d > 0 -> "Desde el día $d lo que te sobre se reparte en los días que quedan"; else -> "Reparto apagado: lo que te sobre vuelve a funcionar como antes" }) },
                         fondoPrev = { campo("fondoPrev", num(it)) },
                         avisoReserva = { on -> campo("resAviso", JsonPrimitive(on)); if (on) asegurarNotis() },
@@ -673,8 +673,12 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                 /* 🗓️ Fin de mes: un gasto que pasa lo que te queda del día → "¿Lo repartís en los días que quedan?" */
                 almacen.estado?.let { S2 ->
                     val desde = Nucleo.finMesDesde(S2)
-                    if (m.editarId == null && !m.entrada && !m.meLoDevuelven && desde != null && S2.finMesPreg && m.fecha == Fechas.hoy() &&
-                        m.fecha >= desde && quedabaHoy != null && m.monto > quedabaHoy) preguntaReparto = idGasto
+                    if (m.editarId == null && !m.entrada && !m.meLoDevuelven && desde != null && m.fecha >= desde) when (S2.finMesAviso) {
+                        /* sin preguntar: queda marcado como repartido (así no cambia si después elegís otra opción) */
+                        "nunca" -> almacen.marcarReparto(idGasto, true)
+                        "todos" -> preguntaReparto = idGasto
+                        else -> if (m.fecha == Fechas.hoy() && quedabaHoy != null && m.monto > quedabaHoy) preguntaReparto = idGasto
+                    }
                 }
                 if (!m.pagarConMP) aviso(when { m.entrada -> "Entrada anotada: +${pesos(m.monto)}"; m.meLoDevuelven -> "Anotado en \"Me deben\""; else -> "Gasto anotado" })
             }

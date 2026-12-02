@@ -119,8 +119,9 @@ data class Estado(
     val finMesModo: String = "dia",
     val finMesDia: Int = 29,
     val finMesN: Int = 5,
-    /** true = solo se reparten los gastos grandes que elegís en la ventanita; false = se reparten todos. */
-    val finMesPreg: Boolean = true,
+    /** Ventanita "¿Lo repartís?": "todos" = en cada gasto; "grandes" = solo si pasa lo que te queda del día;
+        "nunca" = se reparten todos sin preguntar. */
+    val finMesAviso: String = "grandes",
     /** Los gastos anotados antes de prender la ventanita (id ≤ corte) se siguen repartiendo como antes. */
     val finMesCorte: Long = Long.MAX_VALUE,
     val fondoUsos: List<UsoFondo> = emptyList(),
@@ -216,7 +217,8 @@ data class Estado(
             finMesModo = o["finMesModo"].texto()?.takeIf { it == "dia" || it == "dias" } ?: "dia",
             finMesDia = (o["finMesDia"] as? JsonPrimitive)?.doubleOrNull?.toInt()?.coerceIn(1, 31) ?: 29,
             finMesN = (o["finMesN"] as? JsonPrimitive)?.doubleOrNull?.toInt()?.coerceIn(1, 31) ?: 5,
-            finMesPreg = (o["finMesPreg"] as? JsonPrimitive)?.booleanOrNull ?: true,
+            finMesAviso = o["finMesAviso"].texto()?.takeIf { it in setOf("todos", "grandes", "nunca") }
+                ?: (if ((o["finMesPreg"] as? JsonPrimitive)?.booleanOrNull == false) "nunca" else "grandes"),
             finMesCorte = (o["finMesCorte"] as? JsonPrimitive)?.doubleOrNull?.toLong() ?: Long.MAX_VALUE,
             fondoUsos = o.lista("fondoUsos").map {
                 UsoFondo(it["id"].num().toLong(), it["date"].texto() ?: "", it["amt"].num(), it["note"].texto() ?: "", it["para"].texto() ?: "hoy")

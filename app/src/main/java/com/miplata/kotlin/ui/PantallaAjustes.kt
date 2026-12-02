@@ -36,7 +36,7 @@ class AccionesAjustes(
     val abrirTaller: () -> Unit = {},
     val repartirGastosDesde29: (Boolean) -> Unit = {},
     val cobroOn: (Boolean) -> Unit = {}, val cobroDia: (Int) -> Unit = {}, val cobroHora: (String) -> Unit = {},
-    val finMesModo: (String) -> Unit = {}, val finMesNumero: (String, Int) -> Unit = { _, _ -> }, val finMesPreg: (Boolean) -> Unit = {},
+    val finMesModo: (String) -> Unit = {}, val finMesNumero: (String, Int) -> Unit = { _, _ -> }, val finMesAviso: (String) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,9 +137,17 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
                         (if (!esDias && n > 28) " Si el mes es más corto (febrero), arranca el último día del mes." else ""),
                         fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
                 }
-                Interruptor("Preguntarme en cada gasto grande", S.finMesPreg, a.finMesPreg,
-                    if (S.finMesPreg) "Si un gasto pasa lo que te queda del día, salta una ventanita: \"¿Lo repartís?\". Los chicos se descuentan normal."
-                    else "Se reparten todos los gastos de esos días, hasta los chicos.")
+                Text("¿Te pregunto si lo repartís?", color = k.texto, fontWeight = FontWeight.SemiBold)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("todos" to "En todos", "grandes" to "Solo grandes", "nunca" to "Sin preguntar").forEachIndexed { i, (v, t) ->
+                        SegmentedButton(S.finMesAviso == v, { a.finMesAviso(v) }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(t, fontSize = 12.sp, maxLines = 1) }
+                    }
+                }
+                Text(when (S.finMesAviso) {
+                    "todos" -> "Cada gasto de esos días te abre la ventanita \"¿Lo repartís?\" y elegís."
+                    "nunca" -> "Se reparten todos los gastos de esos días, sin preguntar."
+                    else -> "Solo pregunta si el gasto pasa lo que te queda del día. Los chicos se descuentan normal."
+                }, fontSize = 13.sp, color = k.suave)
             }
         }
 

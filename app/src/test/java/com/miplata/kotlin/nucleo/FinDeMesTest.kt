@@ -56,7 +56,7 @@ class FinDeMesTest {
         val s3 = S(false, dijoNo, corte)
         assertFalse(Nucleo.seReparte(s3, s3.spent[0], "2026-11-29"))
         // sin la ventanita (preguntar apagado) se reparten todos
-        val s4 = S(false, nuevoSinElegir, corte + ""","finMesPreg":false""")
+        val s4 = S(false, nuevoSinElegir, corte + ""","finMesAviso":"nunca"""")
         assertTrue(Nucleo.seReparte(s4, s4.spent[0], "2026-11-29"))
         // antes del día elegido, no
         val antes = """{"id":21,"date":"2026-11-28","amt":6000,"note":"compra","rep":true}"""
@@ -71,5 +71,14 @@ class FinDeMesTest {
         assertTrue(Nucleo.partesDelDia(s, "2026-11-28").isEmpty())
         val dias = Nucleo.diasDelPeriodo(s, "2026-11-30")
         assertEquals(1200.0, dias.first { it.iso == "2026-11-29" }.gasto, 0.01)
+    }
+
+    @Test fun opcionesDeLaVentanita() {
+        assertEquals("grandes", S(false).finMesAviso)                                        // de fábrica
+        assertEquals("nunca", S(false, extra = ""","finMesPreg":false""").finMesAviso)       // la opción vieja "apagado"
+        assertEquals("todos", S(false, extra = ""","finMesAviso":"todos"""").finMesAviso)
+        // con "En todos", un gasto nuevo sin elegir todavía no se reparte (se reparte si en la ventanita decís que sí)
+        val s = S(false, """{"id":20,"date":"2026-11-30","amt":1500,"note":"pan"}""", ""","finMesAviso":"todos","finMesCorte":15""")
+        assertFalse(Nucleo.seReparte(s, s.spent[0], "2026-11-29"))
     }
 }
