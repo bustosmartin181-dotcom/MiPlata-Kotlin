@@ -240,17 +240,19 @@ fun HojaPeriodoActual(S: Estado, alCerrar: () -> Unit, alGuardar: (inicio: Strin
 @Composable
 fun HojaPeriodoNuevo(S: Estado, c: Calculo, alCerrar: () -> Unit, alEmpezar: (previo: Double, inicio: String, fin: String) -> Unit) {
     val k = LocalColores.current
-    var previo by remember { mutableStateOf(textoMonto(Math.max(0.0, Math.round(c.saldo - (if (c.fondo.activo) c.fondo.ahorroPeriodo else 0.0)).toDouble()))) }
+    var previo by remember { mutableStateOf(com.miplata.kotlin.nucleo.Nucleo.sobranteDelPeriodo(c)) }
     var inicio by remember { mutableStateOf(S.end) }
-    var fin by remember { mutableStateOf(Fechas.mesSiguiente(S.end)) }
+    /* Con el cobro automático, el fin es el próximo día de cobro de verdad (ej.: 4º día hábil); si no, el mismo día del mes siguiente */
+    val cfgCobro = com.miplata.kotlin.nucleo.Cobro.config(S.crudo)
+    var fin by remember { mutableStateOf(if (cfgCobro.on) com.miplata.kotlin.nucleo.Cobro.finDelPeriodo(S.end, cfgCobro.dia) else Fechas.mesSiguiente(S.end)) }
     var confirmar by remember { mutableStateOf(false) }
     val valido = Fechas.dia(fin) > Fechas.dia(inicio)
     Hoja(alCerrar, "Empezar período nuevo") {
         Text("Se guarda el período actual en el historial y empieza uno nuevo. Quedan tus ingresos y los gastos importantes que se repiten " +
             "(los de monto variable, vacíos). Las cuotas avanzan una. Lo que te deben pasa a \"Me deben\".", color = k.suave, fontSize = 14.sp)
         if (c.fondo.activo) Text("Lo que ahorraste en el fondo queda guardado aparte.", color = k.suave, fontSize = 14.sp)
-        CampoMonto(previo, { previo = it }, "Saldo previo en cuenta")
-        CampoFecha("Día que cobrás (inicio)", inicio, { inicio = it })
+        SaldoPrevioAuto(previo, { previo = it })
+        CampoFecha("Día que cobrás (inicio)", inicio, { inicio = it; if (cfgCobro.on) fin = com.miplata.kotlin.nucleo.Cobro.finDelPeriodo(it, cfgCobro.dia) })
         CampoFecha("Próximo cobro (fin)", fin, { fin = it })
         if (!valido) Text("Revisá las fechas.", color = k.rojo, fontSize = 13.sp)
         Button(onClick = { confirmar = true }, enabled = valido, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Empezar período nuevo") }
@@ -258,6 +260,6 @@ fun HojaPeriodoNuevo(S: Estado, c: Calculo, alCerrar: () -> Unit, alEmpezar: (pr
     if (confirmar) AlertDialog(onDismissRequest = { confirmar = false },
         title = { Text("¿Empezar el período nuevo?") },
         text = { Text("Te recomiendo guardar una copia antes (Ajustes → Guardar copia). Los gastos del día a día de este período pasan al historial.") },
-        confirmButton = { TextButton(onClick = { confirmar = false; alEmpezar(aNumero(previo), inicio, fin) }) { Text("Empezar") } },
+        confirmButton = { TextButton(onClick = { confirmar = false; alEmpezar(previo, inicio, fin) }) { Text("Empezar") } },
         dismissButton = { TextButton(onClick = { confirmar = false }) { Text("Cancelar") } })
 }

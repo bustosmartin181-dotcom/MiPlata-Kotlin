@@ -21,16 +21,16 @@ fun HojaCobroSueldo(S: Estado, c: Calculo, inicio: String, alEmpezar: (sueldo: D
     val fin = Cobro.finDelPeriodo(inicio, cfg.dia)
     val sueldoAntes = S.ingresos.firstOrNull { it.cat.equals("Sueldo", true) }?.a ?: S.sueldo
     var sueldo by remember { mutableStateOf(textoMonto(sueldoAntes)) }
-    var previo by remember { mutableStateOf(textoMonto(Math.max(0.0, Math.round(c.saldo - (if (c.fondo.activo) c.fondo.ahorroPeriodo else 0.0)).toDouble()))) }
+    var previo by remember { mutableStateOf(com.miplata.kotlin.nucleo.Nucleo.sobranteDelPeriodo(c)) }
     Hoja(alTodaviaNo, "💰 ¡Período nuevo!") {
         Text("Hoy, ${Cobro.conNombre(inicio)}, es tu ${cfg.dia}º día hábil. ¿Cuál es tu sueldo nuevo?", color = k.texto, fontSize = 16.sp)
         CampoMonto(sueldo, { sueldo = it }, "Sueldo nuevo")
-        CampoMonto(previo, { previo = it }, "Lo que te quedó del período (saldo previo)")
+        SaldoPrevioAuto(previo, { previo = it })
         Text("Período nuevo: del ${Cobro.conNombre(inicio)} al ${Cobro.conNombre(fin)} (tu próximo cobro).", fontSize = 13.sp, color = k.suave)
         Text("Se guarda el período actual en el historial. Quedan tus ingresos y los gastos importantes que se repiten; las cuotas avanzan y tus planes del mes que viene se activan.",
             fontSize = 13.sp, color = k.suave)
         val monto = aNumero(sueldo)
-        Button(onClick = { if (monto > 0) alEmpezar(monto, aNumero(previo), inicio, fin) }, Modifier.fillMaxWidth().height(52.dp), enabled = monto > 0) {
+        Button(onClick = { if (monto > 0) alEmpezar(monto, previo, inicio, fin) }, Modifier.fillMaxWidth().height(52.dp), enabled = monto > 0) {
             Text("Empezar período nuevo", fontWeight = FontWeight.SemiBold)
         }
         OutlinedButton(onClick = alTodaviaNo, Modifier.fillMaxWidth()) { Text("⏳ Todavía no depositaron") }
@@ -116,5 +116,21 @@ fun HojaRepartirGasto(S: Estado, id: Long, alSi: () -> Unit, alNo: () -> Unit, a
             fontSize = 15.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
         Button(onClick = alSi, Modifier.fillMaxWidth().height(52.dp)) { Text("🗓️ Sí, repartir", fontWeight = FontWeight.SemiBold) }
         OutlinedButton(onClick = alNo, Modifier.fillMaxWidth()) { Text("No, todo hoy") }
+    }
+}
+
+/** Lo que te sobró del período: la app lo calcula sola y lo muestra; solo si querés lo corregís. */
+@Composable
+fun SaldoPrevioAuto(valor: Double, alCambiar: (Double) -> Unit) {
+    val k = LocalColores.current
+    var corrigiendo by remember { mutableStateOf(false) }
+    var texto by remember { mutableStateOf(textoMonto(valor)) }
+    Column(Modifier.fillMaxWidth()) {
+        Text(if (valor > 0) "✅ Te sobró de este período: ${dinero(valor)}" else "Este período no te sobró nada: arrancás el nuevo con tu sueldo.",
+            fontWeight = FontWeight.SemiBold, color = if (valor > 0) k.verde else k.texto, fontSize = 15.sp)
+        Text(if (valor > 0) "Lo calculé solo (lo que te quedó, sin lo del fondo) y se suma al período nuevo." else "Lo calculé solo, sin contar lo del fondo.",
+            fontSize = 12.sp, color = k.suave)
+        if (!corrigiendo) TextButton(onClick = { corrigiendo = true }) { Text("✏️ Corregir", fontSize = 13.sp) }
+        else CampoMonto(texto, { texto = it; alCambiar(aNumero(it)) }, "Lo que te sobró (saldo previo)")
     }
 }

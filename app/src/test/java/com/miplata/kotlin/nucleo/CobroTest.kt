@@ -65,4 +65,15 @@ class CobroTest {
         assertEquals("viernes 4/12", Cobro.conNombre("2026-12-04"))
         assertEquals("jueves 7/1", Cobro.conNombre("2027-01-07"))
     }
+
+    /** Saldo previo automático: lo que sobró del período, nunca negativo. */
+    @Test fun sobranteDelPeriodo() {
+        fun est(gasto: Int) = Estado.desdeJson(Json.parseToJsonElement("""{"sueldo":300000,"previo":0,"start":"2026-11-05","end":"2026-12-04",
+            "items":[],"spent":[{"id":1,"date":"2026-11-10","amt":$gasto,"note":"x"}]}""").jsonObject)
+        assertEquals(20000.0, Nucleo.sobranteDelPeriodo(Nucleo.calcular(est(280000), "2026-12-03")), 0.5)
+        assertEquals(0.0, Nucleo.sobranteDelPeriodo(Nucleo.calcular(est(320000), "2026-12-03")), 0.001)
+    }
+
+    /** Con el cobro automático, el fin del período manual es el próximo cobro de verdad. */
+    @Test fun finConCobroAutomatico() = assertEquals("2027-01-07", Cobro.finDelPeriodo("2026-12-04", 4))
 }

@@ -265,6 +265,9 @@ object Nucleo {
         )
     }
 
+    /** Lo que te sobró del período (pasa al nuevo como saldo previo): lo que te quedó, sin lo que fue al fondo. Nunca negativo. */
+    fun sobranteDelPeriodo(c: Calculo): Double = max(0.0, Math.round(c.saldo - (if (c.fondo.activo) c.fondo.ahorroPeriodo else 0.0)).toDouble())
+
     /** Desde qué día rige "Fin de mes" en este período (null = apagado). "dias": los últimos N días antes de cobrar;
         "dia": desde ese día del mes (si el mes es más corto, el último día del mes). */
     fun finMesDesde(S: Estado): String? {
