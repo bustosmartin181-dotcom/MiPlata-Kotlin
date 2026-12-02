@@ -133,6 +133,21 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                     S.items.filter { it.f != false && it.extra["prox"] != null }.forEach {
                         Renglon(it.n + " (próximo)", dinero(it.extra["prox"].num()), negrita = false)
                     }
+                    /* 🧮 Totales: lo que vas a tener que pagar el mes que viene (cuentas + planes que dejaste para el mes que viene) */
+                    val totCuentas = com.miplata.kotlin.nucleo.PlanesSim.totalCuentasProximo(S)
+                    val planesProx = com.miplata.kotlin.nucleo.PlanesSim.paraProximo(S)
+                    val totPlanes = planesProx.sumOf { it.cuota }
+                    if (totCuentas > 0 || totPlanes > 0) {
+                        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = k.linea)
+                        Renglon("Total de cuentas", dinero(totCuentas))
+                        if (totPlanes > 0) {
+                            Renglon("📅 Planes del mes que viene (${planesProx.size})", dinero(totPlanes), negrita = false)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Total a pagar el mes que viene", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = k.texto)
+                                Text(dinero(totCuentas + totPlanes), fontWeight = FontWeight.Bold, color = k.texto, fontSize = 18.sp)
+                            }
+                        }
+                    }
                 }
                 }
                 "cobraste" -> {

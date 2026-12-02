@@ -11,6 +11,9 @@ object PlanesSim {
     fun enEspera(S: Estado) = S.planes.filter { !it.activo && !it.fin && !it.prox }
     /** Reservados para el mes que viene: se activan solos al cobrar */
     fun paraProximo(S: Estado) = S.planes.filter { it.prox && !it.activo && !it.fin }
+    /** "Para el próximo período": la suma de las cuentas anotadas para cuando cobres (sin los planes). */
+    fun totalCuentasProximo(S: Estado): Double =
+        S.proximos.sumOf { it.a } + S.items.filter { it.f != false && it.extra["prox"] != null }.sumOf { it.extra["prox"].num() }
     /** En los últimos días del período, al tildar se pregunta si lo dejás para el mes que viene */
     const val DIAS_FIN_DE_MES = 5
 

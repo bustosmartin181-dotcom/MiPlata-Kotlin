@@ -81,4 +81,14 @@ class FinDeMesTest {
         val s = S(false, """{"id":20,"date":"2026-11-30","amt":1500,"note":"pan"}""", ""","finMesAviso":"todos","finMesCorte":15""")
         assertFalse(Nucleo.seReparte(s, s.spent[0], "2026-11-29"))
     }
+
+    /** "Para el próximo período": total de cuentas (anotadas a mano + gastos importantes con monto próximo). */
+    @Test fun totalDelProximoPeriodo() {
+        val e = Estado.desdeJson(Json.parseToJsonElement("""{"sueldo":1871828,"start":"2026-11-05","end":"2026-12-04","spent":[],
+            "proximos":[{"n":"Musimundo","a":80000},{"n":"cubiertas moto","a":48668}],
+            "items":[{"n":"Telecom personal","a":45000,"f":true,"prox":46054},{"n":"Luz","a":30000,"f":true}],
+            "planes":[{"id":3,"n":"Radiador","total":205000,"meses":1,"activo":false,"prox":true}]}""").jsonObject)
+        assertEquals(80000.0 + 48668 + 46054, PlanesSim.totalCuentasProximo(e), 0.01)
+        assertEquals(205000.0, PlanesSim.paraProximo(e).sumOf { it.cuota }, 0.01)
+    }
 }
