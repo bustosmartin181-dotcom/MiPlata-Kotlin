@@ -122,4 +122,9 @@ class VacacionesTest {
         assertNull(Ruta.leerKm("""{"code":"NoRoute","routes":[]}"""))
         assertEquals("Ciudad de Mendoza, Mendoza", Ruta.corto("Ciudad de Mendoza, Sección 2ª Barrio Cívico, Departamento Capital, Mendoza, Argentina"))
     }
+
+    @Test fun losLinksPidenPesos() {
+        assertTrue(Ruta.linkAirbnb("Las Grutas").contains("currency=ARS"))
+        assertTrue(Ruta.linkBooking("Las Grutas").contains("selected_currency=ARS"))
+    }
 }

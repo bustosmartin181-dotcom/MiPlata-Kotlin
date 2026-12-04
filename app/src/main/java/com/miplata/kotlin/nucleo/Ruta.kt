@@ -68,6 +68,7 @@ object Ruta {
     /* 🔎 Links para buscar alojamiento (se abren en el navegador) */
     private fun cod(t: String) = URLEncoder.encode(t.trim(), "UTF-8")
     fun linkTurismo(destino: String) = "https://www.google.com/search?q=" + cod("alojamientos habilitados dirección de turismo $destino")
-    fun linkBooking(destino: String) = "https://www.booking.com/searchresults.es.html?ss=" + cod(destino)
-    fun linkAirbnb(destino: String) = "https://www.airbnb.com.ar/s/" + cod(destino).replace("+", "%20") + "/homes"
+    /* Siempre en pesos argentinos (ARS), aunque el teléfono o la cuenta tengan otra moneda */
+    fun linkBooking(destino: String) = "https://www.booking.com/searchresults.es-ar.html?ss=" + cod(destino) + "&selected_currency=ARS&lang=es-ar"
+    fun linkAirbnb(destino: String) = "https://www.airbnb.com.ar/s/" + cod(destino).replace("+", "%20") + "/homes?currency=ARS&locale=es-419"
 }
