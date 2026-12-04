@@ -86,10 +86,12 @@ $contexto"""
     /** 🤖 Vacaciones: estima comida, salidas, alojamiento, peajes y nafta buscando en Google. Llamar fuera del hilo principal. */
     fun estimarViaje(ctx: Context, desde: String, destino: String, dias: Int, kmIda: Double): EstimacionViaje {
         val clave = clave(ctx).ifEmpty { throw ErrorIA("Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial.") }
+        val pedido = JsonObject(mapOf("text" to JsonPrimitive(EstimacionViaje.pregunta(desde, destino, dias, kmIda))))
+        val mensaje = JsonObject(mapOf("role" to JsonPrimitive("user"), "parts" to JsonArray(listOf(pedido))))
+        val buscar = JsonObject(mapOf("google_search" to JsonObject(emptyMap())))   // que busque en Google
         val cuerpo = JsonObject(mapOf(
-            "contents" to JsonArray(listOf(JsonObject(mapOf("role" to JsonPrimitive("user"),
-                "parts" to JsonArray(listOf(JsonObject(mapOf("text" to JsonPrimitive(EstimacionViaje.pregunta(desde, destino, dias, kmIda))))))))),
-            "tools" to JsonArray(listOf(JsonObject(mapOf("google_search" to JsonObject(emptyMap()))))),   // que busque en Google
+            "contents" to JsonArray(listOf(mensaje)),
+            "tools" to JsonArray(listOf(buscar)),
             "generationConfig" to JsonObject(mapOf("temperature" to JsonPrimitive(0.2), "maxOutputTokens" to JsonPrimitive(2048))),
         )).toString()
         val r = enviar(ctx, clave, cuerpo)
