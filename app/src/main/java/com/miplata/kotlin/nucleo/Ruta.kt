@@ -36,6 +36,44 @@ object Ruta {
         coords.mapNotNull { p -> (p as? JsonArray)?.takeIf { it.size >= 2 }?.let { it[1].num() to it[0].num() } }
     }.getOrDefault(emptyList())
 
+    /* ---------- Sugerencias mientras escribís (Photon, de OpenStreetMap: hecho para buscar letra por letra) ---------- */
+    private val TIPOS = setOf("city", "town", "village", "hamlet", "suburb", "locality", "neighbourhood", "quarter", "municipality", "borough")
+
+    /** Lee las sugerencias de Photon. Primero las de Argentina; si no hay ninguna, las de otros países. */
+    fun leerSugerencias(json: String): List<Lugar> = runCatching {
+        val fs = Json.parseToJsonElement(json).jsonObject["features"] as? JsonArray ?: return emptyList()
+        val todos = fs.mapNotNull { f ->
+            val o = f as? JsonObject ?: return@mapNotNull null
+            val p = o["properties"] as? JsonObject ?: return@mapNotNull null
+            val c = (o["geometry"] as? JsonObject)?.get("coordinates") as? JsonArray ?: return@mapNotNull null
+            if (c.size < 2) return@mapNotNull null
+            val tipo = p["osm_value"].texto() ?: ""
+            if (tipo.isNotEmpty() && tipo !in TIPOS) return@mapNotNull null
+            val nombre = p["name"].texto() ?: return@mapNotNull null
+            val pais = p["countrycode"].texto() ?: ""
+            val detalle = listOfNotNull(p["state"].texto(), if (pais.equals("AR", true)) null else p["country"].texto()).distinct()
+            Triple(pais.equals("AR", true), Lugar(c[1].num(), c[0].num(), (listOf(nombre) + detalle.filter { it != nombre }).joinToString(", ")), tipo)
+        }
+        val ar = todos.filter { it.first }
+        (ar.ifEmpty { todos }).map { it.second }.distinctBy { it.nombre }.take(6)
+    }.getOrDefault(emptyList())
+
+    /** Lugares posibles para lo que vas escribiendo. Llamar fuera del hilo principal. */
+    fun sugerencias(texto: String, cerca: Pair<Double, Double>? = null): List<Lugar> {
+        if (texto.trim().length < 3) return emptyList()
+        val sesgo = cerca?.let { "&lat=${it.first}&lon=${it.second}" } ?: "&lat=-34.6&lon=-64.0"   // centro de Argentina
+        return leerSugerencias(bajar("https://photon.komoot.io/api/?q=${URLEncoder.encode(texto.trim(), "UTF-8")}&limit=15$sesgo"))
+    }
+
+    /** El nombre de la localidad donde estás (por la ubicación del teléfono). */
+    fun dondeEstoy(lat: Double, lon: Double): Lugar {
+        val js = runCatching { bajar("https://photon.komoot.io/reverse?lat=$lat&lon=$lon&limit=1") }.getOrNull()
+        val p = js?.let { runCatching { (Json.parseToJsonElement(it).jsonObject["features"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("properties") as? JsonObject }.getOrNull() }
+        val nombre = listOfNotNull(p?.get("city").texto() ?: p?.get("district").texto() ?: p?.get("county").texto() ?: p?.get("name").texto(), p?.get("state").texto())
+            .distinct().joinToString(", ")
+        return Lugar(lat, lon, nombre.ifEmpty { "Mi ubicación" })
+    }
+
     /** Nombre corto para mostrar: "Las Grutas, Río Negro" en vez de toda la dirección. */
     fun corto(nombre: String): String {
         val partes = nombre.split(",").map { it.trim() }.filter { it.isNotEmpty() && it.none(Char::isDigit) }
@@ -61,11 +99,11 @@ object Ruta {
     }
 
     /** Los km de ida por ruta. Llamar fuera del hilo principal. Tira error con un mensaje claro si algo falla. */
-    fun calcular(desde: String, hasta: String): Resultado {
-        val a = runCatching { buscarLugar(desde) }.getOrElse { throw Exception("No hay conexión a internet") }
+    fun calcular(desde: String, hasta: String, lugarDesde: Lugar? = null, lugarHasta: Lugar? = null): Resultado {
+        val a = lugarDesde ?: runCatching { buscarLugar(desde) }.getOrElse { throw Exception("No hay conexión a internet") }
             ?: throw Exception("No encontré \"$desde\"")
-        Thread.sleep(1100)   // OpenStreetMap pide no más de una búsqueda por segundo
-        val b = runCatching { buscarLugar(hasta) }.getOrElse { throw Exception("No hay conexión a internet") }
+        if (lugarDesde == null && lugarHasta == null) Thread.sleep(1100)   // OpenStreetMap pide no más de una búsqueda por segundo
+        val b = lugarHasta ?: runCatching { buscarLugar(hasta) }.getOrElse { throw Exception("No hay conexión a internet") }
             ?: throw Exception("No encontré \"$hasta\". Probá agregando la provincia (ej. Las Grutas, Río Negro)")
         val url = "https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson"
         val json = runCatching { bajar(url) }.getOrElse { throw Exception("No pude medir la ruta (sin conexión)") }

@@ -152,4 +152,32 @@ class VacacionesTest {
         assertEquals(listOf(-32.88 to -68.84, -33.2 to -68.0), p)
         assertTrue(NaftaRuta.esSuper("Nafta (súper) entre 92 y 95 Ron")); assertFalse(NaftaRuta.esSuper("Nafta (premium) de más de 95 Ron"))
     }
+
+    @Test fun sugerenciasDeLugares() {
+        val js = """{"features":[
+          {"geometry":{"coordinates":[0.27,43.5]},"properties":{"name":"Las Grue","state":"Occitanie","country":"Francia","countrycode":"FR","osm_value":"village"}},
+          {"geometry":{"coordinates":[-65.08,-40.80]},"properties":{"name":"Las Grutas","state":"Río Negro","countrycode":"AR","osm_value":"village"}},
+          {"geometry":{"coordinates":[-68.13,-26.91]},"properties":{"name":"Las Grutas","state":"Catamarca","countrycode":"AR","osm_value":"isolated_dwelling"}}]}"""
+        val l = Ruta.leerSugerencias(js)
+        assertEquals(1, l.size)                                // solo Argentina, y sin casas sueltas
+        assertEquals("Las Grutas, Río Negro", l[0].nombre); assertEquals(-40.80, l[0].lat, 1e-9)
+        val soloAfuera = Ruta.leerSugerencias("""{"features":[{"geometry":{"coordinates":[-70.6,-33.4]},"properties":{"name":"Santiago","state":"Región Metropolitana","country":"Chile","countrycode":"CL","osm_value":"city"}}]}""")
+        assertEquals("Santiago, Región Metropolitana, Chile", soloAfuera.single().nombre)
+    }
+
+    @Test fun lugaresElegidosSeGuardan() {
+        val v = sim.copy(destino = "Las Grutas, Río Negro", destLat = -40.8, destLon = -65.08, desde = "Godoy Cruz, Mendoza", desdeLat = -32.93, desdeLon = -68.85)
+        val crudo = kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to v.aJson()))
+        val l = Vacaciones.desde(crudo)
+        assertEquals(v, l); assertEquals(-40.8, l.lugarDestino!!.lat, 1e-9); assertNull(sim.lugarDestino)
+    }
+
+    @Test fun leeLaEstimacionDeLaIA() {
+        val t = "Acá va:\n```json\n{\"comida_dia\":45000,\"salidas_dia\":\"20.000\",\"alojamiento_noche\":80000,\"peajes_ida\":0,\"nafta_super\":1520,\"explicacion\":\"Precios de diciembre.\"}\n```"
+        val e = EstimacionViaje.leer(t, listOf("ejemplo.com"))!!
+        assertEquals(45000.0, e.comidaDia, 0.0); assertEquals(20000.0, e.salidasDia, 0.0); assertEquals(80000.0, e.alojamientoNoche, 0.0)
+        assertEquals(1520.0, e.naftaSuper, 0.0); assertEquals("Precios de diciembre.", e.explicacion)
+        assertNull(EstimacionViaje.leer("no sé")); assertNull(EstimacionViaje.leer("{\"comida_dia\":0}"))
+        assertTrue(EstimacionViaje.pregunta("Godoy Cruz", "Las Grutas", 5, 1121.0).contains("2 personas"))
+    }
 }

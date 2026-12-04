@@ -14,7 +14,7 @@ object NaftaRuta {
         "https://datos.energia.gob.ar/dataset/1c181390-5045-475e-94dc-410429be4b17/resource/80ac25de-a44a-4445-9215-090cf55cfda5/download/precios-en-surtidor-resolucin-3142016.csv",
         "http://datos.energia.gob.ar/dataset/1c181390-5045-475e-94dc-410429be4b17/resource/80ac25de-a44a-4445-9215-090cf55cfda5/download/precios-en-surtidor-resolucin-3142016.csv",
     )
-    const val DIAS_VIEJO = 30
+    const val DIAS_VIEJO = 60   // igual que precionafta.com.ar
     const val RADIO_KM = 5.0
 
     data class Estacion(val lat: Double, val lon: Double, val precio: Double, val fecha: String, val lugar: String)

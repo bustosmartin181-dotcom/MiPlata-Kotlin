@@ -54,6 +54,28 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var destino by remember { mutableStateOf(guardada.destino) }
     var desde by remember { mutableStateOf(guardada.desde) }
     var presu by remember { mutableStateOf(textoMonto(guardada.presupuesto)) }
+    var lugarDestino by remember { mutableStateOf(guardada.lugarDestino) }   // elegido de la lista: se usan sus coordenadas
+    var lugarDesde by remember { mutableStateOf(guardada.lugarDesde) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val alcance = rememberCoroutineScope()
+    var ubicando by remember { mutableStateOf(false) }
+    var avisoUbicacion by remember { mutableStateOf<String?>(null) }
+    fun usarUbicacion() {
+        ubicando = true; avisoUbicacion = null
+        alcance.launch {
+            val pos = ubicacionDelTelefono(ctx)
+            if (pos == null) { ubicando = false; avisoUbicacion = "No pude saber dónde estás. Prendé la ubicación del teléfono y probá de nuevo, o escribí el lugar."; return@launch }
+            val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Ruta.dondeEstoy(pos.first, pos.second) }
+            ubicando = false; desde = l.nombre; lugarDesde = l
+        }
+    }
+    val pedirPermiso = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.any { it }) usarUbicacion() else avisoUbicacion = "Sin permiso de ubicación no puedo saber de dónde salís. Podés escribirlo."
+    }
+    var estimando by remember { mutableStateOf(false) }
+    var estimacion by remember { mutableStateOf<com.miplata.kotlin.nucleo.EstimacionViaje?>(null) }
+    var avisoIA by remember { mutableStateOf<String?>(null) }
     val abrir = androidx.compose.ui.platform.LocalUriHandler.current
     val nombres = remember { mutableStateListOf(*guardada.rubros.map { it.n }.toTypedArray()) }
     val montos = remember { mutableStateListOf(*guardada.rubros.map { textoMonto(it.monto) }.toTypedArray()) }
@@ -63,13 +85,33 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     val yaCargada = vacacionesCargadas(S)
 
     fun armar() = Vacaciones(dias, nombres.indices.map { Rubro(nombres[it].trim(), aNumero(montos[it]), porDia[it], viajes[it]) }
-        .filter { it.n.isNotBlank() || it.monto > 0 }, imp, aparte, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, aNumero(presu))
+        .filter { it.n.isNotBlank() || it.monto > 0 }, imp, aparte, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, aNumero(presu),
+        lugarDestino?.lat ?: 0.0, lugarDestino?.lon ?: 0.0, lugarDesde?.lat ?: 0.0, lugarDesde?.lon ?: 0.0)
     val v = armar()
+
+    /** Pone en la simulación los números que estimó la IA (todo se puede cambiar a mano después). */
+    fun usarEstimacion(e: com.miplata.kotlin.nucleo.EstimacionViaje) {
+        fun poner(empieza: String, monto: Double, nombreNuevo: String) {
+            if (monto <= 0) return
+            val i = nombres.indices.firstOrNull { viajes[it] == null && nombres[it].trim().startsWith(empieza, ignoreCase = true) }
+            if (i != null) { montos[i] = textoMonto(monto); porDia[i] = true }
+            else { nombres.add(nombreNuevo); montos.add(textoMonto(monto)); porDia.add(true); viajes.add(null) }
+        }
+        poner("Alojamiento", e.alojamientoNoche, "Alojamiento (por noche)")
+        poner("Comida", e.comidaDia, "Comida (por día)")
+        poner("Salidas", e.salidasDia, "Salidas y paseos (por día)")
+        val iv = viajes.indexOfFirst { it != null }
+        if (iv >= 0) viajes[iv]?.let { vj ->
+            viajes[iv] = vj.copy(peajes = if (e.peajesIda > 0) e.peajesIda * (if (vj.idaYVuelta) 2 else 1) else vj.peajes,
+                precioLitro = if (vj.precioLitro <= 0 && e.naftaSuper > 0) e.naftaSuper else vj.precioLitro,
+                kmPorLitro = if (vj.kmPorLitro <= 0) Viaje.KML_DUNA else vj.kmPorLitro)
+        }
+    }
 
     calculando?.let { i ->
         val vj = viajes.getOrNull(i)
         if (vj == null) LaunchedEffect(i) { calculando = null }
-        else CalculadoraNafta(vj, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, alCerrar = { calculando = null }) { nuevo -> viajes[i] = nuevo; calculando = null }
+        else CalculadoraNafta(vj, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, lugarDesde, lugarDestino, alCerrar = { calculando = null }) { nuevo -> viajes[i] = nuevo; calculando = null }
     }
 
     Hoja(alCerrar, "🏖️ Vacaciones") {
@@ -89,9 +131,16 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
 
         /* 📍 A dónde vas: con esto la app mide los km y te deja buscar alojamiento */
         Tarjeta {
-            OutlinedTextField(destino, { destino = it }, Modifier.fillMaxWidth(), label = { Text("📍 ¿A dónde vas?") },
-                placeholder = { Text("Ej.: Las Grutas, Río Negro") }, singleLine = true)
-            OutlinedTextField(desde, { desde = it }, Modifier.fillMaxWidth(), label = { Text("Salís desde") }, singleLine = true)
+            CampoLugar(destino, lugarDestino, "📍 ¿A dónde vas?", "Escribí y elegí de la lista", cerca = lugarDesde?.let { it.lat to it.lon },
+                alEscribir = { destino = it; lugarDestino = null }, alElegir = { destino = it.nombre; lugarDestino = it })
+            CampoLugar(desde, lugarDesde, "Salís desde", null, cerca = null,
+                alEscribir = { desde = it; lugarDesde = null }, alElegir = { desde = it.nombre; lugarDesde = it })
+            OutlinedButton(onClick = {
+                val tiene = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (tiene) usarUbicacion() else pedirPermiso.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
+            }, Modifier.fillMaxWidth(), enabled = !ubicando) { Text(if (ubicando) "Buscando dónde estás…" else "📍 Salgo desde donde estoy ahora") }
+            avisoUbicacion?.let { Text(it, fontSize = 12.sp, color = k.rojo) }
             Text("🔎 Buscar alojamiento", fontWeight = FontWeight.SemiBold, color = k.texto)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val hay = destino.isNotBlank()
@@ -101,6 +150,40 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             }
             Text(if (destino.isBlank()) "Escribí el destino para buscar." else "\"Turismo\" busca los alojamientos registrados en la dirección de turismo del lugar. Cuando encuentres uno, poné el precio por noche en Alojamiento.",
                 fontSize = 12.sp, color = k.suave)
+        }
+
+        /* 🤖 La IA busca en internet cuánto se gasta (normal, sin lujos) para 2 personas */
+        Tarjeta {
+            Text("🤖 ¿Cuánto se gasta allá?", fontWeight = FontWeight.Bold, color = k.texto)
+            Text("La IA busca precios actuales en internet y estima comida, salidas, alojamiento, peajes y nafta para 2 personas, gastando normal (sin lujos).",
+                fontSize = 12.sp, color = k.suave)
+            Button(onClick = {
+                estimando = true; avisoIA = null; estimacion = null
+                val kmIda = viajes.firstOrNull { it != null }?.kmIda ?: 0.0
+                alcance.launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { com.miplata.kotlin.ia.Gemini.estimarViaje(ctx, desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, destino.trim(), dias, kmIda) } }
+                    estimando = false
+                    r.onSuccess { estimacion = it }.onFailure { avisoIA = it.message ?: "No se pudo estimar" }
+                }
+            }, Modifier.fillMaxWidth(), enabled = destino.isNotBlank() && !estimando) {
+                Text(if (estimando) "Buscando precios… (puede tardar)" else "🤖 Estimar con IA")
+            }
+            if (estimando) LinearProgressIndicator(Modifier.fillMaxWidth())
+            avisoIA?.let { Text(it, fontSize = 13.sp, color = k.rojo) }
+            estimacion?.let { e ->
+                Tarjeta(color = k.verdeClaro) {
+                    if (e.comidaDia > 0) Renglon("🍽️ Comida (2 personas, por día)", dinero(e.comidaDia))
+                    if (e.salidasDia > 0) Renglon("🎡 Salidas y paseos (por día)", dinero(e.salidasDia))
+                    if (e.alojamientoNoche > 0) Renglon("🏨 Alojamiento (por noche)", dinero(e.alojamientoNoche))
+                    if (e.peajesIda > 0) Renglon("🛣️ Peajes (solo ida)", dinero(e.peajesIda))
+                    if (e.naftaSuper > 0) Renglon("⛽ Súper en la zona (litro)", dinero(e.naftaSuper))
+                    if (e.explicacion.isNotBlank()) Text(e.explicacion, fontSize = 12.sp, color = k.suave)
+                    if (e.fuentes.isNotEmpty()) Text("Fuentes: " + e.fuentes.joinToString(", "), fontSize = 11.sp, color = k.suave)
+                    Text("Es un estimado: revisalo antes de cargar.", fontSize = 12.sp, color = k.naranja, fontWeight = FontWeight.SemiBold)
+                }
+                Button(onClick = { usarEstimacion(e); estimacion = null }, Modifier.fillMaxWidth()) { Text("Usar estos valores") }
+            }
         }
 
         nombres.indices.forEach { i ->
@@ -206,7 +289,7 @@ private fun diasQueQuedan(S: Estado): Int {
 
 /** ⛽ La mini ventana: cuánto sale ir en auto (nafta + peajes). */
 @Composable
-private fun CalculadoraNafta(inicial: Viaje, destino: String, desde: String, alCerrar: () -> Unit, alUsar: (Viaje) -> Unit) {
+private fun CalculadoraNafta(inicial: Viaje, destino: String, desde: String, lugarDesde: Ruta.Lugar?, lugarDestino: Ruta.Lugar?, alCerrar: () -> Unit, alUsar: (Viaje) -> Unit) {
     val k = LocalColores.current
     var kmIda by remember { mutableStateOf(textoMonto(inicial.kmIda)) }
     var idaYVuelta by remember { mutableStateOf(inicial.idaYVuelta) }
@@ -221,7 +304,7 @@ private fun CalculadoraNafta(inicial: Viaje, destino: String, desde: String, alC
     fun medir() {
         buscando = true; aviso = null; avisoPrecio = null; precioViejo = null
         alcance.launch {
-            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Ruta.calcular(desde, destino) } }
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Ruta.calcular(desde, destino, lugarDesde, lugarDestino) } }
             buscando = false
             r.onSuccess { kmIda = textoMonto(it.kmIda); aviso = "${Ruta.corto(it.desde.nombre)} → ${Ruta.corto(it.hasta.nombre)}: ${km(it.kmIda)} km por ruta (ida)" to true }
              .onFailure { aviso = (it.message ?: "No se pudo calcular") + ". Podés poner los km a mano." to false }
@@ -296,3 +379,49 @@ fun aDecimal(t: String): Double {
     val limpio = if (i < 0) c else c.substring(0, i).replace(".", "") + "." + c.substring(i + 1)
     return limpio.toDoubleOrNull() ?: 0.0
 }
+
+/** Campo de lugar con sugerencias: vas escribiendo y aparecen los lugares posibles; tocás uno y queda elegido (✓). */
+@Composable
+private fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, ayuda: String?, cerca: Pair<Double, Double>?,
+                       alEscribir: (String) -> Unit, alElegir: (Ruta.Lugar) -> Unit) {
+    val k = LocalColores.current
+    var lista by remember { mutableStateOf<List<Ruta.Lugar>>(emptyList()) }
+    var escribiendo by remember { mutableStateOf(false) }
+    LaunchedEffect(texto, escribiendo) {
+        if (!escribiendo || elegido != null || texto.trim().length < 3) { lista = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(450)   // espera a que dejes de escribir
+        lista = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Ruta.sugerencias(texto, cerca) }.getOrDefault(emptyList()) }
+    }
+    Column {
+        OutlinedTextField(texto, { escribiendo = true; alEscribir(it) }, Modifier.fillMaxWidth(), label = { Text(etiqueta) },
+            placeholder = if (ayuda != null) ({ Text(ayuda) }) else null, singleLine = true,
+            trailingIcon = if (elegido != null) ({ Text("✓", color = k.verde, fontWeight = FontWeight.Bold, fontSize = 18.sp) }) else null)
+        if (lista.isNotEmpty()) Surface(color = k.tarjeta, tonalElevation = 3.dp, shadowElevation = 3.dp, shape = MaterialTheme.shapes.medium) {
+            Column {
+                lista.forEach { l ->
+                    Text("📍 " + l.nombre, Modifier.fillMaxWidth().clickable { escribiendo = false; lista = emptyList(); alElegir(l) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp), color = k.texto)
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+/** Dónde está el teléfono (lat, lon), sin Google Play Services. null = no se pudo. */
+@android.annotation.SuppressLint("MissingPermission")
+private suspend fun ubicacionDelTelefono(ctx: android.content.Context): Pair<Double, Double>? = runCatching {
+    val lm = ctx.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+    val proveedores = listOf(android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.GPS_PROVIDER)
+        .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+    if (android.os.Build.VERSION.SDK_INT >= 30) for (p in proveedores) {
+        val l = kotlinx.coroutines.withTimeoutOrNull(15_000) {
+            kotlinx.coroutines.suspendCancellableCoroutine<android.location.Location?> { c ->
+                lm.getCurrentLocation(p, null, ctx.mainExecutor) { c.resumeWith(Result.success(it)) }
+            }
+        }
+        if (l != null) return@runCatching l.latitude to l.longitude
+    }
+    (proveedores + android.location.LocationManager.PASSIVE_PROVIDER).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+        .maxByOrNull { it.time }?.let { it.latitude to it.longitude }
+}.getOrNull()

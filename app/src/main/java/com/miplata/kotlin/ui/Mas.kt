@@ -67,6 +67,10 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "12.6" to listOf("🔎 Vacaciones: al escribir el destino van apareciendo los lugares posibles y elegís el correcto (queda con ✓)",
+        "📍 \"Salgo desde donde estoy ahora\": la app usa la ubicación del teléfono para saber de dónde salís",
+        "🤖 \"Estimar con IA\": busca precios actuales en internet y estima comida y salidas por día, alojamiento por noche (para 2 personas, gastando normal), peajes y precio de la súper. Con \"Usar estos valores\" se cargan solos",
+        "⛽ Los precios de la súper de la base oficial se usan si tienen menos de 60 días (igual que precionafta.com.ar)"),
     "12.5" to listOf("⛽ Precio de la súper en tu camino: al calcular los km, la app busca en la base oficial de la Secretaría de Energía las estaciones que quedan sobre tu ruta y pone el promedio de la súper (con de cuándo es el dato)",
         "⚠️ Si la base no responde o el dato tiene más de 30 días, te avisa y cargás el precio a mano (o tocás \"Usar igual\")"),
     "12.4" to listOf("📍 Vacaciones: escribís a dónde vas y en la calculadora de nafta tocás \"Calcular los km\": la app mide la ruta sola (con internet) y te muestra el lugar que encontró para que lo confirmes",
