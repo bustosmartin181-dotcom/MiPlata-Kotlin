@@ -22,6 +22,7 @@
     </queries>
     <application
         android:allowBackup="true"
+        android:networkSecurityConfig="@xml/red_segura"
         android:label="Mi plata"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

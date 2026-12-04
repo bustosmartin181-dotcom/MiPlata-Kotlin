@@ -127,4 +127,29 @@ class VacacionesTest {
         assertTrue(Ruta.linkAirbnb("Las Grutas").contains("currency=ARS"))
         assertTrue(Ruta.linkBooking("Las Grutas").contains("selected_currency=ARS"))
     }
+
+    @Test fun naftaEnLaRuta() {
+        val csv = "\uFEFFindice_tiempo,empresa,localidad,provincia,producto,tipohorario,precio,fecha_vigencia,latitud,longitud,geojson\n" +
+            "2026-12,YPF,GODOY CRUZ,MENDOZA,Nafta (súper) entre 92 y 95 Ron,Diurno,1500,2026-12-01 10:00:00,-32.93,-68.85,\"{\"\"type\"\": \"\"Point\"\", \"\"coordinates\"\": [-68.85, -32.93]}\"\n" +
+            "2026-12,YPF,GODOY CRUZ,MENDOZA,Nafta (súper) entre 92 y 95 Ron,Nocturno,1600,2026-12-01 10:00:00,-32.93,-68.85,x\n" +
+            "2026-12,SHELL,LUJAN,MENDOZA,Nafta (premium) de más de 95 Ron,Diurno,1800,2026-12-01 10:00:00,-32.95,-68.85,x\n" +
+            "2026-12,AXION,SAN RAFAEL,MENDOZA,Nafta (súper) entre 92 y 95 Ron,Diurno,1540,2026-11-28 10:00:00,-33.00,-68.85,x\n" +
+            "2026-12,PUMA,LEJOS,CHUBUT,Nafta (súper) entre 92 y 95 Ron,Diurno,1700,2026-12-02 10:00:00,-45.0,-68.85,x\n" +
+            "2026-12,MAL,GODOY CRUZ,MENDOZA,Nafta (súper) entre 92 y 95 Ron,Diurno,15,2026-12-01 10:00:00,-32.94,-68.85,x\n"
+        val est = NaftaRuta.leer(csv.reader().buffered())
+        assertEquals(4, est.size)                              // sin la nocturna ni la premium
+        val ruta = listOf(-32.90 to -68.85, -33.10 to -68.85)  // camino recto hacia el sur
+        val r = NaftaRuta.enRuta(est, ruta, java.time.LocalDate.of(2026, 12, 3))!!
+        assertEquals(2, r.estaciones)                          // la de Chubut queda lejos y la de $15 es un error de carga
+        assertEquals(1520.0, r.promedio, 1e-9)
+        assertEquals("2026-12-01", r.fechaMasNueva); assertFalse(r.viejo)
+        assertTrue(NaftaRuta.enRuta(est, ruta, java.time.LocalDate.of(2027, 2, 1))!!.viejo)
+        assertNull(NaftaRuta.enRuta(est, listOf(-20.0 to -60.0, -20.1 to -60.0)))
+    }
+
+    @Test fun leeElCaminoDeLaRuta() {
+        val p = Ruta.leerPuntos("""{"code":"Ok","routes":[{"distance":1000,"geometry":{"type":"LineString","coordinates":[[-68.84,-32.88],[-68.0,-33.2]]}}]}""")
+        assertEquals(listOf(-32.88 to -68.84, -33.2 to -68.0), p)
+        assertTrue(NaftaRuta.esSuper("Nafta (súper) entre 92 y 95 Ron")); assertFalse(NaftaRuta.esSuper("Nafta (premium) de más de 95 Ron"))
+    }
 }

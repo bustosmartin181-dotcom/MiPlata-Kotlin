@@ -213,17 +213,36 @@ private fun CalculadoraNafta(inicial: Viaje, destino: String, desde: String, alC
     var kml by remember { mutableStateOf(textoMonto(if (inicial.kmPorLitro > 0) inicial.kmPorLitro else Viaje.KML_DUNA).replace('.', ',')) }
     var buscando by remember { mutableStateOf(false) }
     var aviso by remember { mutableStateOf<Pair<String, Boolean>?>(null) }   // texto y si salió bien
+    var buscandoPrecio by remember { mutableStateOf(false) }
+    var avisoPrecio by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var precioViejo by remember { mutableStateOf<com.miplata.kotlin.nucleo.NaftaRuta.Resultado?>(null) }   // dato viejo: se usa solo si tocás "Usar igual"
+    var precio by remember { mutableStateOf(textoMonto(inicial.precioLitro)) }
     val alcance = rememberCoroutineScope()
     fun medir() {
-        buscando = true; aviso = null
+        buscando = true; aviso = null; avisoPrecio = null; precioViejo = null
         alcance.launch {
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Ruta.calcular(desde, destino) } }
             buscando = false
             r.onSuccess { kmIda = textoMonto(it.kmIda); aviso = "${Ruta.corto(it.desde.nombre)} → ${Ruta.corto(it.hasta.nombre)}: ${km(it.kmIda)} km por ruta (ida)" to true }
              .onFailure { aviso = (it.message ?: "No se pudo calcular") + ". Podés poner los km a mano." to false }
+            val ruta = r.getOrNull()?.puntos.orEmpty()
+            if (ruta.isEmpty()) return@launch
+            /* ⛽ y ahora, cuánto sale la súper en ese camino */
+            buscandoPrecio = true
+            val p = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.miplata.kotlin.nucleo.NaftaRuta.buscar(ruta) } }
+            buscandoPrecio = false
+            p.onSuccess { x ->
+                val fecha = if (x.fechaMasNueva.length == 10) x.fechaMasNueva.substring(8) + "/" + x.fechaMasNueva.substring(5, 7) + "/" + x.fechaMasNueva.substring(0, 4) else "sin fecha"
+                if (!x.viejo) {
+                    precio = textoMonto(x.promedio)
+                    avisoPrecio = "⛽ Súper en tu ruta: ${dinero(x.promedio)} el litro (promedio de ${x.estaciones} estaciones, de ${dinero(x.minimo)} a ${dinero(x.maximo)}; dato más nuevo del $fecha)" to true
+                } else {
+                    precioViejo = x
+                    avisoPrecio = "⚠️ Encontré la súper a ${dinero(x.promedio)} en ${x.estaciones} estaciones, pero el dato más nuevo es del $fecha (hace ${x.diasDelDato} días): puede estar atrasado. Mejor cargá el precio a mano." to false
+                }
+            }.onFailure { avisoPrecio = "⛽ " + (it.message ?: "No pude buscar el precio") + ". Cargá el precio del litro a mano." to false }
         }
     }
-    var precio by remember { mutableStateOf(textoMonto(inicial.precioLitro)) }
     var peajes by remember { mutableStateOf(textoMonto(inicial.peajes)) }
     val vj = Viaje(Viaje.AUTO, aNumero(kmIda), aDecimal(kml), aNumero(precio), idaYVuelta, aNumero(peajes))
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
@@ -232,11 +251,15 @@ private fun CalculadoraNafta(inicial: Viaje, destino: String, desde: String, alC
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (destino.isNotBlank()) {
                     Button(onClick = { medir() }, Modifier.fillMaxWidth(), enabled = !buscando) {
-                        Text(if (buscando) "Buscando la ruta…" else "📍 Calcular los km hasta $destino")
+                        Text(when { buscando -> "Buscando la ruta…"; buscandoPrecio -> "Buscando el precio de la súper…"
+                            else -> "📍 Calcular km y precio de la súper hasta $destino" })
                     }
-                    if (buscando) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (buscando || buscandoPrecio) LinearProgressIndicator(Modifier.fillMaxWidth())
                     aviso?.let { (t, ok) -> Text(t, fontSize = 13.sp, color = if (ok) k.verde else k.rojo, fontWeight = FontWeight.SemiBold) }
                     if (aviso?.second == true) Text("Fijate que el lugar sea el correcto.", fontSize = 12.sp, color = k.suave)
+                    if (buscandoPrecio) Text("Revisando las estaciones de servicio del camino (base oficial de la Secretaría de Energía). Puede tardar un poco…", fontSize = 12.sp, color = k.suave)
+                    avisoPrecio?.let { (t, ok) -> Text(t, fontSize = 13.sp, color = if (ok) k.verde else k.naranja, fontWeight = FontWeight.SemiBold) }
+                    precioViejo?.let { x -> TextButton(onClick = { precio = textoMonto(x.promedio); precioViejo = null }) { Text("Usar igual ${dinero(x.promedio)}") } }
                 } else Text("Tip: si escribís el destino en \"¿A dónde vas?\", la app calcula los km sola.", fontSize = 12.sp, color = k.suave)
                 CampoNumero(kmIda, { kmIda = it }, "¿Cuántos km hay hasta el destino?", "km")
                 Row(verticalAlignment = Alignment.CenterVertically) {

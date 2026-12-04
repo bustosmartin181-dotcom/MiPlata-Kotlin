@@ -11,7 +11,8 @@ import java.net.URLEncoder
    Necesita internet. Si algo falla, se cargan los km a mano como siempre. */
 object Ruta {
     data class Lugar(val lat: Double, val lon: Double, val nombre: String)
-    data class Resultado(val kmIda: Double, val desde: Lugar, val hasta: Lugar)
+    /** puntos = el camino (lat, lon), para buscar las estaciones de servicio que quedan en la ruta */
+    data class Resultado(val kmIda: Double, val desde: Lugar, val hasta: Lugar, val puntos: List<Pair<Double, Double>> = emptyList())
 
     /** Lee la respuesta de Nominatim: el primer lugar encontrado. */
     fun leerLugar(json: String): Lugar? = runCatching {
@@ -27,6 +28,13 @@ object Ruta {
         val metros = (o["routes"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("distance").num()
         if (metros <= 0) null else Math.round(metros / 1000.0).toDouble()
     }.getOrNull()
+
+    /** Lee los puntos del camino que manda OSRM (geojson: [lon, lat]) y los da como (lat, lon). */
+    fun leerPuntos(json: String): List<Pair<Double, Double>> = runCatching {
+        val r = (Json.parseToJsonElement(json).jsonObject["routes"] as? JsonArray)?.firstOrNull()?.jsonObject ?: return emptyList()
+        val coords = r["geometry"]?.jsonObject?.get("coordinates") as? JsonArray ?: return emptyList()
+        coords.mapNotNull { p -> (p as? JsonArray)?.takeIf { it.size >= 2 }?.let { it[1].num() to it[0].num() } }
+    }.getOrDefault(emptyList())
 
     /** Nombre corto para mostrar: "Las Grutas, Río Negro" en vez de toda la dirección. */
     fun corto(nombre: String): String {
@@ -59,10 +67,11 @@ object Ruta {
         Thread.sleep(1100)   // OpenStreetMap pide no más de una búsqueda por segundo
         val b = runCatching { buscarLugar(hasta) }.getOrElse { throw Exception("No hay conexión a internet") }
             ?: throw Exception("No encontré \"$hasta\". Probá agregando la provincia (ej. Las Grutas, Río Negro)")
-        val url = "https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false"
-        val km = runCatching { leerKm(bajar(url)) }.getOrElse { throw Exception("No pude medir la ruta (sin conexión)") }
+        val url = "https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson"
+        val json = runCatching { bajar(url) }.getOrElse { throw Exception("No pude medir la ruta (sin conexión)") }
+        val km = leerKm(json)
             ?: throw Exception("No encontré un camino por ruta hasta ahí")
-        return Resultado(km, a, b)
+        return Resultado(km, a, b, leerPuntos(json))
     }
 
     /* 🔎 Links para buscar alojamiento (se abren en el navegador) */
