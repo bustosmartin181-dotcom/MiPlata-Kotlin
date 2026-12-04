@@ -87,4 +87,39 @@ class VacacionesTest {
         assertEquals(Viaje.AVION, v.rubros[0].viaje?.medio); assertNull(v.rubros[1].viaje)
         assertEquals(50000.0, v.totalRubro(v.rubros[0]), 1e-9)
     }
+
+    @Test fun presupuestoYAlojamiento() {
+        val v = sim.copy(presupuesto = 1_000_000.0)
+        assertEquals(213500.0, v.sobraDelPresupuesto!!, 1e-9)
+        assertEquals(72727.0, v.maximoPorNoche!!, 1e-9)       // (1.000.000 / 1,10 − 400.000) / 7
+        assertEquals(11, v.nochesQueAlcanzan)                  // a $45.000 la noche
+        assertEquals(-86500.0, sim.copy(presupuesto = 700000.0).sobraDelPresupuesto!!, 1e-9)
+        assertNull(sim.sobraDelPresupuesto); assertNull(sim.maximoPorNoche)
+    }
+
+    @Test fun destinoYPresupuestoSeGuardan() {
+        val v = sim.copy(destino = "Las Grutas, Río Negro", desde = "Godoy Cruz", presupuesto = 900000.0)
+        val crudo = kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to v.aJson()))
+        assertEquals(v, Vacaciones.desde(crudo))
+        val viejo = kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to kotlinx.serialization.json.Json.parseToJsonElement("""{"dias":5,"rubros":[]}""")))
+        val l = Vacaciones.desde(viejo)
+        assertEquals("", l.destino); assertEquals(Vacaciones.DESDE_FABRICA, l.desde); assertEquals(0.0, l.presupuesto, 0.0)
+    }
+
+    @Test fun naftaConElDuna() {
+        val vj = Viaje(Viaje.AUTO, 1121.0, Viaje.KML_DUNA, 1500.0, true, 0.0)
+        assertEquals(2242.0, vj.km, 1e-9)
+        assertEquals(123.87, vj.litros, 0.01)                  // ≈ 5,5 litros cada 100 km
+        assertEquals(185801.0, vj.costoAuto, 1e-9)
+    }
+
+    @Test fun leeLasRespuestasDeLosMapas() {
+        val lugar = Ruta.leerLugar("""[{"lat":"-40.9938214","lon":"-65.4763360","display_name":"Las Grutas, Departamento San Antonio, Río Negro, Argentina"}]""")!!
+        assertEquals(-40.9938214, lugar.lat, 1e-9); assertEquals(-65.476336, lugar.lon, 1e-9)
+        assertEquals("Las Grutas, Río Negro", Ruta.corto(lugar.nombre))
+        assertNull(Ruta.leerLugar("[]")); assertNull(Ruta.leerLugar("basura"))
+        assertEquals(1121.0, Ruta.leerKm("""{"code":"Ok","routes":[{"distance":1120574.5}]}""")!!, 1e-9)
+        assertNull(Ruta.leerKm("""{"code":"NoRoute","routes":[]}"""))
+        assertEquals("Ciudad de Mendoza, Mendoza", Ruta.corto("Ciudad de Mendoza, Sección 2ª Barrio Cívico, Departamento Capital, Mendoza, Argentina"))
+    }
 }

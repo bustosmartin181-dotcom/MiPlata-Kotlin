@@ -31,6 +31,8 @@ data class Viaje(
 
     companion object {
         const val AUTO = "auto"; const val AVION = "avion"
+        /** El Fiat Duna de Martín: 18,1 km por litro (≈ 5,5 litros cada 100 km). Se puede cambiar en la calculadora. */
+        const val KML_DUNA = 18.1
         fun desde(o: JsonObject) = Viaje(if (o["medio"].texto() == AVION) AVION else AUTO, o["km"].num(), o["kml"].num(), o["pl"].num(),
             (o["iv"] as? JsonPrimitive)?.booleanOrNull != false, o["peajes"].num())
     }
@@ -41,6 +43,9 @@ data class Vacaciones(
     val rubros: List<Rubro> = DE_FABRICA,
     val imprevistos: Int = 10,         // % que se suma por las dudas
     val aparte: Boolean = true,        // true = se paga con plata aparte (aguinaldo/ahorro); false = sale del sueldo del mes
+    val destino: String = "",          // a dónde vas (para calcular los km y buscar alojamiento)
+    val desde: String = DESDE_FABRICA, // de dónde salís
+    val presupuesto: Double = 0.0,     // cuánto querés gastar en total (0 = sin presupuesto)
 ) {
     fun totalRubro(r: Rubro): Double {
         val enAuto = r.viaje?.takeIf { it.medio == Viaje.AUTO && it.listoAuto }
@@ -54,10 +59,33 @@ data class Vacaciones(
     val montoImprevistos: Double get() = Math.round(subtotal * imprevistos.coerceIn(0, 100) / 100.0).toDouble()
     val total: Double get() = Math.round(subtotal).toDouble() + montoImprevistos
 
+    /** El rubro del alojamiento (el primero que se llama "Alojamiento..."), si hay. */
+    val alojamiento: Rubro? get() = rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith("Alojamiento", ignoreCase = true) }
+    /** Cuánto te queda (positivo) o te falta (negativo) contra tu presupuesto. null = sin presupuesto. */
+    val sobraDelPresupuesto: Double? get() = if (presupuesto > 0) presupuesto - total else null
+    /** Lo que podés gastar en alojamiento en total sin pasarte del presupuesto (contando los imprevistos). */
+    private val plataParaAlojamiento: Double? get() {
+        val a = alojamiento ?: return null
+        if (presupuesto <= 0) return null
+        val tope = presupuesto / (1 + imprevistos.coerceIn(0, 100) / 100.0)
+        return (tope - (subtotal - totalRubro(a))).coerceAtLeast(0.0)
+    }
+    /** Hasta cuánto podés pagar por noche de alojamiento sin pasarte del presupuesto. */
+    val maximoPorNoche: Double? get() = plataParaAlojamiento?.let { Math.floor(it / dias.coerceAtLeast(1)) }
+    /** Con el precio por noche que cargaste, cuántas noches te alcanzan (con el resto de los gastos igual). */
+    val nochesQueAlcanzan: Int? get() {
+        val a = alojamiento ?: return null; val plata = plataParaAlojamiento ?: return null
+        if (a.monto <= 0) return null
+        return Math.floor(plata / a.monto).toInt()
+    }
+
     fun aJson(): JsonObject = JsonObject(mapOf(
         "dias" to JsonPrimitive(dias),
         "imp" to JsonPrimitive(imprevistos),
         "aparte" to JsonPrimitive(aparte),
+        "destino" to JsonPrimitive(destino),
+        "desde" to JsonPrimitive(desde),
+        "presu" to num(presupuesto),
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
             r.viaje?.let { put("viaje", it.aJson()) }
@@ -67,6 +95,7 @@ data class Vacaciones(
     companion object {
         const val CLAVE = "vacaciones"
         const val NOMBRE_GASTO = "🏖️ Vacaciones"
+        const val DESDE_FABRICA = "Ciudad de Mendoza"
         val DE_FABRICA = listOf(
             Rubro("Viaje", 0.0, false, Viaje()),
             Rubro("Alojamiento (por noche)", 0.0, true),
@@ -87,6 +116,9 @@ data class Vacaciones(
                 rubros = conViaje,
                 imprevistos = v["imp"].num().toInt().coerceIn(0, 100),
                 aparte = (v["aparte"] as? JsonPrimitive)?.booleanOrNull != false,
+                destino = v["destino"].texto() ?: "",
+                desde = v["desde"].texto()?.takeIf { it.isNotBlank() } ?: DESDE_FABRICA,
+                presupuesto = v["presu"].num(),
             )
         }
     }

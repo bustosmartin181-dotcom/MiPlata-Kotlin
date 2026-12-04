@@ -67,6 +67,10 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "12.4" to listOf("📍 Vacaciones: escribís a dónde vas y en la calculadora de nafta tocás \"Calcular los km\": la app mide la ruta sola (con internet) y te muestra el lugar que encontró para que lo confirmes",
+        "🚗 La calculadora ya viene con tu Fiat Duna: 18,1 km por litro (≈ 5,5 litros cada 100 km); lo podés cambiar",
+        "🔎 Botones para buscar alojamiento en el destino: Turismo (los registrados en la dirección de turismo), Booking y Airbnb",
+        "💰 Presupuesto: ponés cuánto querés gastar y te dice si te sobra o te falta, hasta cuánto puede costar la noche de alojamiento y cuántas noches te alcanzan"),
     "12.3" to listOf("💵 Período nuevo: lo que te sobró del período (saldo previo) lo calcula y lo pone la app sola; si querés, tocás Corregir",
         "📅 El botón manual de Período nuevo también pone la fecha del próximo cobro de verdad (con el cobro automático prendido)",
         "🧮 Para el próximo período: al pie, el Total de cuentas, los planes que dejaste para el mes que viene (uno por uno, en negrita) y el Total a pagar el mes que viene (cuentas + planes)"),

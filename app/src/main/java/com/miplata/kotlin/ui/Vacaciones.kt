@@ -11,9 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.miplata.kotlin.nucleo.Aguinaldo
 import com.miplata.kotlin.nucleo.Estado
 import com.miplata.kotlin.nucleo.Rubro
+import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.nucleo.Viaje
 
@@ -49,6 +51,10 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var dias by remember { mutableIntStateOf(guardada.dias) }
     var imp by remember { mutableIntStateOf(guardada.imprevistos) }
     var aparte by remember { mutableStateOf(guardada.aparte) }
+    var destino by remember { mutableStateOf(guardada.destino) }
+    var desde by remember { mutableStateOf(guardada.desde) }
+    var presu by remember { mutableStateOf(textoMonto(guardada.presupuesto)) }
+    val abrir = androidx.compose.ui.platform.LocalUriHandler.current
     val nombres = remember { mutableStateListOf(*guardada.rubros.map { it.n }.toTypedArray()) }
     val montos = remember { mutableStateListOf(*guardada.rubros.map { textoMonto(it.monto) }.toTypedArray()) }
     val porDia = remember { mutableStateListOf(*guardada.rubros.map { it.porDia }.toTypedArray()) }
@@ -57,13 +63,13 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     val yaCargada = vacacionesCargadas(S)
 
     fun armar() = Vacaciones(dias, nombres.indices.map { Rubro(nombres[it].trim(), aNumero(montos[it]), porDia[it], viajes[it]) }
-        .filter { it.n.isNotBlank() || it.monto > 0 }, imp, aparte)
+        .filter { it.n.isNotBlank() || it.monto > 0 }, imp, aparte, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, aNumero(presu))
     val v = armar()
 
     calculando?.let { i ->
         val vj = viajes.getOrNull(i)
         if (vj == null) LaunchedEffect(i) { calculando = null }
-        else CalculadoraNafta(vj, alCerrar = { calculando = null }) { nuevo -> viajes[i] = nuevo; calculando = null }
+        else CalculadoraNafta(vj, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, alCerrar = { calculando = null }) { nuevo -> viajes[i] = nuevo; calculando = null }
     }
 
     Hoja(alCerrar, "🏖️ Vacaciones") {
@@ -79,6 +85,22 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = { if (dias < 60) dias++ }, Modifier.size(52.dp), contentPadding = PaddingValues(0.dp)) { Text("+", fontSize = 22.sp) }
             }
+        }
+
+        /* 📍 A dónde vas: con esto la app mide los km y te deja buscar alojamiento */
+        Tarjeta {
+            OutlinedTextField(destino, { destino = it }, Modifier.fillMaxWidth(), label = { Text("📍 ¿A dónde vas?") },
+                placeholder = { Text("Ej.: Las Grutas, Río Negro") }, singleLine = true)
+            OutlinedTextField(desde, { desde = it }, Modifier.fillMaxWidth(), label = { Text("Salís desde") }, singleLine = true)
+            Text("🔎 Buscar alojamiento", fontWeight = FontWeight.SemiBold, color = k.texto)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val hay = destino.isNotBlank()
+                OutlinedButton(onClick = { abrir.openUri(Ruta.linkTurismo(destino)) }, enabled = hay, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Turismo") }
+                OutlinedButton(onClick = { abrir.openUri(Ruta.linkBooking(destino)) }, enabled = hay, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Booking") }
+                OutlinedButton(onClick = { abrir.openUri(Ruta.linkAirbnb(destino)) }, enabled = hay, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Airbnb") }
+            }
+            Text(if (destino.isBlank()) "Escribí el destino para buscar." else "\"Turismo\" busca los alojamientos registrados en la dirección de turismo del lugar. Cuando encuentres uno, poné el precio por noche en Alojamiento.",
+                fontSize = 12.sp, color = k.suave)
         }
 
         nombres.indices.forEach { i ->
@@ -130,9 +152,23 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             listOf(0, 5, 10, 15, 20).forEach { p -> FilterChip(selected = imp == p, onClick = { imp = p }, label = { Text("$p%") }) }
         }
 
+        CampoMonto(presu, { presu = it }, "💰 Tu presupuesto para las vacaciones (opcional)")
+
         Tarjeta(color = k.verdeClaro) {
             Renglon("Total de las vacaciones", dinero(v.total))
             if (v.montoImprevistos > 0) Text("Incluye ${dinero(v.montoImprevistos)} de imprevistos", fontSize = 12.sp, color = k.suave)
+            v.sobraDelPresupuesto?.let { s ->
+                Text(if (s >= 0) "✅ Entra en tu presupuesto: te sobran ${dinero(s)}" else "⚠️ Te pasás del presupuesto por ${dinero(-s)}",
+                    fontWeight = FontWeight.SemiBold, color = if (s >= 0) k.verde else k.rojo)
+            }
+            v.maximoPorNoche?.let { m ->
+                Text("🏨 Para no pasarte, el alojamiento puede costar hasta ${dinero(m)} por noche", fontSize = 13.sp, color = k.texto)
+            }
+            v.nochesQueAlcanzan?.let { n ->
+                val a = v.alojamiento!!
+                Text("A ${dinero(a.monto)} la noche te alcanza para $n noche${if (n == 1) "" else "s"}" +
+                    if (n < v.dias) " (querés ${v.dias})" else "", fontSize = 13.sp, color = if (n < v.dias) k.rojo else k.suave)
+            }
         }
 
         Text("¿Con qué lo pagás?", fontWeight = FontWeight.SemiBold, color = k.texto)
@@ -170,11 +206,23 @@ private fun diasQueQuedan(S: Estado): Int {
 
 /** ⛽ La mini ventana: cuánto sale ir en auto (nafta + peajes). */
 @Composable
-private fun CalculadoraNafta(inicial: Viaje, alCerrar: () -> Unit, alUsar: (Viaje) -> Unit) {
+private fun CalculadoraNafta(inicial: Viaje, destino: String, desde: String, alCerrar: () -> Unit, alUsar: (Viaje) -> Unit) {
     val k = LocalColores.current
     var kmIda by remember { mutableStateOf(textoMonto(inicial.kmIda)) }
     var idaYVuelta by remember { mutableStateOf(inicial.idaYVuelta) }
-    var kml by remember { mutableStateOf(textoMonto(inicial.kmPorLitro)) }
+    var kml by remember { mutableStateOf(textoMonto(if (inicial.kmPorLitro > 0) inicial.kmPorLitro else Viaje.KML_DUNA).replace('.', ',')) }
+    var buscando by remember { mutableStateOf(false) }
+    var aviso by remember { mutableStateOf<Pair<String, Boolean>?>(null) }   // texto y si salió bien
+    val alcance = rememberCoroutineScope()
+    fun medir() {
+        buscando = true; aviso = null
+        alcance.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Ruta.calcular(desde, destino) } }
+            buscando = false
+            r.onSuccess { kmIda = textoMonto(it.kmIda); aviso = "${Ruta.corto(it.desde.nombre)} → ${Ruta.corto(it.hasta.nombre)}: ${km(it.kmIda)} km por ruta (ida)" to true }
+             .onFailure { aviso = (it.message ?: "No se pudo calcular") + ". Podés poner los km a mano." to false }
+        }
+    }
     var precio by remember { mutableStateOf(textoMonto(inicial.precioLitro)) }
     var peajes by remember { mutableStateOf(textoMonto(inicial.peajes)) }
     val vj = Viaje(Viaje.AUTO, aNumero(kmIda), aDecimal(kml), aNumero(precio), idaYVuelta, aNumero(peajes))
@@ -182,12 +230,21 @@ private fun CalculadoraNafta(inicial: Viaje, alCerrar: () -> Unit, alUsar: (Viaj
         title = { Text("⛽ Calculadora de nafta", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (destino.isNotBlank()) {
+                    Button(onClick = { medir() }, Modifier.fillMaxWidth(), enabled = !buscando) {
+                        Text(if (buscando) "Buscando la ruta…" else "📍 Calcular los km hasta $destino")
+                    }
+                    if (buscando) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    aviso?.let { (t, ok) -> Text(t, fontSize = 13.sp, color = if (ok) k.verde else k.rojo, fontWeight = FontWeight.SemiBold) }
+                    if (aviso?.second == true) Text("Fijate que el lugar sea el correcto.", fontSize = 12.sp, color = k.suave)
+                } else Text("Tip: si escribís el destino en \"¿A dónde vas?\", la app calcula los km sola.", fontSize = 12.sp, color = k.suave)
                 CampoNumero(kmIda, { kmIda = it }, "¿Cuántos km hay hasta el destino?", "km")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Contar ida y vuelta", Modifier.weight(1f), color = k.texto)
                     Switch(idaYVuelta, { idaYVuelta = it })
                 }
                 CampoNumero(kml, { kml = it }, "¿Cuántos km hace tu auto con 1 litro?", "km/l")
+                Text("Viene puesto tu Fiat Duna: 18,1 km/l (≈ 5,5 litros cada 100 km)", fontSize = 12.sp, color = k.suave)
                 CampoMonto(precio, { precio = it }, "Precio del litro de nafta")
                 CampoMonto(peajes, { peajes = it }, "Peajes (si hay, todos juntos)")
                 if (vj.listoAuto) Tarjeta(color = k.verdeClaro) {
