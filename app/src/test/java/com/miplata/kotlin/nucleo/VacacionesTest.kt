@@ -126,6 +126,13 @@ class VacacionesTest {
     @Test fun losLinksPidenPesos() {
         assertTrue(Ruta.linkAirbnb("Las Grutas").contains("currency=ARS"))
         assertTrue(Ruta.linkBooking("Las Grutas").contains("selected_currency=ARS"))
+        val b = Ruta.linkBooking("Las Grutas", "2027-01-10", "2027-01-15", true)
+        assertTrue(b.contains("checkin=2027-01-10") && b.contains("checkout=2027-01-15") && b.contains("order=price") && b.contains("hotelfacility%3D4"))
+        assertTrue(Ruta.linkAirbnb("Las Grutas", "2027-01-10", "2027-01-15", true).contains("pets=1"))
+        assertFalse(Ruta.linkAirbnb("Las Grutas", mascota = false).contains("pets=1"))
+        assertEquals(6, Ruta.sitios("Las Grutas", "", "", true).size)
+        val v = Vacaciones(dias = 5, fechaIda = "2027-01-10")
+        assertEquals("2027-01-15", v.fechaVuelta); assertEquals("", Vacaciones().fechaVuelta)
     }
 
     @Test fun naftaEnLaRuta() {
@@ -179,5 +186,21 @@ class VacacionesTest {
         assertEquals(1520.0, e.naftaSuper, 0.0); assertEquals("Precios de diciembre.", e.explicacion)
         assertNull(EstimacionViaje.leer("no sé")); assertNull(EstimacionViaje.leer("{\"comida_dia\":0}"))
         assertTrue(EstimacionViaje.pregunta("Godoy Cruz", "Las Grutas", 5, 1121.0).contains("2 personas"))
+    }
+
+    @Test fun opcionesDeAlojamientoOrdenadas() {
+        val t = """{"opciones":[{"nombre":"Cabañas Mar","tipo":"cabaña","precio_noche":"95.000","mascotas":true,"sitio":"Booking","link":"https://booking.com/x"},
+            {"nombre":"Depto Centro","tipo":"departamento","precio_noche":70000,"mascotas":null,"sitio":"Airbnb","link":"no es link"},
+            {"nombre":"Sin precio","precio_noche":0}]}"""
+        val o = OpcionAlojamiento.leer(t)
+        assertEquals(listOf("Depto Centro", "Cabañas Mar"), o.map { it.nombre })
+        assertEquals(95000.0, o[1].precioNoche, 0.0); assertEquals(true, o[1].mascotas); assertNull(o[0].mascotas)
+        assertEquals("", o[0].link); assertTrue(OpcionAlojamiento.pregunta("Las Grutas", "", "", 5, true).contains("MASCOTAS"))
+    }
+
+    @Test fun fechaYMascotaSeGuardan() {
+        val v = sim.copy(fechaIda = "2027-01-10", conMascota = false)
+        assertEquals(v, Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to v.aJson()))))
+        assertTrue(Vacaciones().conMascota)
     }
 }

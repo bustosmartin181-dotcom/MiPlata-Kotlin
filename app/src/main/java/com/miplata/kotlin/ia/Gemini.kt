@@ -85,22 +85,34 @@ $contexto"""
 
     /** 🤖 Vacaciones: estima comida, salidas, alojamiento, peajes y nafta buscando en Google. Llamar fuera del hilo principal. */
     fun estimarViaje(ctx: Context, desde: String, destino: String, dias: Int, kmIda: Double): EstimacionViaje {
+        val (respuesta, fuentes) = conGoogle(ctx, EstimacionViaje.pregunta(desde, destino, dias, kmIda))
+        return EstimacionViaje.leer(respuesta, fuentes) ?: throw ErrorIA("La IA no devolvió números que se puedan usar. Probá de nuevo.")
+    }
+
+    /** 🔎 Vacaciones: las cabañas/deptos más baratos que encuentra en varios sitios. Llamar fuera del hilo principal. */
+    fun buscarAlojamientos(ctx: Context, destino: String, ida: String, vuelta: String, dias: Int, mascota: Boolean): List<OpcionAlojamiento> {
+        val (respuesta, _) = conGoogle(ctx, OpcionAlojamiento.pregunta(destino, ida, vuelta, dias, mascota))
+        return OpcionAlojamiento.leer(respuesta).ifEmpty { throw ErrorIA("La IA no encontró opciones con precio. Probá de nuevo o buscá en los sitios.") }
+    }
+
+    /** Pregunta a Gemini dejándolo buscar en Google. Devuelve el texto y los títulos de las páginas que usó. */
+    private fun conGoogle(ctx: Context, pregunta: String): Pair<String, List<String>> {
         val clave = clave(ctx).ifEmpty { throw ErrorIA("Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial.") }
-        val pedido = JsonObject(mapOf("text" to JsonPrimitive(EstimacionViaje.pregunta(desde, destino, dias, kmIda))))
+        val pedido = JsonObject(mapOf("text" to JsonPrimitive(pregunta)))
         val mensaje = JsonObject(mapOf("role" to JsonPrimitive("user"), "parts" to JsonArray(listOf(pedido))))
         val buscar = JsonObject(mapOf("google_search" to JsonObject(emptyMap())))   // que busque en Google
         val cuerpo = JsonObject(mapOf(
             "contents" to JsonArray(listOf(mensaje)),
             "tools" to JsonArray(listOf(buscar)),
-            "generationConfig" to JsonObject(mapOf("temperature" to JsonPrimitive(0.2), "maxOutputTokens" to JsonPrimitive(2048))),
+            "generationConfig" to JsonObject(mapOf("temperature" to JsonPrimitive(0.2), "maxOutputTokens" to JsonPrimitive(4096))),
         )).toString()
         val r = enviar(ctx, clave, cuerpo)
         val cand = r["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
-        val texto = cand?.get("content")?.jsonObject?.get("parts")?.jsonArray
+        val respuesta = cand?.get("content")?.jsonObject?.get("parts")?.jsonArray
             ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }?.joinToString("") ?: ""
         val fuentes = (cand?.get("groundingMetadata")?.jsonObject?.get("groundingChunks") as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonObject)?.get("web")?.jsonObject?.get("title")?.jsonPrimitive?.contentOrNull }.distinct().take(5)
-        return EstimacionViaje.leer(texto, fuentes) ?: throw ErrorIA("La IA no devolvió números que se puedan usar. Probá de nuevo.")
+        return respuesta to fuentes
     }
 
     /** Manda el pedido a Gemini probando los modelos en orden. Devuelve la respuesta completa. */

@@ -48,7 +48,12 @@ data class Vacaciones(
     val presupuesto: Double = 0.0,     // cuánto querés gastar en total (0 = sin presupuesto)
     val destLat: Double = 0.0, val destLon: Double = 0.0,     // el destino elegido de la lista (0 = escrito a mano)
     val desdeLat: Double = 0.0, val desdeLon: Double = 0.0,   // de dónde salís, por la ubicación del teléfono o la lista
+    val fechaIda: String = "",         // "2027-01-10" (vacío = sin fecha): para que los sitios muestren precios
+    val conMascota: Boolean = true,    // buscar alojamiento que acepte mascotas
 ) {
+    /** El día que volvés (la noche de la última noche + 1): ida + días. "" si no hay fecha. */
+    val fechaVuelta: String get() = runCatching { java.time.LocalDate.parse(fechaIda).plusDays(dias.toLong()).toString() }.getOrDefault("")
+
     val lugarDestino: Ruta.Lugar? get() = if (destLat != 0.0 || destLon != 0.0) Ruta.Lugar(destLat, destLon, destino) else null
     val lugarDesde: Ruta.Lugar? get() = if (desdeLat != 0.0 || desdeLon != 0.0) Ruta.Lugar(desdeLat, desdeLon, desde) else null
 
@@ -91,6 +96,7 @@ data class Vacaciones(
         "destino" to JsonPrimitive(destino),
         "desde" to JsonPrimitive(desde),
         "presu" to num(presupuesto),
+        "ida" to JsonPrimitive(fechaIda), "masc" to JsonPrimitive(conMascota),
         "dLat" to num(destLat), "dLon" to num(destLon), "oLat" to num(desdeLat), "oLon" to num(desdeLon),
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
@@ -125,6 +131,7 @@ data class Vacaciones(
                 destino = v["destino"].texto() ?: "",
                 desde = v["desde"].texto()?.takeIf { it.isNotBlank() } ?: DESDE_FABRICA,
                 presupuesto = v["presu"].num(),
+                fechaIda = v["ida"].texto() ?: "", conMascota = (v["masc"] as? JsonPrimitive)?.booleanOrNull != false,
                 destLat = v["dLat"].num(), destLon = v["dLon"].num(), desdeLat = v["oLat"].num(), desdeLon = v["oLon"].num(),
             )
         }

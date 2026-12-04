@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.miplata.kotlin.nucleo.Aguinaldo
 import com.miplata.kotlin.nucleo.Estado
+import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.Rubro
 import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.Vacaciones
@@ -73,6 +74,12 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.any { it }) usarUbicacion() else avisoUbicacion = "Sin permiso de ubicación no puedo saber de dónde salís. Podés escribirlo."
     }
+    var fechaIda by remember { mutableStateOf(guardada.fechaIda) }
+    var conMascota by remember { mutableStateOf(guardada.conMascota) }
+    var verSitios by remember { mutableStateOf(false) }
+    var buscandoAloj by remember { mutableStateOf(false) }
+    var opciones by remember { mutableStateOf<List<com.miplata.kotlin.nucleo.OpcionAlojamiento>>(emptyList()) }
+    var avisoAloj by remember { mutableStateOf<String?>(null) }
     var estimando by remember { mutableStateOf(false) }
     var estimacion by remember { mutableStateOf<com.miplata.kotlin.nucleo.EstimacionViaje?>(null) }
     var avisoIA by remember { mutableStateOf<String?>(null) }
@@ -86,7 +93,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
 
     fun armar() = Vacaciones(dias, nombres.indices.map { Rubro(nombres[it].trim(), aNumero(montos[it]), porDia[it], viajes[it]) }
         .filter { it.n.isNotBlank() || it.monto > 0 }, imp, aparte, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, aNumero(presu),
-        lugarDestino?.lat ?: 0.0, lugarDestino?.lon ?: 0.0, lugarDesde?.lat ?: 0.0, lugarDesde?.lon ?: 0.0)
+        lugarDestino?.lat ?: 0.0, lugarDestino?.lon ?: 0.0, lugarDesde?.lat ?: 0.0, lugarDesde?.lon ?: 0.0, fechaIda, conMascota)
     val v = armar()
 
     /** Pone en la simulación los números que estimó la IA (todo se puede cambiar a mano después). */
@@ -113,6 +120,26 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
         if (vj == null) LaunchedEffect(i) { calculando = null }
         else CalculadoraNafta(vj, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, lugarDesde, lugarDestino, alCerrar = { calculando = null }) { nuevo -> viajes[i] = nuevo; calculando = null }
     }
+
+    if (verSitios) AlertDialog(onDismissRequest = { verSitios = false }, containerColor = k.tarjeta,
+        title = { Text("🔎 Buscar en todos los sitios", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Cabañas y departamentos para 2" + (if (conMascota) " que aceptan mascotas" else "") + ", en pesos argentinos" +
+                    (if (v.fechaVuelta.isNotEmpty()) ", del ${Fechas.diaYMes(fechaIda)} al ${Fechas.diaYMes(v.fechaVuelta)}" else "") +
+                    ". Abrí cada uno, mirá el más barato y volvé a Mi plata.", fontSize = 13.sp, color = k.suave)
+                Ruta.sitios(destino.trim(), fechaIda, v.fechaVuelta, conMascota).forEach { st ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(st.nombre, fontWeight = FontWeight.SemiBold, color = k.texto)
+                            Text(st.nota, fontSize = 12.sp, color = k.suave)
+                        }
+                        Button(onClick = { runCatching { abrir.openUri(st.link) } }) { Text("Abrir") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { verSitios = false }) { Text("Listo") } })
 
     Hoja(alCerrar, "🏖️ Vacaciones") {
         Subtitulo("Simulá antes de gastar. Nada de esto toca tus números hasta que tocás \"Cargar\".")
@@ -141,15 +168,52 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 if (tiene) usarUbicacion() else pedirPermiso.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
             }, Modifier.fillMaxWidth(), enabled = !ubicando) { Text(if (ubicando) "Buscando dónde estás…" else "📍 Salgo desde donde estoy ahora") }
             avisoUbicacion?.let { Text(it, fontSize = 12.sp, color = k.rojo) }
-            Text("🔎 Buscar alojamiento", fontWeight = FontWeight.SemiBold, color = k.texto)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val hay = destino.isNotBlank()
-                OutlinedButton(onClick = { abrir.openUri(Ruta.linkTurismo(destino)) }, enabled = hay, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Turismo") }
-                OutlinedButton(onClick = { abrir.openUri(Ruta.linkBooking(destino)) }, enabled = hay, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Booking") }
-                OutlinedButton(onClick = { abrir.openUri(Ruta.linkAirbnb(destino)) }, enabled = hay, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Airbnb") }
+        }
+
+        /* 🏡 Alojamiento: cabaña o depto, del más barato, con mascota */
+        Tarjeta {
+            Text("🏡 Buscar alojamiento", fontWeight = FontWeight.Bold, color = k.texto)
+            CampoFecha("¿Qué día salís?", fechaIda, { fechaIda = it })
+            if (v.fechaVuelta.isNotEmpty()) Text("Volvés el ${Fechas.diaYMes(v.fechaVuelta)} (${v.dias} noches)", fontSize = 12.sp, color = k.suave)
+            else Text("Con la fecha, los sitios te muestran precios de verdad.", fontSize = 12.sp, color = k.suave)
+            Interruptor("🐶 Viajamos con mascota", conMascota, { conMascota = it }, "Solo lugares que acepten mascotas")
+            Button(onClick = { verSitios = true }, Modifier.fillMaxWidth(), enabled = destino.isNotBlank()) { Text("🔎 Buscar el más barato en todos los sitios") }
+            OutlinedButton(onClick = {
+                buscandoAloj = true; avisoAloj = null; opciones = emptyList()
+                alcance.launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { com.miplata.kotlin.ia.Gemini.buscarAlojamientos(ctx, destino.trim(), fechaIda, v.fechaVuelta, dias, conMascota) } }
+                    buscandoAloj = false
+                    r.onSuccess { opciones = it }.onFailure { avisoAloj = it.message ?: "No se pudo buscar" }
+                }
+            }, Modifier.fillMaxWidth(), enabled = destino.isNotBlank() && !buscandoAloj) {
+                Text(if (buscandoAloj) "La IA está buscando… (puede tardar)" else "🤖 Que la IA busque las 6 más baratas")
             }
-            Text(if (destino.isBlank()) "Escribí el destino para buscar." else "\"Turismo\" busca los alojamientos registrados en la dirección de turismo del lugar. Cuando encuentres uno, poné el precio por noche en Alojamiento.",
-                fontSize = 12.sp, color = k.suave)
+            if (buscandoAloj) LinearProgressIndicator(Modifier.fillMaxWidth())
+            avisoAloj?.let { Text(it, fontSize = 13.sp, color = k.rojo) }
+            if (opciones.isNotEmpty()) {
+                Text("De la más barata a la más cara (precios aproximados: confirmalos en el sitio)", fontSize = 12.sp, color = k.naranja, fontWeight = FontWeight.SemiBold)
+                opciones.forEach { o ->
+                    Tarjeta(color = k.verdeClaro) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(o.nombre, fontWeight = FontWeight.SemiBold, color = k.texto)
+                                Text(listOf(o.tipo, o.sitio).filter { it.isNotBlank() }.joinToString(" · ") +
+                                    when (o.mascotas) { true -> " · 🐶 acepta mascotas"; false -> " · sin mascotas"; null -> "" }, fontSize = 12.sp, color = k.suave)
+                            }
+                            Text(dinero(o.precioNoche) + "/noche", fontWeight = FontWeight.Bold, color = k.texto)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (o.link.isNotEmpty()) OutlinedButton(onClick = { runCatching { abrir.openUri(o.link) } }) { Text("Ver") }
+                            Button(onClick = {
+                                val i = nombres.indices.firstOrNull { viajes[it] == null && nombres[it].trim().startsWith("Alojamiento", true) }
+                                if (i != null) { montos[i] = textoMonto(o.precioNoche); porDia[i] = true }
+                                else { nombres.add("Alojamiento (por noche)"); montos.add(textoMonto(o.precioNoche)); porDia.add(true); viajes.add(null) }
+                            }) { Text("Usar este precio") }
+                        }
+                    }
+                }
+            }
         }
 
         /* 🤖 La IA busca en internet cuánto se gasta (normal, sin lujos) para 2 personas */

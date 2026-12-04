@@ -67,6 +67,10 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "12.7" to listOf("🏡 Vacaciones: \"Buscar el más barato en todos los sitios\" abre Booking, Airbnb, Trivago, Despegar, AlquilerArgentina y Turismo oficial ya filtrados: cabañas y deptos para 2, en pesos, del más barato",
+        "🐶 \"Viajamos con mascota\": busca solo lugares que acepten mascotas",
+        "📅 \"¿Qué día salís?\": con la fecha, los sitios muestran precios reales (la vuelta se calcula con los días)",
+        "🤖 \"Que la IA busque las 6 más baratas\": lista de cabañas y deptos ordenada por precio, con \"Ver\" y \"Usar este precio\""),
     "12.6" to listOf("🔎 Vacaciones: al escribir el destino van apareciendo los lugares posibles y elegís el correcto (queda con ✓)",
         "📍 \"Salgo desde donde estoy ahora\": la app usa la ubicación del teléfono para saber de dónde salís",
         "🤖 \"Estimar con IA\": busca precios actuales en internet y estima comida y salidas por día, alojamiento por noche (para 2 personas, gastando normal), peajes y precio de la súper. Con \"Usar estos valores\" se cargan solos",

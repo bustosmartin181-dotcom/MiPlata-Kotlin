@@ -112,10 +112,37 @@ object Ruta {
         return Resultado(km, a, b, leerPuntos(json))
     }
 
-    /* 🔎 Links para buscar alojamiento (se abren en el navegador) */
+    /* 🔎 Links para buscar alojamiento (se abren en el navegador): siempre en pesos argentinos (ARS),
+       cabañas y departamentos, para 2, con mascota si se pide, del más barato al más caro donde el sitio lo permite. */
+    data class Sitio(val nombre: String, val link: String, val nota: String)
     private fun cod(t: String) = URLEncoder.encode(t.trim(), "UTF-8")
-    fun linkTurismo(destino: String) = "https://www.google.com/search?q=" + cod("alojamientos habilitados dirección de turismo $destino")
-    /* Siempre en pesos argentinos (ARS), aunque el teléfono o la cuenta tengan otra moneda */
-    fun linkBooking(destino: String) = "https://www.booking.com/searchresults.es-ar.html?ss=" + cod(destino) + "&selected_currency=ARS&lang=es-ar"
-    fun linkAirbnb(destino: String) = "https://www.airbnb.com.ar/s/" + cod(destino).replace("+", "%20") + "/homes?currency=ARS&locale=es-419"
+    private fun google(q: String) = "https://www.google.com/search?q=" + cod(q)
+
+    fun linkTurismo(destino: String, mascota: Boolean = true) =
+        google("alojamientos habilitados dirección de turismo $destino cabañas departamentos" + if (mascota) " pet friendly mascotas" else "")
+    fun linkBooking(destino: String, ida: String = "", vuelta: String = "", mascota: Boolean = true): String {
+        val f = if (ida.length == 10 && vuelta.length == 10) "&checkin=$ida&checkout=$vuelta" else ""
+        /* hotelfacility=4: admite mascotas · ht_id 201 departamentos, 220 casas/cabañas de vacaciones */
+        val filtros = (listOf("ht_id=201", "ht_id=220") + if (mascota) listOf("hotelfacility=4") else emptyList()).joinToString(";")
+        return "https://www.booking.com/searchresults.es-ar.html?ss=" + cod(destino) + "&selected_currency=ARS&lang=es-ar&group_adults=2&no_rooms=1&group_children=0" +
+            f + "&order=price&nflt=" + cod(filtros)
+    }
+    fun linkAirbnb(destino: String, ida: String = "", vuelta: String = "", mascota: Boolean = true): String {
+        val f = if (ida.length == 10 && vuelta.length == 10) "&checkin=$ida&checkout=$vuelta" else ""
+        return "https://www.airbnb.com.ar/s/" + cod(destino).replace("+", "%20") + "/homes?currency=ARS&locale=es-419&adults=2" +
+            (if (mascota) "&pets=1" else "") + "&room_types%5B%5D=Entire%20home%2Fapt" + f
+    }
+    fun linkTrivago(destino: String, mascota: Boolean = true) = google("trivago $destino departamentos cabañas" + if (mascota) " admite mascotas" else "")
+    fun linkDespegar(destino: String, mascota: Boolean = true) = google("despegar alojamientos $destino departamentos cabañas" + if (mascota) " acepta mascotas" else "")
+    fun linkAlquilerArgentina(destino: String, mascota: Boolean = true) = google("alquilerargentina $destino cabañas departamentos" + if (mascota) " acepta mascotas" else "")
+
+    /** Todos los sitios para buscar el más barato, ya con los filtros puestos. */
+    fun sitios(destino: String, ida: String, vuelta: String, mascota: Boolean) = listOf(
+        Sitio("Booking", linkBooking(destino, ida, vuelta, mascota), "Ordenado del más barato, deptos y cabañas" + if (mascota) ", con mascotas" else ""),
+        Sitio("Airbnb", linkAirbnb(destino, ida, vuelta, mascota), "Lugar entero para 2" + if (mascota) ", con mascota" else ""),
+        Sitio("Trivago", linkTrivago(destino, mascota), "Compara precios de varios sitios a la vez"),
+        Sitio("Despegar", linkDespegar(destino, mascota), "Muy usado en Argentina, a veces con cuotas"),
+        Sitio("AlquilerArgentina", linkAlquilerArgentina(destino, mascota), "Cabañas y deptos de dueños directos"),
+        Sitio("Turismo oficial", linkTurismo(destino, mascota), "Alojamientos registrados en la dirección de turismo"),
+    )
 }

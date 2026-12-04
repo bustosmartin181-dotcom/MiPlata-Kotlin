@@ -28,6 +28,7 @@ Respondé SOLO con este JSON, sin nada más (números enteros, sin puntos de mil
 {"comida_dia":0,"salidas_dia":0,"alojamiento_noche":0,"peajes_ida":0,"nafta_super":0,"explicacion":"en 2 o 3 frases, de dónde salen los números y de qué fecha son"}
 """.trim()
 
+        fun leerNumero(e: JsonElement?): Double = numero(e)
         private fun numero(e: JsonElement?): Double {
             val p = e as? JsonPrimitive ?: return 0.0
             if (!p.isString) return p.doubleOrNull?.coerceAtLeast(0.0) ?: 0.0
@@ -45,5 +46,33 @@ Respondé SOLO con este JSON, sin nada más (números enteros, sin puntos de mil
                 numero(o["peajes_ida"]), numero(o["nafta_super"]), o["explicacion"].texto()?.trim() ?: "", fuentes)
             e.takeIf { it.comidaDia > 0 || it.salidasDia > 0 || it.alojamientoNoche > 0 }
         }.getOrNull()
+    }
+}
+
+/* 🔎 Opciones de alojamiento que encontró la IA buscando en varios sitios (las más baratas primero). */
+data class OpcionAlojamiento(val nombre: String, val tipo: String, val precioNoche: Double, val mascotas: Boolean?, val sitio: String, val link: String) {
+    companion object {
+        fun pregunta(destino: String, ida: String, vuelta: String, dias: Int, mascota: Boolean): String = """
+Buscá en internet alojamiento en "$destino", Argentina, para 2 personas adultas, ${if (ida.length == 10) "del $ida al $vuelta" else "$dias noches en temporada de verano"}.
+SOLO cabañas o departamentos (no hoteles caros)${if (mascota) ", que ACEPTEN MASCOTAS (perro)" else ""}.
+Buscá en Booking, Airbnb, Trivago, Despegar, AlquilerArgentina y en la dirección de turismo del lugar, y elegí las 6 opciones MÁS BARATAS que encuentres, con precio por noche en pesos argentinos.
+Respondé SOLO con este JSON, sin nada más (precios enteros sin puntos de miles; mascotas true, false o null si no se sabe; link a la página del alojamiento o a la búsqueda, "" si no tenés):
+{"opciones":[{"nombre":"","tipo":"cabaña o departamento","precio_noche":0,"mascotas":null,"sitio":"","link":""}]}
+""".trim()
+
+        /** Lee la lista y la ordena de la más barata a la más cara (sin las que no tienen precio). */
+        fun leer(texto: String): List<OpcionAlojamiento> = runCatching {
+            val i = texto.indexOf('{'); val f = texto.lastIndexOf('}')
+            if (i < 0 || f <= i) return emptyList()
+            val o = Json.parseToJsonElement(texto.substring(i, f + 1)).jsonObject
+            o.lista("opciones").mapNotNull { x ->
+                val precio = EstimacionViaje.leerNumero(x["precio_noche"])
+                val nombre = x["nombre"].texto()?.trim().orEmpty()
+                if (precio <= 0 || nombre.isEmpty()) return@mapNotNull null
+                val link = x["link"].texto()?.trim().orEmpty().takeIf { it.startsWith("http") } ?: ""
+                OpcionAlojamiento(nombre, x["tipo"].texto()?.trim().orEmpty(), precio, (x["mascotas"] as? JsonPrimitive)?.booleanOrNull,
+                    x["sitio"].texto()?.trim().orEmpty(), link)
+            }.sortedBy { it.precioNoche }
+        }.getOrDefault(emptyList())
     }
 }
