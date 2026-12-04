@@ -243,7 +243,9 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                     if (e.peajesIda > 0) Renglon("🛣️ Peajes (solo ida)", dinero(e.peajesIda))
                     if (e.naftaSuper > 0) Renglon("⛽ Súper en la zona (litro)", dinero(e.naftaSuper))
                     if (e.explicacion.isNotBlank()) Text(e.explicacion, fontSize = 12.sp, color = k.suave)
-                    if (e.fuentes.isNotEmpty()) Text("Fuentes: " + e.fuentes.joinToString(", "), fontSize = 11.sp, color = k.suave)
+                    if (com.miplata.kotlin.ia.Gemini.SIN_BUSQUEDA in e.fuentes) Text("⚠️ Hoy se agotaron las búsquedas gratis: estos números los estimó la IA sin buscar en internet. Tomalos como referencia.",
+                        fontSize = 12.sp, color = k.naranja, fontWeight = FontWeight.SemiBold)
+                    else if (e.fuentes.isNotEmpty()) Text("Fuentes: " + e.fuentes.joinToString(", "), fontSize = 11.sp, color = k.suave)
                     Text("Es un estimado: revisalo antes de cargar.", fontSize = 12.sp, color = k.naranja, fontWeight = FontWeight.SemiBold)
                 }
                 Button(onClick = { usarEstimacion(e); estimacion = null }, Modifier.fillMaxWidth()) { Text("Usar estos valores") }

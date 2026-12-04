@@ -62,7 +62,10 @@ $contexto"""
 
     /** Lo mismo que se le explica al usuario cuando falla la conexión (para la charla en vivo también). */
     fun explicarError(ctx: Context, e: Throwable): String = explicar(ctx, e)
-    class ErrorIA(mensaje: String) : Exception(mensaje)
+    open class ErrorIA(mensaje: String) : Exception(mensaje)
+    /** Todos los modelos dijeron "límite" (cupo gratis agotado por ahora). */
+    class ErrorLimite : ErrorIA(LIMITE)
+    private const val LIMITE = "Llegaste al límite gratis de Gemini por ahora. Probá de nuevo en un rato."
 
     /** Hace la pregunta. Llamar fuera del hilo principal. */
     fun preguntar(ctx: Context, contexto: String, historial: List<Mensaje>, pregunta: String): String {
@@ -85,27 +88,35 @@ $contexto"""
 
     /** 🤖 Vacaciones: estima comida, salidas, alojamiento, peajes y nafta buscando en Google. Llamar fuera del hilo principal. */
     fun estimarViaje(ctx: Context, desde: String, destino: String, dias: Int, kmIda: Double): EstimacionViaje {
-        val (respuesta, fuentes) = conGoogle(ctx, EstimacionViaje.pregunta(desde, destino, dias, kmIda))
+        val pregunta = EstimacionViaje.pregunta(desde, destino, dias, kmIda)
+        val (respuesta, fuentes) = try { conGoogle(ctx, pregunta) } catch (e: ErrorLimite) {
+            /* Se agotó el cupo de búsquedas en Google: la IA estima con lo que sabe (se avisa que no buscó en internet) */
+            conGoogle(ctx, pregunta, buscar = false).first to listOf(SIN_BUSQUEDA)
+        }
         return EstimacionViaje.leer(respuesta, fuentes) ?: throw ErrorIA("La IA no devolvió números que se puedan usar. Probá de nuevo.")
     }
 
     /** 🔎 Vacaciones: las cabañas/deptos más baratos que encuentra en varios sitios. Llamar fuera del hilo principal. */
     fun buscarAlojamientos(ctx: Context, destino: String, ida: String, vuelta: String, dias: Int, mascota: Boolean): List<OpcionAlojamiento> {
-        val (respuesta, _) = conGoogle(ctx, OpcionAlojamiento.pregunta(destino, ida, vuelta, dias, mascota))
+        /* Acá NO se estima sin internet: sin buscar, la IA inventaría lugares que no existen */
+        val (respuesta, _) = try { conGoogle(ctx, OpcionAlojamiento.pregunta(destino, ida, vuelta, dias, mascota)) } catch (e: ErrorLimite) {
+            throw ErrorIA("Se agotaron las búsquedas gratis de Gemini por ahora (se renuevan cada día). Mientras tanto, usá \"Buscar el más barato en todos los sitios\".")
+        }
         return OpcionAlojamiento.leer(respuesta).ifEmpty { throw ErrorIA("La IA no encontró opciones con precio. Probá de nuevo o buscá en los sitios.") }
     }
 
     /** Pregunta a Gemini dejándolo buscar en Google. Devuelve el texto y los títulos de las páginas que usó. */
-    private fun conGoogle(ctx: Context, pregunta: String): Pair<String, List<String>> {
+    const val SIN_BUSQUEDA = "estimado de la IA sin buscar en internet (se agotó el cupo de búsquedas por hoy)"
+    private fun conGoogle(ctx: Context, pregunta: String, buscar: Boolean = true): Pair<String, List<String>> {
         val clave = clave(ctx).ifEmpty { throw ErrorIA("Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial.") }
         val pedido = JsonObject(mapOf("text" to JsonPrimitive(pregunta)))
         val mensaje = JsonObject(mapOf("role" to JsonPrimitive("user"), "parts" to JsonArray(listOf(pedido))))
-        val buscar = JsonObject(mapOf("google_search" to JsonObject(emptyMap())))   // que busque en Google
-        val cuerpo = JsonObject(mapOf(
-            "contents" to JsonArray(listOf(mensaje)),
-            "tools" to JsonArray(listOf(buscar)),
-            "generationConfig" to JsonObject(mapOf("temperature" to JsonPrimitive(0.2), "maxOutputTokens" to JsonPrimitive(4096))),
-        )).toString()
+        val google = JsonObject(mapOf("google_search" to JsonObject(emptyMap())))   // que busque en Google
+        val cuerpo = JsonObject(buildMap {
+            put("contents", JsonArray(listOf(mensaje)))
+            if (buscar) put("tools", JsonArray(listOf(google)))
+            put("generationConfig", JsonObject(mapOf("temperature" to JsonPrimitive(0.2), "maxOutputTokens" to JsonPrimitive(4096))))
+        }).toString()
         val r = enviar(ctx, clave, cuerpo)
         val cand = r["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
         val respuesta = cand?.get("content")?.jsonObject?.get("parts")?.jsonArray
@@ -120,6 +131,7 @@ $contexto"""
         val recordado = prefs(ctx).getString("modelo", null)
         val orden = listOfNotNull(recordado) + MODELOS.filter { it != recordado }
         var ultimoError = "No pude conectarme con Gemini."
+        var huboLimite = false
         /* No se pregunta antes si "hay internet": en algunos Samsung Android contesta que no aunque sí haya.
            Se intenta directamente y, si falla, se explica la causa. */
         var reintento = true
@@ -140,7 +152,8 @@ $contexto"""
                         return Json.parseToJsonElement(texto).jsonObject
                     }
                     codigo == 404 || (codigo == 400 && texto.contains("not found", true)) -> { ultimoError = "Modelo no disponible"; continue }
-                    codigo == 429 -> throw ErrorIA("Llegaste al límite gratis de Gemini por ahora. Probá de nuevo en un rato.")
+                    /* Cada modelo tiene su propio cupo gratis: si uno se agotó, se prueba el siguiente */
+                    codigo == 429 -> { huboLimite = true; ultimoError = LIMITE; continue }
                     codigo == 400 && texto.contains("API key", true) || codigo == 401 || codigo == 403 ->
                         throw ErrorIA("La clave de Gemini no es válida. Revisala en Ajustes → Inteligencia artificial.")
                     else -> { ultimoError = "Gemini respondió con un error ($codigo)."; continue }
@@ -153,6 +166,7 @@ $contexto"""
             }
             finally { c.disconnect() }
         }
+        if (huboLimite) throw ErrorLimite()
         throw ErrorIA(ultimoError)
     }
 

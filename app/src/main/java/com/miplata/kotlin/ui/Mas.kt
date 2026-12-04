@@ -67,6 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "12.8" to listOf("🤖 IA: si un modelo de Gemini llegó a su límite gratis, la app prueba con los otros antes de rendirse (cada uno tiene su propio cupo)",
+        "🧮 \"Estimar con IA\": si se agotaron las búsquedas en internet del día, la IA estima igual con lo que sabe y te avisa que no buscó"),
     "12.7" to listOf("🏡 Vacaciones: \"Buscar el más barato en todos los sitios\" abre Booking, Airbnb, Trivago, Despegar, AlquilerArgentina y Turismo oficial ya filtrados: cabañas y deptos para 2, en pesos, del más barato",
         "🐶 \"Viajamos con mascota\": busca solo lugares que acepten mascotas",
         "📅 \"¿Qué día salís?\": con la fecha, los sitios muestran precios reales (la vuelta se calcula con los días)",
