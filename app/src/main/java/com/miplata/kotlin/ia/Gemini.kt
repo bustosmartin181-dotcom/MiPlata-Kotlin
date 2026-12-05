@@ -48,7 +48,11 @@ object Gemini {
     /* 🔎 Para buscar en Google con la clave gratis solo sirven los Gemini 2.5: en el plan gratis de la API
        la búsqueda en Google NO está habilitada para Gemini 3 (contesta 429 aunque no hayas usado nada).
        Primero el 2.5 Flash (busca y razona mejor) y, si se le acabó el cupo, el 2.5 Flash-Lite. */
-    internal val MODELOS_BUSQUEDA = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite")
+    /* Desde el 1/12/2026 Google apagó Gemini 2.5 Flash y dejó el 2.5 Flash-Lite solo para cuentas viejas:
+       si no responden, se prueban los Gemini 3 (por si Google ya les habilitó la búsqueda gratis) y,
+       si ninguno busca, la IA estima sin internet y lo avisa. */
+    internal val MODELOS_BUSQUEDA = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-flash-latest")
 
     /** En qué orden se prueban los modelos: para buscar en Google, solo los que buscan gratis. */
     internal fun ordenModelos(recordado: String?, buscar: Boolean): List<String> =
@@ -75,6 +79,8 @@ $contexto"""
     open class ErrorIA(mensaje: String) : Exception(mensaje)
     /** Todos los modelos dijeron "límite" (cupo gratis agotado por ahora). */
     class ErrorLimite : ErrorIA(LIMITE)
+    /** Ningún modelo de la lista existe más para tu clave. */
+    class ErrorModelo : ErrorIA("Google cambió los modelos de Gemini y ninguno de los que usa la app responde con tu clave. Avisale a Claude para actualizar la app.")
     private const val LIMITE = "Llegaste al límite gratis de Gemini por ahora. Probá de nuevo en un rato."
     internal const val LIMITE_BUSQUEDA = "Se usaron las búsquedas gratis en Google de Gemini. Si hiciste varias seguidas, probá en un minuto; " +
         "si no, se renuevan todos los días a las 5 de la mañana. Mientras tanto, usá \"Buscar el más barato en todos los sitios\"."
@@ -101,9 +107,10 @@ $contexto"""
     /** 🤖 Vacaciones: estima comida, salidas, alojamiento, peajes y nafta buscando en Google. Llamar fuera del hilo principal. */
     fun estimarViaje(ctx: Context, desde: String, destino: String, dias: Int, kmIda: Double): EstimacionViaje {
         val pregunta = EstimacionViaje.pregunta(desde, destino, dias, kmIda)
-        val (respuesta, fuentes) = try { conGoogle(ctx, pregunta) } catch (e: ErrorLimite) {
+        val (respuesta, fuentes) = try { conGoogle(ctx, pregunta) } catch (e: ErrorIA) {
+            if (e !is ErrorLimite && e !is ErrorModelo) throw e
             /* Se agotó el cupo de búsquedas en Google: la IA estima con lo que sabe (se avisa que no buscó en internet) */
-            conGoogle(ctx, pregunta, buscar = false).first to listOf(SIN_BUSQUEDA)
+            conGoogle(ctx, pregunta, buscar = false).first to listOf(if (e is ErrorLimite) SIN_BUSQUEDA else SIN_BUSQUEDA_GRATIS)
         }
         return EstimacionViaje.leer(respuesta, fuentes) ?: throw ErrorIA("La IA no devolvió números que se puedan usar. Probá de nuevo.")
     }
@@ -113,12 +120,15 @@ $contexto"""
         /* Acá NO se estima sin internet: sin buscar, la IA inventaría lugares que no existen */
         val (respuesta, _) = try { conGoogle(ctx, OpcionAlojamiento.pregunta(destino, ida, vuelta, dias, mascota)) } catch (e: ErrorLimite) {
             throw ErrorIA(LIMITE_BUSQUEDA)
+        } catch (e: ErrorModelo) {
+            throw ErrorIA("Hoy Google no deja buscar en internet gratis con tu clave. Tocá \"Ver sitios\" y buscalo vos en Booking o Airbnb.")
         }
         return OpcionAlojamiento.leer(respuesta).ifEmpty { throw ErrorIA("La IA no encontró opciones con precio. Probá de nuevo o buscá en los sitios.") }
     }
 
     /** Pregunta a Gemini dejándolo buscar en Google. Devuelve el texto y los títulos de las páginas que usó. */
     const val SIN_BUSQUEDA = "estimado de la IA sin buscar en internet (se agotó el cupo de búsquedas por hoy)"
+    const val SIN_BUSQUEDA_GRATIS = "estimado de la IA sin buscar en internet (Google no deja buscar gratis con tu clave): revisá los precios"
     private fun conGoogle(ctx: Context, pregunta: String, buscar: Boolean = true): Pair<String, List<String>> {
         val clave = clave(ctx).ifEmpty { throw ErrorIA("Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial.") }
         val pedido = JsonObject(mapOf("text" to JsonPrimitive(pregunta)))
@@ -182,6 +192,7 @@ $contexto"""
             finally { c.disconnect() }
         }
         if (huboLimite) throw ErrorLimite()
+        if (ultimoError == "Modelo no disponible") throw ErrorModelo()
         throw ErrorIA(ultimoError)
     }
 

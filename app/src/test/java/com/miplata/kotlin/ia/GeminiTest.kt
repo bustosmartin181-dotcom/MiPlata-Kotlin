@@ -16,18 +16,20 @@ class GeminiTest {
             assertTrue("falta: $it\n$c", c.contains(it)) }
     }
 
-    @Test fun paraBuscarEnGoogleSoloUsaLosQueBuscanGratis() {
-        /* Gemini 3 no busca en Google con la clave gratis: nunca se tiene que probar para buscar */
+    @Test fun paraBuscarEnGooglePrimeroLos25YDespuesLos3() {
+        /* Los 2.5 buscan gratis (si tu clave todavía los tiene); si Google los apagó, se prueban los Gemini 3 */
         val orden = Gemini.ordenModelos(null, buscar = true)
-        assertEquals(listOf("gemini-2.5-flash", "gemini-2.5-flash-lite"), orden)
-        assertTrue(orden.none { it.startsWith("gemini-3") || it == "gemini-flash-latest" })
+        assertEquals(listOf("gemini-2.5-flash", "gemini-2.5-flash-lite"), orden.take(2))
+        assertTrue(orden.contains("gemini-3.5-flash-lite"))
+        assertEquals(orden.size, orden.distinct().size)
     }
 
     @Test fun elModeloDeLaCharlaNoSeMeteEnLaBusqueda() {
-        /* Si para charlar anduvo "gemini-flash-latest", eso no cambia los modelos para buscar */
-        assertEquals(listOf("gemini-2.5-flash", "gemini-2.5-flash-lite"), Gemini.ordenModelos("gemini-flash-latest", buscar = true))
+        /* Si para charlar anduvo "gemini-3.6-flash" (no está en la lista para buscar), no cambia el orden para buscar */
+        assertEquals(Gemini.MODELOS_BUSQUEDA, Gemini.ordenModelos("gemini-3.6-flash", buscar = true))
         /* El que anduvo buscando se prueba primero la próxima vez */
-        assertEquals(listOf("gemini-2.5-flash-lite", "gemini-2.5-flash"), Gemini.ordenModelos("gemini-2.5-flash-lite", buscar = true))
+        val o = Gemini.ordenModelos("gemini-3.5-flash-lite", buscar = true)
+        assertEquals("gemini-3.5-flash-lite", o.first()); assertEquals(Gemini.MODELOS_BUSQUEDA.size, o.size)
     }
 
     @Test fun paraCharlarSigueIgualQueAntes() {

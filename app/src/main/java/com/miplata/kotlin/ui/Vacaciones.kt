@@ -193,6 +193,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 if (enAuto && e.peajesIda > 0) peajes = textoMonto(e.peajesIda * if (idaYVuelta) 2 else 1)
                 if (enAuto && aNumero(precioLitro) <= 0 && e.naftaSuper > 0) precioLitro = textoMonto(e.naftaSuper)
                 notaIA = (if (com.miplata.kotlin.ia.Gemini.SIN_BUSQUEDA in e.fuentes) "⚠️ Hoy se agotaron las búsquedas gratis: la IA estimó sin buscar en internet. Tomalo como referencia. "
+                    else if (com.miplata.kotlin.ia.Gemini.SIN_BUSQUEDA_GRATIS in e.fuentes) "⚠️ Google hoy no deja buscar en internet gratis: la IA estimó con lo que sabe. Revisá los precios. "
                     else if (e.fuentes.isNotEmpty()) "Fuentes: ${e.fuentes.joinToString(", ")}. " else "") + e.explicacion.trim() + " Es un estimado: revisalo."
             }.onFailure { avisoIA = it.message ?: "No se pudo estimar" }
         }
