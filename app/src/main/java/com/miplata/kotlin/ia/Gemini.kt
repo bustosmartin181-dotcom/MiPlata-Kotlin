@@ -45,6 +45,16 @@ object Gemini {
     /* Modelos Flash del plan gratis; si uno no existe más, se prueba el siguiente y se recuerda el que anduvo. */
     private val MODELOS = listOf("gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")
 
+    /* 🔎 Para buscar en Google con la clave gratis solo sirven los Gemini 2.5: en el plan gratis de la API
+       la búsqueda en Google NO está habilitada para Gemini 3 (contesta 429 aunque no hayas usado nada).
+       Primero el 2.5 Flash (busca y razona mejor) y, si se le acabó el cupo, el 2.5 Flash-Lite. */
+    internal val MODELOS_BUSQUEDA = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite")
+
+    /** En qué orden se prueban los modelos: para buscar en Google, solo los que buscan gratis. */
+    internal fun ordenModelos(recordado: String?, buscar: Boolean): List<String> =
+        if (buscar) listOfNotNull(recordado?.takeIf { it in MODELOS_BUSQUEDA }) + MODELOS_BUSQUEDA.filter { it != recordado }
+        else listOfNotNull(recordado) + MODELOS.filter { it != recordado }
+
     data class Mensaje(val deVos: Boolean, val texto: String)
 
     /** Lo que se le explica a Gemini antes de cada charla (por escrito o en voz). */
@@ -66,6 +76,8 @@ $contexto"""
     /** Todos los modelos dijeron "límite" (cupo gratis agotado por ahora). */
     class ErrorLimite : ErrorIA(LIMITE)
     private const val LIMITE = "Llegaste al límite gratis de Gemini por ahora. Probá de nuevo en un rato."
+    internal const val LIMITE_BUSQUEDA = "Se usaron las búsquedas gratis en Google de Gemini. Si hiciste varias seguidas, probá en un minuto; " +
+        "si no, se renuevan todos los días a las 5 de la mañana. Mientras tanto, usá \"Buscar el más barato en todos los sitios\"."
 
     /** Hace la pregunta. Llamar fuera del hilo principal. */
     fun preguntar(ctx: Context, contexto: String, historial: List<Mensaje>, pregunta: String): String {
@@ -100,7 +112,7 @@ $contexto"""
     fun buscarAlojamientos(ctx: Context, destino: String, ida: String, vuelta: String, dias: Int, mascota: Boolean): List<OpcionAlojamiento> {
         /* Acá NO se estima sin internet: sin buscar, la IA inventaría lugares que no existen */
         val (respuesta, _) = try { conGoogle(ctx, OpcionAlojamiento.pregunta(destino, ida, vuelta, dias, mascota)) } catch (e: ErrorLimite) {
-            throw ErrorIA("Se agotaron las búsquedas gratis de Gemini por ahora (se renuevan cada día). Mientras tanto, usá \"Buscar el más barato en todos los sitios\".")
+            throw ErrorIA(LIMITE_BUSQUEDA)
         }
         return OpcionAlojamiento.leer(respuesta).ifEmpty { throw ErrorIA("La IA no encontró opciones con precio. Probá de nuevo o buscá en los sitios.") }
     }
@@ -117,7 +129,7 @@ $contexto"""
             if (buscar) put("tools", JsonArray(listOf(google)))
             put("generationConfig", JsonObject(mapOf("temperature" to JsonPrimitive(0.2), "maxOutputTokens" to JsonPrimitive(4096))))
         }).toString()
-        val r = enviar(ctx, clave, cuerpo)
+        val r = enviar(ctx, clave, cuerpo, buscar)
         val cand = r["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
         val respuesta = cand?.get("content")?.jsonObject?.get("parts")?.jsonArray
             ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }?.joinToString("") ?: ""
@@ -127,19 +139,22 @@ $contexto"""
     }
 
     /** Manda el pedido a Gemini probando los modelos en orden. Devuelve la respuesta completa. */
-    private fun enviar(ctx: Context, clave: String, cuerpo: String): JsonObject {
-        val recordado = prefs(ctx).getString("modelo", null)
-        val orden = listOfNotNull(recordado) + MODELOS.filter { it != recordado }
+    private fun enviar(ctx: Context, clave: String, cuerpo: String, buscar: Boolean = false): JsonObject {
+        /* El modelo que anduvo se recuerda por separado para charlar y para buscar en Google */
+        val claveModelo = if (buscar) "modeloBusqueda" else "modelo"
+        val recordado = prefs(ctx).getString(claveModelo, null)
+        val orden = ordenModelos(recordado, buscar)
         var ultimoError = "No pude conectarme con Gemini."
         var huboLimite = false
         /* No se pregunta antes si "hay internet": en algunos Samsung Android contesta que no aunque sí haya.
            Se intenta directamente y, si falla, se explica la causa. */
         var reintento = true
-        val limite = System.currentTimeMillis() + 90_000          // nunca más de un minuto y medio "pensando"
+        /* Buscando en Google tarda más: hasta 90 s por modelo y 3 minutos en total; charlando, 45 s y un minuto y medio */
+        val limite = System.currentTimeMillis() + (if (buscar) 180_000 else 90_000)
         for (modelo in orden) {
             if (System.currentTimeMillis() > limite) throw ErrorIA("Google está tardando mucho en contestar. Probá de nuevo en un ratito. ($ultimoError)")
             val c = (URL("https://generativelanguage.googleapis.com/v1beta/models/$modelo:generateContent").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; doOutput = true; connectTimeout = 12_000; readTimeout = 45_000
+                requestMethod = "POST"; doOutput = true; connectTimeout = 12_000; readTimeout = if (buscar) 90_000 else 45_000
                 setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", clave)
             }
             try {
@@ -148,7 +163,7 @@ $contexto"""
                 val texto = (if (codigo in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
                 when {
                     codigo in 200..299 -> {
-                        prefs(ctx).edit().putString("modelo", modelo).apply()
+                        prefs(ctx).edit().putString(claveModelo, modelo).apply()
                         return Json.parseToJsonElement(texto).jsonObject
                     }
                     codigo == 404 || (codigo == 400 && texto.contains("not found", true)) -> { ultimoError = "Modelo no disponible"; continue }
