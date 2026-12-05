@@ -67,6 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "12.9" to listOf("💰 Mis planes: en Editar elegís dónde guardás la plata del plan (ej. una cuenta \"Radiador\"). Al pagarlo sale de esa cuenta, y si lo descartás te pregunta si la devolvés a Mercado Pago",
+        "🧾 Mis cuentas: la plata de los planes activos que todavía no pagaste ya no aparece como \"entrada que faltaba\""),
     "12.8" to listOf("🤖 IA: si un modelo de Gemini llegó a su límite gratis, la app prueba con los otros antes de rendirse (cada uno tiene su propio cupo)",
         "🧮 \"Estimar con IA\": si se agotaron las búsquedas en internet del día, la IA estima igual con lo que sabe y te avisa que no buscó"),
     "12.7" to listOf("🏡 Vacaciones: \"Buscar el más barato en todos los sitios\" abre Booking, Airbnb, Trivago, Despegar, AlquilerArgentina y Turismo oficial ya filtrados: cabañas y deptos para 2, en pesos, del más barato",

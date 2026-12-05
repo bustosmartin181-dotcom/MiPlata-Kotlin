@@ -40,6 +40,7 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
     var ordenando by remember { mutableStateOf(false) }      // ✏️: ordenar las tarjetas
     var pagandoPlan by remember { mutableStateOf<Plan?>(null) }   // ✅ Pagado: ¿con qué lo pagaste?
     var pagandoGasto by remember { mutableStateOf<Int?>(null) }   // lo mismo, para un gasto importante
+    var moviendoPlan by remember { mutableStateOf<Pair<Plan, Boolean>?>(null) }   // 💰 plan con cuenta propia: ¿muevo la plata?
     LaunchedEffect(abrirPeriodoNuevo) { if (abrirPeriodoNuevo) { hoja = HojaPlan.Nuevo; alAbrirPeriodo() } }
     LaunchedEffect(abrirAguinaldo) { if (abrirAguinaldo) { hoja = HojaPlan.Agui; alAbrirAgui() } }
 
@@ -48,10 +49,26 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
         com.miplata.kotlin.datos.MEDIO_EFECTIVO -> "Pagado ✅ · bajaron ${dinero(monto)} de tu Efectivo"
         else -> "Pagado ✅ · bajaron ${dinero(monto)} de Mercado Pago" })
     fun avisoPendiente(med: String?, monto: Double) = aviso("Marcado como pendiente" +
-        (if (med != null) ": ${dinero(monto)} volvieron a ${if (med == com.miplata.kotlin.datos.MEDIO_EFECTIVO) "Efectivo" else "Mercado Pago"}" else ""))
+        (if (med != null) ": ${dinero(monto)} volvieron a ${when {
+            med == com.miplata.kotlin.datos.MEDIO_EFECTIVO -> "Efectivo"
+            med.startsWith(com.miplata.kotlin.datos.MEDIO_CUENTA) -> med.removePrefix(com.miplata.kotlin.datos.MEDIO_CUENTA)
+            else -> "Mercado Pago" }}" else ""))
+    /* 💰 Tildar o destildar un plan que tiene la plata guardada en otra cuenta */
+    moviendoPlan?.let { (p, on) ->
+        val cta = p.cta ?: ""
+        AlertDialog(onDismissRequest = { moviendoPlan = null },
+            title = { Text(if (on) "¿Apartás la plata?" else "¿Devolvés la plata?") },
+            text = { Text(if (on) "¿Pasás ${dinero(p.cuota)} de Mercado Pago a \"$cta\" en Mis cuentas?"
+                else "Descartaste \"${p.n.ifBlank { "el plan" }}\". ¿Devolvés los ${dinero(p.cuota)} de \"$cta\" a Mercado Pago en Mis cuentas?\n\nAcordate de hacer la transferencia de verdad en Mercado Pago.") },
+            confirmButton = { TextButton(onClick = { moviendoPlan = null; almacen.moverPlataPlan(p.id, aMercadoPago = !on); alCambiar()
+                aviso(if (on) "Listo: ${dinero(p.cuota)} pasaron a $cta" else "Listo: ${dinero(p.cuota)} volvieron a Mercado Pago") }) { Text("Sí") } },
+            dismissButton = { TextButton(onClick = { moviendoPlan = null }) { Text("No, dejala como está") } })
+    }
     pagandoPlan?.let { p ->
         DialogoConQuePagaste(p.n.ifBlank { "el plan" }, p.cuota, alCerrar = { pagandoPlan = null }) { medio, monto ->
-            pagandoPlan = null; almacen.marcarPlanPagado(p.id, true, medio, monto); alCambiar(); avisoPago(medio, monto)
+            pagandoPlan = null; almacen.marcarPlanPagado(p.id, true, medio, monto); alCambiar()
+            if (p.cta != null && medio == com.miplata.kotlin.datos.MEDIO_MP && monto >= 0.005) aviso("Pagado ✅ · bajaron ${dinero(monto)} de ${p.cta}")
+            else avisoPago(medio, monto)
         }
     }
     pagandoGasto?.let { i ->
@@ -112,7 +129,8 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                 "planes" -> {
                 TarjetaPlanes(S, c, alAgregar = { hoja = HojaPlan.UnPlan(null) }, alEditar = { hoja = HojaPlan.UnPlan(it) },
                     alActivar = { p, on -> almacen.activarPlan(p.id, on); alCambiar()
-                        aviso(if (on) "Tildado: se descuentan ${dinero(p.cuota)} de este período" else "Destildado: la plata vuelve a tu disponible") },
+                        aviso(if (on) "Tildado: se descuentan ${dinero(p.cuota)} de este período" else "Destildado: la plata vuelve a tu disponible")
+                        if (p.cta != null && !p.p && p.total > 0) moviendoPlan = p to on },
                     alParaProximo = { p, on -> almacen.planParaProximo(p.id, on); alCambiar()
                         aviso(if (on) "Listo: se activa solo cuando cobrás" else "Sacado del mes que viene: no toca tu plata") },
                     alPagado = { p, v ->
@@ -215,7 +233,11 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             alQuitar = { h.m?.let { almacen.quitarMeta(it.id) }; alCambiar(); hoja = null; aviso("Meta borrada") })
         is HojaPlan.UnPlan -> HojaPlanEditar(h.p, { hoja = null },
             alGuardar = { n, t, m -> almacen.guardarPlan(h.p?.id, n, t, m); alCambiar(); hoja = null; aviso("Plan guardado") },
-            alBorrar = { h.p?.let { almacen.borrarPlan(it.id) }; alCambiar(); hoja = null; aviso("Plan borrado") })
+            alBorrar = { h.p?.let { almacen.borrarPlan(it.id) }; alCambiar(); hoja = null; aviso("Plan borrado") },
+            cuentas = S.cuentas.map { it.n.trim() }.filter { n -> n.isNotEmpty() && !n.lowercase().let { it.contains("mercado") || it.contains("efectivo") } },
+            saldoDe = { n -> S.cuentas.firstOrNull { it.n.trim().equals(n.trim(), true) }?.m ?: 0.0 },
+            alApartar = { cta, mover -> h.p?.let { almacen.apartarPlan(it.id, cta, mover) }; alCambiar()
+                aviso(if (cta == null) "La plata del plan queda en Mercado Pago" else "💰 La plata del plan queda guardada en $cta") })
         HojaPlan.Vacas -> HojaVacaciones(S, { hoja = null },
             alGuardar = { almacen.guardarVacaciones(it); alCambiar(); hoja = null; aviso("Simulación guardada 🏖️") },
             alCargar = { almacen.cargarVacaciones(it); alCambiar(); hoja = null

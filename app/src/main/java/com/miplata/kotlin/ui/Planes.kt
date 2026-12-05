@@ -158,6 +158,7 @@ private fun TarjetaUnPlan(p: Plan, c: Calculo, alEditar: () -> Unit, alPagado: (
             else -> "Un solo pago"
         }, fontSize = 13.sp, color = k.suave)
         if (p.prox) Text("📅 Se activa solo cuando cobrás", fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
+        if (p.cta != null && !p.fin) Text("💰 La plata está guardada en: ${p.cta}", fontSize = 13.sp, color = k.texto, fontWeight = FontWeight.SemiBold)
         if (p.activo && !p.fin && !p.p) {
             val dias = if (p.desde != null) c.faltan else c.dias
             Text("Se descuenta ${dinero(p.cuota)} en este período (≈ ${dinero(p.cuota / dias.coerceAtLeast(1))} por día)", fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
@@ -168,10 +169,18 @@ private fun TarjetaUnPlan(p: Plan, c: Calculo, alEditar: () -> Unit, alPagado: (
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HojaPlanEditar(plan: Plan?, alCerrar: () -> Unit, alGuardar: (String, Double, Int) -> Unit, alBorrar: () -> Unit) {
+fun HojaPlanEditar(plan: Plan?, alCerrar: () -> Unit, alGuardar: (String, Double, Int) -> Unit, alBorrar: () -> Unit,
+                   cuentas: List<String> = emptyList(), saldoDe: (String) -> Double = { 0.0 },
+                   alApartar: (String?, Boolean) -> Unit = { _, _ -> }) {
     val k = LocalColores.current
     var nombre by remember { mutableStateOf(plan?.n ?: "") }
+    /* 💰 ¿Dónde está la plata del plan? null = Mercado Pago (con todo lo demás) */
+    var cta by remember { mutableStateOf(plan?.cta) }
+    var otra by remember { mutableStateOf(false) }
+    var nombreOtra by remember { mutableStateOf("") }
+    var moverAhora by remember { mutableStateOf<Boolean?>(null) }
     var monto by remember { mutableStateOf(plan?.total?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "") }
     var meses by remember { mutableIntStateOf(plan?.meses ?: 1) }
     Hoja(alCerrar, if (plan == null) "Nuevo plan" else "Editar plan") {
@@ -184,9 +193,42 @@ fun HojaPlanEditar(plan: Plan?, alCerrar: () -> Unit, alGuardar: (String, Double
         val total = aNumero(monto)
         if (total > 0) Text(if (meses == 1) "Se descuenta todo en el período en que lo actives." else "≈ ${dinero(total / meses)} por mes, durante $meses períodos.", fontSize = 13.sp, color = k.suave)
         if (plan?.activo == true) Text("Está activo: si cambiás el monto, se ajusta lo que se descuenta.", fontSize = 13.sp, color = k.naranja)
+        if (plan != null && !plan.fin) {
+            HorizontalDivider()
+            Text("💰 ¿Dónde guardás esta plata?", color = k.texto, fontWeight = FontWeight.SemiBold)
+            Text("Si la separás en otra cuenta (por ejemplo una reserva \"Radiador\" en Mercado Pago), elegila acá: la app la mueve sola cuando pagás o descartás el plan.",
+                fontSize = 13.sp, color = k.suave)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = cta == null && !otra, onClick = { cta = null; otra = false }, label = { Text("En Mercado Pago") })
+                cuentas.forEach { n -> FilterChip(selected = cta.equals(n, true) && !otra, onClick = { cta = n; otra = false }, label = { Text(n) }) }
+                FilterChip(selected = otra, onClick = { otra = true; if (nombreOtra.isBlank()) nombreOtra = nombre.trim() }, label = { Text("➕ Cuenta nueva") })
+            }
+            if (otra) OutlinedTextField(nombreOtra, { nombreOtra = it }, Modifier.fillMaxWidth(), label = { Text("Nombre de la cuenta (ej. Radiador)") }, singleLine = true)
+            val elegida = if (otra) nombreOtra.trim().takeIf { it.isNotEmpty() } else cta
+            val cambio = !elegida.equals(plan.cta, ignoreCase = true)
+            if (cambio && plan.activo && !plan.p) {
+                val yaEsta = elegida != null && saldoDe(elegida) >= plan.cuota - 0.5
+                val mover = moverAhora ?: !yaEsta
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(mover, { moverAhora = it })
+                    Text(if (elegida == null) "Pasar los ${dinero(plan.cuota)} de ${plan.cta} a Mercado Pago en Mis cuentas"
+                        else "Pasar ahora ${dinero(plan.cuota)} de ${plan.cta ?: "Mercado Pago"} a $elegida en Mis cuentas", fontSize = 13.sp, color = k.texto)
+                }
+                Text(if (mover) "La transferencia de verdad hacela vos en Mercado Pago." else "Destildalo si la plata ya está cargada en esa cuenta.", fontSize = 12.sp, color = k.suave)
+            }
+        }
         if (total <= 0 && nombre.isNotBlank()) Text("Se guarda como \"Monto a definir\". Lo vas a poder activar cuando le cargues cuánto sale.", fontSize = 13.sp, color = k.suave)
         val sePuede = total > 0 || nombre.isNotBlank()
-        Button(onClick = { if (sePuede) alGuardar(nombre.trim(), total.coerceAtLeast(0.0), meses) }, Modifier.fillMaxWidth(), enabled = sePuede) { Text("Guardar") }
+        Button(onClick = { if (sePuede) {
+            alGuardar(nombre.trim(), total.coerceAtLeast(0.0), meses)
+            if (plan != null) {
+                val elegida = if (otra) nombreOtra.trim().takeIf { it.isNotEmpty() } else cta
+                if (!elegida.equals(plan.cta, ignoreCase = true)) {
+                    val yaEsta = elegida != null && saldoDe(elegida) >= plan.cuota - 0.5
+                    alApartar(elegida, moverAhora ?: !yaEsta)
+                }
+            }
+        } }, Modifier.fillMaxWidth(), enabled = sePuede) { Text("Guardar") }
         if (plan != null) TextButton(onClick = alBorrar, Modifier.fillMaxWidth()) { Text("Borrar plan", color = k.rojo) }
     }
 }

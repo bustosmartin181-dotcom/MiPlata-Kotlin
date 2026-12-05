@@ -357,9 +357,16 @@ object Nucleo {
     fun deberiaTener(S: Estado, c: Calculo): Double {
         val apartadoEnMetas = S.spent.filter { it.esMeta }.sumOf { it.amt }
         val f = c.fondo
-        return if (!f.activo) c.saldo + apartadoEnMetas
-        else f.disponible + f.total + apartadoEnMetas + (if (f.rendEnMP) f.rend else 0.0)
+        return (if (!f.activo) c.saldo + apartadoEnMetas
+        else f.disponible + f.total + apartadoEnMetas + (if (f.rendEnMP) f.rend else 0.0)) + planesSinPagar(S)
     }
+
+    /** 💰 Plata de Mis planes activos que todavía no pagaste: ya no es del día a día, pero sigue en tus cuentas
+        (en Mercado Pago, o en la cuenta donde la guardaste aparte). Si esa cuenta está destildada, no se cuenta de ningún lado. */
+    fun planesSinPagar(S: Estado): Double = S.planes.filter { it.activo && !it.fin && !it.p }.filter { p ->
+        val cta = p.cta ?: return@filter true
+        S.cuentas.firstOrNull { it.n.trim().equals(cta.trim(), ignoreCase = true) }?.excluida != true
+    }.sumOf { it.cuota }
 
     /** Saldo cargado en la cuenta "Reserva" de Mis cuentas (null si no hay). */
     fun saldoReserva(S: Estado): Double? = S.cuentas.firstOrNull { it.n.lowercase().contains("reserva") && !it.excluida }?.m

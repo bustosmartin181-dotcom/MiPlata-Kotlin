@@ -12,6 +12,8 @@ import java.io.File
 /** Con qué se pagó o se cobró un movimiento (campos "med" y "cobMed"). Sin marca = Mercado Pago. */
 const val MEDIO_EFECTIVO = "ef"
 const val MEDIO_MP = "mp"
+/** Pagado desde una cuenta propia del plan: "cta:Radiador" */
+const val MEDIO_CUENTA = "cta:"
 
 /* Guarda los datos en un archivo JSON con el MISMO formato que las copias de Mi plata.
    Los cambios se hacen sobre el JSON completo, así nunca se pierde ningún dato que
@@ -415,7 +417,11 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     }
     private fun moverPago(datos: MutableMap<String, JsonElement>, mover: Pair<String, Double>?) {
         val (medio, monto) = mover ?: return
-        val o = if (medio == MEDIO_EFECTIVO) sumarAEfectivo(JsonObject(datos), monto) else sumarAMercadoPago(JsonObject(datos), monto)
+        val o = when {
+            medio == MEDIO_EFECTIVO -> sumarAEfectivo(JsonObject(datos), monto)
+            medio.startsWith(MEDIO_CUENTA) -> sumarACuenta(JsonObject(datos), medio.removePrefix(MEDIO_CUENTA), monto)
+            else -> sumarAMercadoPago(JsonObject(datos), monto)
+        }
         o["cuentas"]?.let { datos["cuentas"] = it }
     }
 
@@ -455,6 +461,32 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         it["n"] = JsonPrimitive(nombre); it["total"] = num(total); it["meses"] = JsonPrimitive(meses.coerceIn(1, 24))
         if (total <= 0) { it["activo"] = JsonPrimitive(false); it.remove("desde"); it.remove("prox") }     // sin monto no se puede descontar
     }
+
+    /** 💰 Dónde guardás la plata del plan: `cuenta` (ej. "Radiador") o null = Mercado Pago.
+        Con `mover`, la cuota pasa en Mis cuentas del lugar viejo al nuevo (la cuenta nueva se crea destildada:
+        no es plata del día a día). La transferencia de verdad la hacés vos en Mercado Pago. */
+    fun apartarPlan(id: Long, cuenta: String?, mover: Boolean) {
+        val o = crudo ?: return
+        val p = Estado.desdeJson(o).planes.firstOrNull { it.id == id } ?: return
+        val nueva = cuenta?.trim()?.takeIf { it.isNotEmpty() }
+        cambiarTodo { x ->
+            val l = (x["planes"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.toMutableList() ?: return@cambiarTodo x
+            val i = l.indexOfFirst { it["id"].num().toLong() == id }
+            if (i < 0) return@cambiarTodo x
+            l[i] = JsonObject(if (nueva != null) l[i] + ("cta" to JsonPrimitive(nueva)) else l[i] - "cta")
+            var y = JsonObject(x + ("planes" to JsonArray(l)))
+            if (nueva != null) y = asegurarCuenta(y, nueva)
+            if (mover && p.activo && !p.fin && !p.p && !p.cta.equals(nueva, ignoreCase = true)) y = moverEntre(y, p.cta, nueva, p.cuota)
+            y
+        }
+    }
+
+    /** Devolver (o volver a apartar) la plata de un plan con cuenta propia: `aMercadoPago` = de la cuenta a Mercado Pago. */
+    fun moverPlataPlan(id: Long, aMercadoPago: Boolean) {
+        val p = estado?.planes?.firstOrNull { it.id == id } ?: return
+        val cta = p.cta ?: return
+        cambiarTodo { x -> if (aMercadoPago) moverEntre(x, cta, null, p.cuota) else moverEntre(asegurarCuenta(x, cta), null, cta, p.cuota) }
+    }
     fun borrarPlan(id: Long) = cambiarPlanes { l -> l.removeAll { it["id"].num().toLong() == id } }
     /** Activar: se descuenta desde hoy (o desde el cobro si el período todavía no empezó). Desactivar: la plata vuelve. */
     fun activarPlan(id: Long, on: Boolean) {
@@ -477,7 +509,10 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         val i = l.indexOfFirst { it["id"].num().toLong() == id }
         if (i < 0) return@cambiar
         val m = l[i].toMutableMap()
-        val mover = marcaDePago(m, pagado, medio, monto)
+        /* 💰 Plan con la plata guardada aparte: si lo pagás por transferencia, sale de esa cuenta (no de Mercado Pago) */
+        val cta = m["cta"].texto()?.takeIf { it.isNotBlank() }
+        val medioReal = if (pagado && cta != null && medio == MEDIO_MP) MEDIO_CUENTA + cta else medio
+        val mover = marcaDePago(m, pagado, medioReal, monto)
         l[i] = JsonObject(m)
         this["planes"] = JsonArray(l)
         moverPago(this, mover)
@@ -706,6 +741,29 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         if (iRes < 0 || iMp < 0) return o
         sumarEn(l, iRes, monto); sumarEn(l, iMp, -monto)
         return JsonObject(o + ("cuentas" to JsonArray(l)))
+    }
+
+    /** Suma (o resta) a la cuenta que se llama `nombre`; si no existe, la crea destildada (plata aparte). Sin cuentas cargadas, no toca nada. */
+    private fun sumarACuenta(o: JsonObject, nombre: String, monto: Double): JsonObject {
+        val o2 = asegurarCuenta(o, nombre)
+        val l = cuentasDe(o2) ?: return o
+        val i = l.indexOfFirst { (it["n"].texto() ?: "").trim().equals(nombre.trim(), ignoreCase = true) }
+        if (i < 0) return o
+        sumarEn(l, i, monto)
+        return JsonObject(o2 + ("cuentas" to JsonArray(l)))
+    }
+    /** Crea la cuenta `nombre` en Mis cuentas (destildada, saldo 0) si todavía no está. Sin cuentas cargadas, no hace nada. */
+    private fun asegurarCuenta(o: JsonObject, nombre: String): JsonObject {
+        val l = cuentasDe(o) ?: return o
+        if (l.any { (it["n"].texto() ?: "").trim().equals(nombre.trim(), ignoreCase = true) }) return o
+        l += JsonObject(mapOf("n" to JsonPrimitive(nombre.trim()), "m" to num(0.0), "x" to JsonPrimitive(true)))
+        return JsonObject(o + ("cuentas" to JsonArray(l)))
+    }
+    /** Pasa `monto` de una cuenta a otra en Mis cuentas (null = Mercado Pago). */
+    private fun moverEntre(o: JsonObject, desde: String?, hacia: String?, monto: Double): JsonObject {
+        if (monto < 0.005) return o
+        val a = if (desde == null) sumarAMercadoPago(o, -monto) else sumarACuenta(o, desde, -monto)
+        return if (hacia == null) sumarAMercadoPago(a, monto) else sumarACuenta(a, hacia, monto)
     }
 
     /** Suma (o resta, si es negativo) al saldo de Mercado Pago en Mis cuentas. Si no hay cuenta cargada, no toca nada. */
