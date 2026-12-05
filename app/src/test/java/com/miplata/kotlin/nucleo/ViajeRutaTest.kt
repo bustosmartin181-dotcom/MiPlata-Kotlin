@@ -1,0 +1,87 @@
+package com.miplata.kotlin.nucleo
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class ViajeRutaTest {
+    @Test fun diasDeManejo() {
+        // Luján de Cuyo → Florianópolis: el mapa da ≈ 30,6 h sin paradas (+15% = 35,2 h)
+        assertEquals(5, ViajeRuta.diasManejo(30.6, 8))
+        assertEquals(4, ViajeRuta.diasManejo(30.6, 10))
+        assertEquals(3, ViajeRuta.diasManejo(30.6, 12))
+        assertEquals(1, ViajeRuta.diasManejo(5.0, 8))          // 5,75 h: un solo día
+        assertEquals(1, ViajeRuta.diasManejo(6.9, 8))          // 7,9 h: entra justo en 8
+        assertEquals(0, ViajeRuta.diasManejo(0.0, 8))          // sin ruta todavía
+    }
+
+    @Test fun dondeTerminaCadaDia() {
+        assertEquals(listOf(492.0, 984.0, 1477.0, 1969.0), ViajeRuta.cortes(2461.0, 5))
+        assertTrue(ViajeRuta.cortes(400.0, 1).isEmpty())
+    }
+
+    @Test fun tramosSinEstaciones() {
+        // estaciones en el km 100, 200 y 500 de un camino de 600 km: el hueco largo es del 200 al 500
+        assertEquals(listOf(200.0 to 500.0), ViajeRuta.huecos(listOf(100.0, 200.0, 500.0), 600.0))
+        // sin ninguna estación: todo el camino (salís con el tanque lleno)
+        assertEquals(listOf(0.0 to 600.0), ViajeRuta.huecos(emptyList(), 600.0))
+        // todo cubierto
+        assertTrue(ViajeRuta.huecos(listOf(100.0, 220.0, 340.0, 460.0, 580.0), 600.0).isEmpty())
+    }
+
+    @Test fun ubicaLasEstacionesEnElCamino() {
+        // camino recto hacia el este por el ecuador: 1° de longitud ≈ 111 km
+        val camino = (0..20).map { 0.0 to it * 0.1 }
+        val est = listOf(0.001 to 0.5, 0.0 to 1.5, 2.0 to 1.0)   // la última queda lejísimos: no cuenta
+        val km = ViajeRuta.kmDeEstaciones(est, camino)
+        assertEquals(2, km.size)
+        assertEquals(55.6, km[0], 1.5); assertEquals(166.8, km[1], 1.5)
+    }
+
+    @Test fun leeLasEstacionesDeOpenStreetMap() {
+        val js = """{"elements":[{"type":"node","lat":-33.1,"lon":-68.5},{"type":"way","center":{"lat":-33.2,"lon":-68.4}},{"type":"node"}]}"""
+        assertEquals(listOf(-33.1 to -68.5, -33.2 to -68.4), ViajeRuta.leerEstaciones(js))
+        assertTrue(ViajeRuta.leerEstaciones("basura").isEmpty())
+        val q = ViajeRuta.consulta(listOf(-33.04 to -68.87, -32.9 to -68.4))
+        assertTrue(q.contains("around:2500,-33.0400,-68.8700,-32.9000,-68.4000") && q.contains("amenity"))
+    }
+
+    @Test fun leeLasHorasYElPais() {
+        assertEquals(30.645, Ruta.leerHoras("""{"code":"Ok","routes":[{"distance":2461236.7,"duration":110323.2}]}"""), 0.01)
+        assertEquals(0.0, Ruta.leerHoras("""{"code":"NoRoute"}"""), 0.0)
+        assertEquals("BR", Ruta.leerPais("""{"features":[{"properties":{"countrycode":"br","name":"Florianópolis"}}]}"""))
+        assertNull(Ruta.leerPais("{}"))
+    }
+
+    @Test fun elViajeCuentaLasNochesEnElCamino() {
+        val auto = Viaje(Viaje.AUTO, 2461.0, 18.1, 1500.0, true, 40000.0)
+        val v = Vacaciones(7, listOf(Rubro("Viaje", 0.0, false, auto), Rubro("Alojamiento (por noche)", 50000.0, true),
+            Rubro("Comida (por día)", 30000.0, true), Rubro("Salidas y paseos (por día)", 10000.0, true)), 0, true,
+            horasMax = 8, horasIda = 30.6, nochePaso = 40000.0)
+        assertEquals(5, v.diasManejoIda)
+        assertEquals(8, v.nochesPaso)            // 4 noches de ida + 4 de vuelta
+        assertEquals(15, v.diasViaje)
+        assertEquals(320000.0, v.totalNochesPaso, 1e-9)
+        // nafta: 4922 km / 18,1 = 271,93 L × 1500 = 407.901 + peajes 40.000
+        val esperado = 447901.0 + 350000.0 + 30000.0 * 15 + 10000.0 * 7 + 320000.0
+        assertEquals(esperado, v.total, 1.0)
+        // solo ida: noches de paso solo de ida
+        assertEquals(4, v.copy(rubros = listOf(Rubro("Viaje", 0.0, false, auto.copy(idaYVuelta = false)))).nochesPaso)
+        // en avión no hay noches en la ruta
+        assertEquals(0, v.copy(rubros = listOf(Rubro("Viaje", 900000.0, false, Viaje(Viaje.AVION)))).nochesPaso)
+    }
+
+    @Test fun seGuardaYSeLeeLaRuta() {
+        val v = Vacaciones(5, destino = "Florianópolis, Santa Catarina, Brasil", fechaIda = "2027-01-10", horasMax = 10, horasIda = 30.6,
+            etapas = listOf("San Luis", "Rosario"), huecos = listOf(ViajeRuta.Hueco(120.0, 330.0, "Uspallata")), nochePaso = 35000.0, fuera = true)
+        val crudo = kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to v.aJson()))
+        assertEquals(v, Vacaciones.desde(crudo))
+    }
+
+    @Test fun mesesParaJuntar() {
+        val v = Vacaciones(fechaIda = "2027-01-10")
+        assertEquals(1, v.mesesHasta("2026-12-05"))
+        assertEquals(3, Vacaciones(fechaIda = "2027-03-01").mesesHasta("2026-12-05"))
+        assertNull(v.mesesHasta("2027-02-01"))      // ya pasó
+        assertNull(Vacaciones().mesesHasta("2026-12-05"))
+    }
+}

@@ -17,13 +17,14 @@ data class EstimacionViaje(
         const val PERSONAS = 2
 
         fun pregunta(desde: String, destino: String, dias: Int, kmIda: Double): String = """
-Voy de vacaciones en auto (Fiat Duna, nafta súper) desde "$desde" hasta "$destino", Argentina${if (kmIda > 0) " (unos ${kmIda.toLong()} km de ida)" else ""}, $dias días, somos $PERSONAS personas adultas.
+Voy de vacaciones en auto (Fiat Duna, nafta súper) desde "$desde" hasta "$destino"${if (kmIda > 0) " (unos ${kmIda.toLong()} km de ida)" else ""}, $dias días, somos $PERSONAS personas adultas. Vivo en Argentina.
 Buscá en internet precios ACTUALES (de este mes o lo más reciente posible) y estimá, en pesos argentinos, un gasto NORMAL de clase media: sin lujos, pero tampoco lo más barato posible.
 1) comida_dia: comida para las $PERSONAS personas por día (desayuno, almuerzo y cena, mezclando súper, rotisería y alguna comida afuera).
 2) salidas_dia: salidas y paseos para las $PERSONAS por día (un helado, un café, alguna excursión barata o entrada, promedio por día).
 3) alojamiento_noche: departamento, cabaña u hotel sencillo para $PERSONAS por noche en temporada en "$destino".
 4) peajes_ida: suma de TODOS los peajes en auto en el camino de ida (0 si no hay).
 5) nafta_super: precio del litro de nafta súper en la zona.
+Si el destino o parte del camino queda fuera de Argentina, pasá TODO a pesos argentinos al cambio actual y decí en la explicación qué cambio usaste.
 Respondé SOLO con este JSON, sin nada más (números enteros, sin puntos de miles):
 {"comida_dia":0,"salidas_dia":0,"alojamiento_noche":0,"peajes_ida":0,"nafta_super":0,"explicacion":"en 2 o 3 frases, de dónde salen los números y de qué fecha son"}
 """.trim()
@@ -53,9 +54,9 @@ Respondé SOLO con este JSON, sin nada más (números enteros, sin puntos de mil
 data class OpcionAlojamiento(val nombre: String, val tipo: String, val precioNoche: Double, val mascotas: Boolean?, val sitio: String, val link: String) {
     companion object {
         fun pregunta(destino: String, ida: String, vuelta: String, dias: Int, mascota: Boolean): String = """
-Buscá en internet alojamiento en "$destino", Argentina, para 2 personas adultas, ${if (ida.length == 10) "del $ida al $vuelta" else "$dias noches en temporada de verano"}.
+Buscá en internet alojamiento en "$destino" para 2 personas adultas, ${if (ida.length == 10) "del $ida al $vuelta" else "$dias noches en temporada de verano"}.
 SOLO cabañas o departamentos (no hoteles caros)${if (mascota) ", que ACEPTEN MASCOTAS (perro)" else ""}.
-Buscá en Booking, Airbnb, Trivago, Despegar, AlquilerArgentina y en la dirección de turismo del lugar, y elegí las 6 opciones MÁS BARATAS que encuentres, con precio por noche en pesos argentinos.
+Buscá en Booking, Airbnb, Trivago, Despegar, AlquilerArgentina y en la dirección de turismo del lugar, y elegí las 6 opciones MÁS BARATAS que encuentres, con precio por noche en pesos argentinos (si está en otro país, pasalo a pesos argentinos al cambio actual).
 Respondé SOLO con este JSON, sin nada más (precios enteros sin puntos de miles; mascotas true, false o null si no se sabe; link a la página del alojamiento o a la búsqueda, "" si no tenés):
 {"opciones":[{"nombre":"","tipo":"cabaña o departamento","precio_noche":0,"mascotas":null,"sitio":"","link":""}]}
 """.trim()

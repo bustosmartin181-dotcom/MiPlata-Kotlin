@@ -12,7 +12,9 @@ import java.net.URLEncoder
 object Ruta {
     data class Lugar(val lat: Double, val lon: Double, val nombre: String)
     /** puntos = el camino (lat, lon), para buscar las estaciones de servicio que quedan en la ruta */
-    data class Resultado(val kmIda: Double, val desde: Lugar, val hasta: Lugar, val puntos: List<Pair<Double, Double>> = emptyList())
+    /** horasIda = horas al volante que calcula el mapa (sin paradas); 0 = no vino */
+    data class Resultado(val kmIda: Double, val desde: Lugar, val hasta: Lugar, val puntos: List<Pair<Double, Double>> = emptyList(),
+                         val horasIda: Double = 0.0)
 
     /** Lee la respuesta de Nominatim: el primer lugar encontrado. */
     fun leerLugar(json: String): Lugar? = runCatching {
@@ -28,6 +30,14 @@ object Ruta {
         val metros = (o["routes"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("distance").num()
         if (metros <= 0) null else Math.round(metros / 1000.0).toDouble()
     }.getOrNull()
+
+    /** Lee de OSRM cuántas horas de manejo son (sin paradas). 0 = no vino. */
+    fun leerHoras(json: String): Double = runCatching {
+        val o = Json.parseToJsonElement(json).jsonObject
+        if (o["code"].texto() != "Ok") return 0.0
+        val seg = (o["routes"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("duration").num()
+        if (seg <= 0) 0.0 else seg / 3600.0
+    }.getOrDefault(0.0)
 
     /** Lee los puntos del camino que manda OSRM (geojson: [lon, lat]) y los da como (lat, lon). */
     fun leerPuntos(json: String): List<Pair<Double, Double>> = runCatching {
@@ -74,6 +84,17 @@ object Ruta {
         return Lugar(lat, lon, nombre.ifEmpty { "Mi ubicación" })
     }
 
+    /** Código del país de ese punto ("AR", "BR"...). null = no se pudo saber. */
+    fun pais(lat: Double, lon: Double): String? = runCatching {
+        val js = bajar("https://photon.komoot.io/reverse?lat=$lat&lon=$lon&limit=1")
+        leerPais(js)
+    }.getOrNull()
+
+    fun leerPais(json: String): String? = runCatching {
+        val p = (Json.parseToJsonElement(json).jsonObject["features"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("properties") as? JsonObject
+        p?.get("countrycode").texto()?.uppercase()
+    }.getOrNull()
+
     /** Nombre corto para mostrar: "Las Grutas, Río Negro" en vez de toda la dirección. */
     fun corto(nombre: String): String {
         val partes = nombre.split(",").map { it.trim() }.filter { it.isNotEmpty() && it.none(Char::isDigit) }
@@ -109,7 +130,7 @@ object Ruta {
         val json = runCatching { bajar(url) }.getOrElse { throw Exception("No pude medir la ruta (sin conexión)") }
         val km = leerKm(json)
             ?: throw Exception("No encontré un camino por ruta hasta ahí")
-        return Resultado(km, a, b, leerPuntos(json))
+        return Resultado(km, a, b, leerPuntos(json), leerHoras(json))
     }
 
     /* 🔎 Links para buscar alojamiento (se abren en el navegador): siempre en pesos argentinos (ARS),

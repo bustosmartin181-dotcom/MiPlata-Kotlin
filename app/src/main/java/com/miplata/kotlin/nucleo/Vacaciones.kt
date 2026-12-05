@@ -50,7 +50,31 @@ data class Vacaciones(
     val desdeLat: Double = 0.0, val desdeLon: Double = 0.0,   // de dónde salís, por la ubicación del teléfono o la lista
     val fechaIda: String = "",         // "2027-01-10" (vacío = sin fecha): para que los sitios muestren precios
     val conMascota: Boolean = true,    // buscar alojamiento que acepte mascotas
+    /* 🗺️ La ruta en auto (pantalla "La ruta") */
+    val horasMax: Int = 8,             // máximo de horas al volante por día
+    val horasIda: Double = 0.0,        // horas de manejo de ida según el mapa (sin paradas)
+    val etapas: List<String> = emptyList(),            // dónde dormís al terminar cada día de manejo (ida)
+    val huecos: List<ViajeRuta.Hueco> = emptyList(),   // tramos largos sin estaciones de servicio (ida)
+    val nochePaso: Double = 0.0,       // cuánto sale una noche de paso en el camino
+    val fuera: Boolean = false,        // el destino queda fuera de Argentina (frontera, otra moneda)
 ) {
+    /** El viaje (auto o avión), si está cargado. */
+    val viaje: Viaje? get() = rubros.firstOrNull { it.viaje != null }?.viaje
+    val enAuto: Boolean get() = viaje?.medio != Viaje.AVION
+    /** Días de manejo para llegar (0 = todavía no se calculó la ruta, o vas en avión). */
+    val diasManejoIda: Int get() = if (enAuto) ViajeRuta.diasManejo(horasIda, horasMax) else 0
+    /** Noches que dormís en el camino (ida, y vuelta si contás ida y vuelta). */
+    val nochesPaso: Int get() = (diasManejoIda - 1).coerceAtLeast(0) * (if (viaje?.idaYVuelta != false) 2 else 1)
+    /** Todos los días del viaje: los que estás allá más las noches en el camino. */
+    val diasViaje: Int get() = dias.coerceAtLeast(1) + nochesPaso
+    val totalNochesPaso: Double get() = nochePaso * nochesPaso
+
+    /** Meses que faltan para salir (al menos 1). null = sin fecha o ya pasó. */
+    fun mesesHasta(hoy: String): Int? = runCatching {
+        val h = java.time.LocalDate.parse(hoy); val ida = java.time.LocalDate.parse(fechaIda)
+        if (!ida.isAfter(h)) null else java.time.temporal.ChronoUnit.MONTHS.between(h.withDayOfMonth(1), ida.withDayOfMonth(1)).toInt().coerceAtLeast(1)
+    }.getOrNull()
+
     /** El día que volvés (la noche de la última noche + 1): ida + días. "" si no hay fecha. */
     val fechaVuelta: String get() = runCatching { java.time.LocalDate.parse(fechaIda).plusDays(dias.toLong()).toString() }.getOrDefault("")
 
@@ -61,11 +85,13 @@ data class Vacaciones(
         val enAuto = r.viaje?.takeIf { it.medio == Viaje.AUTO && it.listoAuto }
         return when {
         enAuto != null -> enAuto.costoAuto
+        /* la comida también cuenta los días en la ruta */
+        r.porDia && r.n.trim().startsWith("Comida", ignoreCase = true) -> r.monto * diasViaje
         r.porDia -> r.monto * dias.coerceAtLeast(1)
         else -> r.monto
         }
     }
-    val subtotal: Double get() = rubros.sumOf { totalRubro(it) }
+    val subtotal: Double get() = rubros.sumOf { totalRubro(it) } + totalNochesPaso
     val montoImprevistos: Double get() = Math.round(subtotal * imprevistos.coerceIn(0, 100) / 100.0).toDouble()
     val total: Double get() = Math.round(subtotal).toDouble() + montoImprevistos
 
@@ -98,6 +124,9 @@ data class Vacaciones(
         "presu" to num(presupuesto),
         "ida" to JsonPrimitive(fechaIda), "masc" to JsonPrimitive(conMascota),
         "dLat" to num(destLat), "dLon" to num(destLon), "oLat" to num(desdeLat), "oLon" to num(desdeLon),
+        "hMax" to JsonPrimitive(horasMax), "hIda" to num(horasIda), "nPaso" to num(nochePaso), "fuera" to JsonPrimitive(fuera),
+        "etapas" to JsonArray(etapas.map { JsonPrimitive(it) }),
+        "huecos" to JsonArray(huecos.map { JsonObject(mapOf("a" to num(it.desdeKm), "b" to num(it.hastaKm), "l" to JsonPrimitive(it.lugar))) }),
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
             r.viaje?.let { put("viaje", it.aJson()) }
@@ -133,6 +162,10 @@ data class Vacaciones(
                 presupuesto = v["presu"].num(),
                 fechaIda = v["ida"].texto() ?: "", conMascota = (v["masc"] as? JsonPrimitive)?.booleanOrNull != false,
                 destLat = v["dLat"].num(), destLon = v["dLon"].num(), desdeLat = v["oLat"].num(), desdeLon = v["oLon"].num(),
+                horasMax = v["hMax"].num().toInt().takeIf { it in 2..16 } ?: 8, horasIda = v["hIda"].num(), nochePaso = v["nPaso"].num(),
+                fuera = v["fuera"].verdadero(),
+                etapas = (v["etapas"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                huecos = v.lista("huecos").map { ViajeRuta.Hueco(it["a"].num(), it["b"].num(), it["l"].texto() ?: "") },
             )
         }
     }
