@@ -226,8 +226,9 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             1 -> {
                 Tarjeta {
                     CampoLugar(destino, lugarDestino, "📍 ¿A dónde van?", "Escribí y elegí de la lista", cerca = lugarDesde?.let { it.lat to it.lon },
-                        alEscribir = { destino = it; lugarDestino = null; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); ruta = null },
-                        alElegir = { destino = it.nombre; lugarDestino = it; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); ruta = null })
+                        alEscribir = { destino = it; lugarDestino = null; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },
+                        alElegir = { destino = it.nombre; lugarDestino = it; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null })
+                    if (lugarDestino == null) Text("¿Un complejo o una cabaña que no aparece en la lista? En Google Maps abrí el lugar, tocá Compartir → Copiar y pegá el link acá.", fontSize = 12.sp, color = k.suave)
                     SalidaDesde(desde, lugarDesde) { texto, lugar -> desde = texto; lugarDesde = lugar; kmIda = 0.0; ruta = null }
                 }
                 Tarjeta {
@@ -592,7 +593,7 @@ private fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, ay
     var lista by remember { mutableStateOf<List<Ruta.Lugar>>(emptyList()) }
     var escribiendo by remember { mutableStateOf(false) }
     LaunchedEffect(texto, escribiendo) {
-        if (!escribiendo || elegido != null || texto.trim().length < 3) { lista = emptyList(); return@LaunchedEffect }
+        if (!escribiendo || elegido != null || texto.trim().length < 3 || Ruta.esLinkOCoordenadas(texto)) { lista = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(450)   // espera a que dejes de escribir
         lista = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Ruta.sugerencias(texto, cerca) }.getOrDefault(emptyList()) }
     }
@@ -600,7 +601,22 @@ private fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, ay
         OutlinedTextField(texto, { escribiendo = true; alEscribir(it) }, Modifier.fillMaxWidth(), label = { Text(etiqueta) },
             placeholder = if (ayuda != null) ({ Text(ayuda) }) else null, singleLine = true,
             trailingIcon = if (elegido != null) ({ Text("✓", color = k.verde, fontWeight = FontWeight.Bold, fontSize = 18.sp) }) else null)
-        if (lista.isNotEmpty()) Surface(color = k.tarjeta, tonalElevation = 3.dp, shadowElevation = 3.dp, shape = MaterialTheme.shapes.medium) {
+        val esLink = elegido == null && Ruta.esLinkOCoordenadas(texto)
+        if (esLink) {
+            var buscando by remember(texto) { mutableStateOf(false) }
+            var error by remember(texto) { mutableStateOf<String?>(null) }
+            val alcance = rememberCoroutineScope()
+            Button(onClick = {
+                buscando = true; error = null
+                alcance.launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Ruta.lugarDeLink(texto) } }
+                    buscando = false
+                    r.onSuccess { escribiendo = false; lista = emptyList(); alElegir(it) }.onFailure { error = it.message }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !buscando) { Text(if (buscando) "Buscando el lugar…" else "📍 Usar este lugar de Google Maps") }
+            error?.let { Text(it, fontSize = 12.sp, color = k.rojo) }
+        }
+        if (lista.isNotEmpty() && !esLink) Surface(color = k.tarjeta, tonalElevation = 3.dp, shadowElevation = 3.dp, shape = MaterialTheme.shapes.medium) {
             Column {
                 lista.forEach { l ->
                     Text("📍 " + l.nombre, Modifier.fillMaxWidth().clickable { escribiendo = false; lista = emptyList(); alElegir(l) }

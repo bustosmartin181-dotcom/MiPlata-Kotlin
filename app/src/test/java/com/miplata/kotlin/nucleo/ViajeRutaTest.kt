@@ -107,4 +107,24 @@ class ViajeRutaTest {
         assertEquals(0.0, ViajeRuta.cargarEn(400.0, huecos), 0.01)
         assertEquals(0.0, ViajeRuta.cargarEn(5.0, huecos), 0.01)   // el de la salida ya lo avisa la tarjeta de la nafta
     }
+
+    @Test fun linkDeGoogleMapsYCoordenadas() {
+        // link largo de un lugar: el punto exacto (!3d!4d) gana al centro del mapa (@)
+        val l = Ruta.leerLinkMaps("https://www.google.com/maps/place/Complejo+Sue%C3%B1os+Dorados/@-36.5400,-56.6800,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d-36.5412165!4d-56.689829")!!
+        assertEquals(-36.5412165, l.lat, 1e-6); assertEquals(-56.689829, l.lon, 1e-6)
+        assertEquals("Complejo Sueños Dorados", l.nombre)
+        // un pin suelto
+        val p = Ruta.leerLinkMaps("https://maps.google.com/?q=-40.8086,-65.0870")!!
+        assertEquals(-40.8086, p.lat, 1e-6); assertEquals(-65.087, p.lon, 1e-6)
+        // un link sin ubicación
+        assertNull(Ruta.leerLinkMaps("https://www.google.com/maps/place/data=!4m2!3m1!1s0x95"))
+        // el texto que comparte Google Maps trae el nombre y el link
+        assertEquals("https://maps.app.goo.gl/AbC123", Ruta.linkEn("Complejo Sueños Dorados\nhttps://maps.app.goo.gl/AbC123"))
+        assertNull(Ruta.linkEn("https://www.booking.com/hotel"))
+        // coordenadas copiadas de Google Maps
+        assertEquals(-36.5412 to -56.6898, Ruta.leerCoordenadas("-36.5412, -56.6898"))
+        assertNull(Ruta.leerCoordenadas("Las Grutas, Río Negro"))
+        assertTrue(Ruta.esLinkOCoordenadas("-36.5412,-56.6898"))
+        assertFalse(Ruta.esLinkOCoordenadas("Santa Teresita"))
+    }
 }

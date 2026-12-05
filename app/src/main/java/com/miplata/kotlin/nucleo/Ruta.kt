@@ -112,6 +112,69 @@ object Ruta {
         return c.inputStream.bufferedReader().use { it.readText() }
     }
 
+    /* ---------- Un lugar exacto que no está en el mapa gratis (un complejo, una cabaña): link de Google Maps o coordenadas ---------- */
+
+    /** ¿Lo que escribiste es un link de Google Maps o unas coordenadas pegadas? */
+    fun esLinkOCoordenadas(t: String): Boolean = linkEn(t) != null || leerCoordenadas(t) != null
+
+    /** El link de Google Maps que hay dentro del texto compartido (Maps comparte "Nombre del lugar https://maps.app.goo.gl/…"). */
+    fun linkEn(t: String): String? = Regex("""https?://\S+""").findAll(t).map { it.value.trimEnd('.', ',', ')') }
+        .firstOrNull { "goo.gl" in it || "google." in it && "/maps" in it || "maps.google." in it }
+
+    /** Coordenadas pegadas a mano, como las copia Google Maps al mantener apretado el mapa: "-36.5412, -56.6898". */
+    fun leerCoordenadas(t: String): Pair<Double, Double>? {
+        val m = Regex("""^\s*(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)\s*$""").find(t) ?: return null
+        val la = m.groupValues[1].toDouble(); val lo = m.groupValues[2].toDouble()
+        return if (la in -90.0..90.0 && lo in -180.0..180.0) la to lo else null
+    }
+
+    /** Lee la ubicación y el nombre de un link largo de Google Maps. null = el link no trae la ubicación. */
+    fun leerLinkMaps(url: String): Lugar? {
+        val u = java.net.URLDecoder.decode(url.replace("+", "%20"), "UTF-8")
+        val coords = Regex("""!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)""").find(u)                          // el punto exacto del lugar
+            ?: Regex("""[?&](?:q|ll|query|destination|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)""").find(u)  // un pin
+            ?: Regex("""@(-?\d+\.\d+),(-?\d+\.\d+)""").find(u)                                    // el centro del mapa
+            ?: return null
+        val la = coords.groupValues[1].toDouble(); val lo = coords.groupValues[2].toDouble()
+        if (la !in -90.0..90.0 || lo !in -180.0..180.0) return null
+        val nombre = Regex("""/place/([^/@?]+)""").find(u)?.groupValues?.get(1)?.trim() ?: ""
+        return Lugar(la, lo, nombre)
+    }
+
+    /** Sigue el link corto (maps.app.goo.gl) hasta el largo, sin abrir la página. Llamar fuera del hilo principal. */
+    private fun desenrollar(url: String): List<String> {
+        val pasos = arrayListOf(url)
+        var actual = url
+        repeat(6) {
+            val c = (URL(actual).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false; connectTimeout = 10_000; readTimeout = 15_000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) MiPlata")
+            }
+            val sig = c.getHeaderField("Location"); c.disconnect()
+            if (sig.isNullOrBlank()) return pasos
+            actual = URL(URL(actual), sig).toString(); pasos += actual
+        }
+        return pasos
+    }
+
+    /** El lugar de un link de Google Maps o de coordenadas pegadas. Llamar fuera del hilo principal.
+        Tira error con un mensaje claro si el link no trae la ubicación. */
+    fun lugarDeLink(texto: String): Lugar {
+        leerCoordenadas(texto)?.let { (la, lo) -> return Lugar(la, lo, nombreCerca(la, lo, "")) }
+        val link = linkEn(texto) ?: throw Exception("No encontré un link de Google Maps")
+        val antes = texto.substringBefore(link).trim().lines().firstOrNull { it.isNotBlank() }?.trim() ?: ""   // "Complejo Sueños Dorados"
+        val l = runCatching { desenrollar(link) }.getOrElse { throw Exception("No hay conexión a internet") }
+            .firstNotNullOfOrNull { leerLinkMaps(it) }
+            ?: throw Exception("Ese link no trae la ubicación. En Google Maps mantené apretado el lugar, copiá los números que aparecen arriba (ej. -36.54, -56.68) y pegalos acá")
+        return l.copy(nombre = nombreCerca(l.lat, l.lon, antes.ifEmpty { l.nombre }))
+    }
+
+    /** "Complejo Sueños Dorados, Santa Teresita": el nombre del lugar más la localidad donde queda. */
+    private fun nombreCerca(lat: Double, lon: Double, propio: String): String {
+        val loc = runCatching { dondeEstoy(lat, lon).nombre }.getOrNull()?.takeIf { it != "Mi ubicación" }?.let { corto(it) } ?: ""
+        return listOf(propio, loc).filter { it.isNotBlank() }.distinct().joinToString(", ").ifEmpty { "%.4f, %.4f".format(java.util.Locale.US, lat, lon) }
+    }
+
     /** Busca el lugar: primero en Argentina; si no aparece, en cualquier país. */
     fun buscarLugar(texto: String): Lugar? {
         val q = URLEncoder.encode(texto.trim(), "UTF-8")
@@ -124,7 +187,7 @@ object Ruta {
         val a = lugarDesde ?: runCatching { buscarLugar(desde) }.getOrElse { throw Exception("No hay conexión a internet") }
             ?: throw Exception("No encontré \"$desde\"")
         if (lugarDesde == null && lugarHasta == null) Thread.sleep(1100)   // OpenStreetMap pide no más de una búsqueda por segundo
-        val b = lugarHasta ?: runCatching { buscarLugar(hasta) }.getOrElse { throw Exception("No hay conexión a internet") }
+        val b = lugarHasta ?: (if (esLinkOCoordenadas(hasta)) lugarDeLink(hasta) else null) ?: runCatching { buscarLugar(hasta) }.getOrElse { throw Exception("No hay conexión a internet") }
             ?: throw Exception("No encontré \"$hasta\". Probá agregando la provincia (ej. Las Grutas, Río Negro)")
         val url = "https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson"
         val json = runCatching { bajar(url) }.getOrElse { throw Exception("No pude medir la ruta (sin conexión)") }
