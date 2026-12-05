@@ -21,6 +21,39 @@ object ViajeRuta {
         val km: Double get() = hastaKm - desdeKm
     }
 
+    /** Cada cuántas horas de manejo conviene parar a estirar las piernas (de fábrica). */
+    const val DESCANSO_HORAS = 2.0
+
+    /** Una parada para descansar: en qué día y km, dónde, y si conviene cargar (cargar = km sin estaciones que siguen; 0 = no hace falta). */
+    data class Parada(val dia: Int, val km: Double, val lugar: String, val cargar: Double = 0.0)
+
+    /** Dónde parar a descansar, día por día (pura, sin internet): cada `cadaHoras` al volante, empezando de nuevo
+        cada mañana. Si hay una estación de servicio cerca de esa hora, la parada se corre hasta ahí (baño, café y nafta).
+        No para si falta menos de media parada para dormir o llegar. Devuelve (día, km). */
+    fun kmDescansos(kmTotal: Double, horasMapa: Double, dias: Int, cadaHoras: Double = DESCANSO_HORAS,
+                    estaciones: List<Double> = emptyList()): List<Pair<Int, Double>> {
+        if (kmTotal <= 0 || horasMapa <= 0 || cadaHoras <= 0) return emptyList()
+        val paso = kmTotal / horasMapa * cadaHoras            // km que hacés en ese rato
+        val limites = listOf(0.0) + cortes(kmTotal, dias.coerceAtLeast(1)) + listOf(kmTotal)
+        val salida = ArrayList<Pair<Int, Double>>()
+        for (d in 1 until limites.size) {
+            val a = limites[d - 1]; val b = limites[d]
+            var k = a + paso
+            while (k < b - paso * 0.5) {
+                val cerca = estaciones.filter { it > a + paso * 0.5 && it < b - paso * 0.3 && Math.abs(it - k) <= paso * 0.25 }
+                    .minByOrNull { Math.abs(it - k) }
+                val km = Math.round(cerca ?: k).toDouble()
+                salida += d to km
+                k = km + paso
+            }
+        }
+        return salida
+    }
+
+    /** Si arrancando desde esa parada viene un tramo largo sin estaciones: cuántos km son (0 = no). */
+    fun cargarEn(km: Double, huecos: List<Hueco>): Double =
+        huecos.firstOrNull { it.desdeKm > 0 && Math.abs(it.desdeKm - km) <= 15.0 }?.km ?: 0.0
+
     /** Cuántos días de manejo para hacer el camino sin pasar las horas máximas por día. */
     fun diasManejo(horasMapa: Double, horasMax: Int): Int {
         if (horasMapa <= 0) return 0
@@ -112,23 +145,37 @@ object ViajeRuta {
     }
 
     /** Resultado completo para la pantalla "La ruta". */
-    data class Plan(val etapas: List<String>, val huecos: List<Hueco>, val buscoEstaciones: Boolean)
+    data class Plan(val etapas: List<String>, val huecos: List<Hueco>, val buscoEstaciones: Boolean,
+                    val paradas: List<Parada> = emptyList(), val kmEstaciones: List<Double> = emptyList())
+
+    /** Pone nombre a las paradas para descansar. Llamar fuera del hilo principal. */
+    fun paradas(r: Ruta.Resultado, horasMax: Int, cadaHoras: Double, kmEstaciones: List<Double>, huecos: List<Hueco>): List<Parada> {
+        val pts = NaftaRuta.adelgazar(r.puntos, 1.0)
+        val acum = acumulado(pts)
+        val largo = acum.lastOrNull() ?: 0.0
+        return kmDescansos(r.kmIda, r.horasIda, diasManejo(r.horasIda, horasMax), cadaHoras, kmEstaciones).map { (d, km) ->
+            val nombre = if (largo > 0) lugar(puntoEnKm(pts, acum, km * largo / r.kmIda)) else ""
+            Parada(d, km, nombre.ifEmpty { "km ${km.toLong()}" }, cargarEn(km, huecos))
+        }
+    }
 
     /** Arma las paradas para dormir y los tramos largos sin nafta. Llamar fuera del hilo principal. */
-    fun planificar(r: Ruta.Resultado, horasMax: Int): Plan {
+    fun planificar(r: Ruta.Resultado, horasMax: Int, cadaHoras: Double = DESCANSO_HORAS): Plan {
         val pts = NaftaRuta.adelgazar(r.puntos, 1.0)
         val acum = acumulado(pts)
         val dias = diasManejo(r.horasIda, horasMax)
         val etapas = cortes(r.kmIda, dias).map { km -> lugar(puntoEnKm(pts, acum, km * (acum.lastOrNull() ?: 0.0) / r.kmIda)).ifEmpty { "km ${km.toLong()}" } }
         val estaciones = runCatching { estacionesEnRuta(r.puntos) }
-        val huecos = estaciones.getOrNull()?.let { est ->
-            val largo = acum.lastOrNull() ?: 0.0
-            val escala = if (largo > 0) r.kmIda / largo else 1.0
-            huecos(kmDeEstaciones(est, r.puntos).map { it * escala }, r.kmIda).take(4).map { (a, b) ->
+        val largo = acum.lastOrNull() ?: 0.0
+        val escala = if (largo > 0) r.kmIda / largo else 1.0
+        val kmEst = estaciones.getOrNull()?.let { kmDeEstaciones(it, r.puntos).map { k -> k * escala } }.orEmpty()
+        val huecos = estaciones.getOrNull()?.let {
+            huecos(kmEst, r.kmIda).take(4).map { (a, b) ->
                 val donde = if (a <= 0.0) "la salida" else lugar(puntoEnKm(pts, acum, a / escala)).ifEmpty { "el km ${a.toLong()}" }
                 Hueco(a, b, donde)
             }
         }.orEmpty()
-        return Plan(etapas, huecos, estaciones.isSuccess)
+        val paradas = runCatching { paradas(r, horasMax, cadaHoras, kmEst, huecos) }.getOrDefault(emptyList())
+        return Plan(etapas, huecos, estaciones.isSuccess, paradas, kmEst)
     }
 }

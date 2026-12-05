@@ -57,6 +57,8 @@ data class Vacaciones(
     val huecos: List<ViajeRuta.Hueco> = emptyList(),   // tramos largos sin estaciones de servicio (ida)
     val nochePaso: Double = 0.0,       // cuánto sale una noche de paso en el camino
     val fuera: Boolean = false,        // el destino queda fuera de Argentina (frontera, otra moneda)
+    val cadaHoras: Double = ViajeRuta.DESCANSO_HORAS,       // cada cuántas horas parar a descansar
+    val paradas: List<ViajeRuta.Parada> = emptyList(),      // dónde parar a descansar (ida)
 ) {
     /** El viaje (auto o avión), si está cargado. */
     val viaje: Viaje? get() = rubros.firstOrNull { it.viaje != null }?.viaje
@@ -127,6 +129,8 @@ data class Vacaciones(
         "hMax" to JsonPrimitive(horasMax), "hIda" to num(horasIda), "nPaso" to num(nochePaso), "fuera" to JsonPrimitive(fuera),
         "etapas" to JsonArray(etapas.map { JsonPrimitive(it) }),
         "huecos" to JsonArray(huecos.map { JsonObject(mapOf("a" to num(it.desdeKm), "b" to num(it.hastaKm), "l" to JsonPrimitive(it.lugar))) }),
+        "cada" to num(cadaHoras),
+        "paradas" to JsonArray(paradas.map { JsonObject(mapOf("d" to JsonPrimitive(it.dia), "k" to num(it.km), "l" to JsonPrimitive(it.lugar), "c" to num(it.cargar))) }),
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
             r.viaje?.let { put("viaje", it.aJson()) }
@@ -166,6 +170,8 @@ data class Vacaciones(
                 fuera = v["fuera"].verdadero(),
                 etapas = (v["etapas"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                 huecos = v.lista("huecos").map { ViajeRuta.Hueco(it["a"].num(), it["b"].num(), it["l"].texto() ?: "") },
+                cadaHoras = v["cada"].num().takeIf { it in 1.0..4.0 } ?: ViajeRuta.DESCANSO_HORAS,
+                paradas = v.lista("paradas").map { ViajeRuta.Parada(it["d"].num().toInt(), it["k"].num(), it["l"].texto() ?: "", it["c"].num()) },
             )
         }
     }

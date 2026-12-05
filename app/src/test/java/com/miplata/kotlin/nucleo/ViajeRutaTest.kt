@@ -84,4 +84,27 @@ class ViajeRutaTest {
         assertNull(v.mesesHasta("2027-02-01"))      // ya pasó
         assertNull(Vacaciones().mesesHasta("2026-12-05"))
     }
+
+    @Test fun paradasParaDescansar() {
+        // Luján de Cuyo → Las Grutas: 1264 km, 14,7 h de mapa, máximo 10 h por día = 2 días (duerme en el km 632)
+        val sin = ViajeRuta.kmDescansos(1264.0, 14.7, 2, 2.0)
+        assertEquals(listOf(1 to 172.0, 1 to 344.0, 1 to 516.0, 2 to 804.0, 2 to 976.0, 2 to 1148.0), sin)
+        // ninguna parada pegada a la noche ni a la llegada
+        assertTrue(sin.none { it.second in 560.0..700.0 || it.second > 1200.0 })
+        // con estaciones cerca, la parada se corre hasta la estación (y desde ahí cuenta la próxima)
+        val con = ViajeRuta.kmDescansos(1264.0, 14.7, 2, 2.0, listOf(160.0, 470.0, 900.0))
+        assertEquals(1 to 160.0, con[0]); assertEquals(1 to 332.0, con[1]); assertEquals(1 to 470.0, con[2])
+        // un viaje corto (2 h) no necesita parada; sin ruta, tampoco
+        assertTrue(ViajeRuta.kmDescansos(180.0, 2.0, 1).isEmpty())
+        assertTrue(ViajeRuta.kmDescansos(0.0, 0.0, 0).isEmpty())
+        // cada 3 h: menos paradas que cada 1½ h
+        assertTrue(ViajeRuta.kmDescansos(1264.0, 14.7, 2, 3.0).size < ViajeRuta.kmDescansos(1264.0, 14.7, 2, 1.5).size)
+    }
+
+    @Test fun avisaCargarAntesDeUnTramoLargo() {
+        val huecos = listOf(ViajeRuta.Hueco(0.0, 160.0, "la salida"), ViajeRuta.Hueco(610.0, 802.0, "Victorica"))
+        assertEquals(192.0, ViajeRuta.cargarEn(603.0, huecos), 0.01)
+        assertEquals(0.0, ViajeRuta.cargarEn(400.0, huecos), 0.01)
+        assertEquals(0.0, ViajeRuta.cargarEn(5.0, huecos), 0.01)   // el de la salida ya lo avisa la tarjeta de la nafta
+    }
 }

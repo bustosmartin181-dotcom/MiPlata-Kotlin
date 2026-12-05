@@ -84,6 +84,9 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var horasMax by remember { mutableIntStateOf(g.horasMax) }
     var etapas by remember { mutableStateOf(g.etapas) }
     var huecos by remember { mutableStateOf(g.huecos) }
+    var cadaHoras by remember { mutableStateOf(g.cadaHoras) }
+    var paradas by remember { mutableStateOf(g.paradas) }
+    var kmEst by remember { mutableStateOf<List<Double>>(emptyList()) }
     var fuera by remember { mutableStateOf(g.fuera) }
     var kml by remember { mutableStateOf(textoMonto(if (vjG.kmPorLitro > 0) vjG.kmPorLitro else Viaje.KML_DUNA).replace('.', ',')) }
     var precioLitro by remember { mutableStateOf(textoMonto(vjG.precioLitro)) }
@@ -126,7 +129,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             otros.filter { it.n.isNotBlank() || aNumero(it.m) > 0 }.map { Rubro(it.n.trim(), aNumero(it.m), it.d) }
         return Vacaciones(dias, rubros, imp, aparte, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, g.presupuesto,
             lugarDestino?.lat ?: 0.0, lugarDestino?.lon ?: 0.0, lugarDesde?.lat ?: 0.0, lugarDesde?.lon ?: 0.0, fechaIda, conMascota,
-            horasMax, if (enAuto) horasIda else 0.0, etapas, huecos, aNumero(nochePaso), fuera)
+            horasMax, if (enAuto) horasIda else 0.0, etapas, huecos, aNumero(nochePaso), fuera,
+            cadaHoras = cadaHoras, paradas = if (enAuto) paradas else emptyList())
     }
     val v = armar()
 
@@ -139,8 +143,9 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             r.onFailure { calculando = false; avisoRuta = (it.message ?: "No se pudo calcular la ruta") + ". Podés poner los km a mano."; return@launch }
             val res = r.getOrThrow()
             ruta = res; kmIda = res.kmIda; horasIda = res.horasIda
-            val plan = withContext(Dispatchers.IO) { runCatching { ViajeRuta.planificar(res, horasMax) }.getOrNull() }
+            val plan = withContext(Dispatchers.IO) { runCatching { ViajeRuta.planificar(res, horasMax, cadaHoras) }.getOrNull() }
             etapas = plan?.etapas.orEmpty(); huecos = plan?.huecos.orEmpty(); buscoEstaciones = plan?.buscoEstaciones == true
+            paradas = plan?.paradas.orEmpty(); kmEst = plan?.kmEstaciones.orEmpty()
             val pais = withContext(Dispatchers.IO) { Ruta.pais(res.hasta.lat, res.hasta.lon) }
             fuera = pais != null && pais != "AR"
             calculando = false
@@ -163,7 +168,14 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 val pts = NaftaRuta.adelgazar(res.puntos, 1.0); val acum = ViajeRuta.acumulado(pts)
                 ViajeRuta.lugar(ViajeRuta.puntoEnKm(pts, acum, km * (acum.lastOrNull() ?: 0.0) / res.kmIda)).ifEmpty { "km ${km.toLong()}" } } }
             etapas = e
+            paradas = withContext(Dispatchers.IO) { runCatching { ViajeRuta.paradas(res, h, cadaHoras, kmEst, huecos) }.getOrDefault(emptyList()) }
         }
+    }
+    /** Con otro rato entre descansos cambian solo las paradas. */
+    fun cambiarDescanso(c: Double) {
+        cadaHoras = c
+        val res = ruta ?: return
+        alcance.launch { paradas = withContext(Dispatchers.IO) { runCatching { ViajeRuta.paradas(res, horasMax, c, kmEst, huecos) }.getOrDefault(emptyList()) } }
     }
     LaunchedEffect(paso) { if (paso == 2 && enAuto && kmIda <= 0 && destino.isNotBlank() && !calculando) calcularRuta() }
 
@@ -263,6 +275,11 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(6, 8, 10, 12).forEach { h -> FilterChip(selected = horasMax == h, onClick = { cambiarHoras(h) }, label = { Text("$h h") }) }
                             }
+                            Text("Parar a descansar cada", fontSize = 13.sp, color = k.suave)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(1.5 to "1½ h", 2.0 to "2 h", 2.5 to "2½ h", 3.0 to "3 h").forEach { (c, t) ->
+                                    FilterChip(selected = cadaHoras == c, onClick = { cambiarDescanso(c) }, label = { Text(t) }) }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Contar la vuelta también", Modifier.weight(1f), color = k.texto)
                                 Switch(idaYVuelta, { idaYVuelta = it })
@@ -280,9 +297,16 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                             Column {
                                 Text("Día $d · ${paradas.getOrNull(d - 1) ?: ""} → $llega", fontWeight = FontWeight.SemiBold, color = k.texto)
                                 Text("≈ ${km(Math.round(tramo).toDouble())} km · " + if (d < v.diasManejoIda) "dormís en $llega" else "¡llegan!", fontSize = 13.sp, color = k.suave)
+                                paradas.filter { it.dia == d }.forEach { p ->
+                                    Text("☕ Parada en ${p.lugar} (km ${km(p.km)}): baño, café y estirar las piernas", fontSize = 13.sp, color = k.texto,
+                                        modifier = Modifier.padding(start = 8.dp, top = 2.dp))
+                                    if (p.cargar > 0) Text("⛽ Cargá acá aunque te sobre: siguen ${km(p.cargar)} km sin estaciones", fontSize = 12.sp,
+                                        color = k.naranja, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 26.dp))
+                                }
                             }
                         }
                         if (v.diasManejoIda == 1) Text("Se hace en un solo día de manejo.", fontSize = 12.sp, color = k.suave)
+                        if (paradas.isNotEmpty()) Text("Las paradas van cada ${horasTxt(cadaHoras)} de manejo, en una estación de servicio si hay alguna cerca. Si el que maneja tiene sueño, paren antes.", fontSize = 12.sp, color = k.suave)
                     }
                     if (kmIda > 0) Tarjeta(color = if (huecos.isNotEmpty()) k.naranja.copy(alpha = 0.12f) else k.tarjeta) {
                         Text("⛽ Dónde cargar nafta", fontWeight = FontWeight.Bold, color = k.texto)
