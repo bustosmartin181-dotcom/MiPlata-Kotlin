@@ -76,6 +76,7 @@ fun HojaAnotar(
     dictarAlAbrir: Boolean = false,
     montoInicial: String = "",
     notaInicial: String = "",
+    categoriaInicial: String? = null,
     taller: com.miplata.kotlin.nucleo.Taller = com.miplata.kotlin.nucleo.Taller(),
     tallerAlAbrir: Boolean = false,
     partesIniciales: Map<String, String> = emptyMap(),
@@ -87,7 +88,7 @@ fun HojaAnotar(
     var entrada by remember { mutableStateOf((editando?.amt ?: 0.0) < 0) }
     var monto by remember { mutableStateOf(editando?.let { val v = Math.abs(it.amt); if (v % 1.0 == 0.0) v.toLong().toString() else v.toString().replace('.', ',') } ?: montoInicial) }
     var nota by remember { mutableStateOf(editando?.note ?: notaInicial) }
-    var categoria by remember { mutableStateOf(editando?.cat) }
+    var categoria by remember { mutableStateOf(editando?.cat ?: categoriaInicial) }
     var devuelven by remember { mutableStateOf(editando?.dev == 1 || editando?.dev == 2) }
     var fecha by remember { mutableStateOf(editando?.date ?: hoy) }
     var efectivo by remember { mutableStateOf(editando?.extra?.get("med").texto() == com.miplata.kotlin.datos.MEDIO_EFECTIVO) }

@@ -1,0 +1,288 @@
+package com.miplata.kotlin.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.miplata.kotlin.datos.Almacen
+import com.miplata.kotlin.datos.NubeSuper
+import com.miplata.kotlin.nucleo.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/* 🛒 Lista del súper: "Para comprar" y "Hay en casa", compartida con Mariela.
+   En el súper vas tildando; con la foto del ticket se cargan los precios; al terminar, lo comprado pasa a "Hay en casa"
+   y (si querés) se anota el gasto con la ventanita de siempre. */
+
+private fun idNuevo() = System.currentTimeMillis().toString(36) + (1000..9999).random().toString(36)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) -> Unit, alCompartir: (String) -> Unit) {
+    val k = LocalColores.current
+    val ctx = LocalContext.current
+    val alcance = rememberCoroutineScope()
+    var s by remember { mutableStateOf(Super.desde(almacen.crudo)) }
+    var pestana by remember { mutableIntStateOf(if (Super.desde(almacen.crudo).paraComprar.isEmpty() && Super.desde(almacen.crudo).vivos.isNotEmpty()) 1 else 0) }
+    var texto by remember { mutableStateOf("") }
+    var nube by remember { mutableStateOf("") }               // estado de la sincronización con Mariela
+    var sincronizando by remember { mutableStateOf(false) }
+    var editando by remember { mutableStateOf<Producto?>(null) }
+    var leyendo by remember { mutableStateOf(false) }
+    var lectura by remember { mutableStateOf<LecturaTicket?>(null) }
+    var fallaFoto by remember { mutableStateOf<String?>(null) }
+    var totalTicket by remember { mutableStateOf<Double?>(null) }
+    var terminando by remember { mutableStateOf(false) }
+    var elegirFoto by remember { mutableStateOf(false) }
+
+    fun sincronizar() {
+        if (s.codigo.isBlank() || sincronizando) return
+        sincronizando = true
+        alcance.launch {
+            val r = runCatching { withContext(Dispatchers.IO) { NubeSuper.sincronizar(s) } }
+            sincronizando = false
+            r.onSuccess { nueva ->
+                /* lo que cambiaste mientras se sincronizaba no se pierde: de cada producto gana lo más nuevo */
+                val junta = s.juntar(nueva.productos)
+                s = junta; almacen.guardarSuper(junta)
+                nube = "✓ Al día con Mariela"
+                if (junta.productos != nueva.productos) sincronizar()
+            }.onFailure { nube = "Sin internet: se guarda en el teléfono y se comparte cuando haya señal" }
+        }
+    }
+    fun guardar(nueva: Super) { s = nueva; almacen.guardarSuper(nueva); sincronizar() }
+    fun ahora() = System.currentTimeMillis()
+
+    /* Mientras la lista está abierta, cada 15 segundos trae lo que anotó Mariela */
+    LaunchedEffect(s.codigo) { while (s.codigo.isNotBlank()) { sincronizar(); delay(15_000) } }
+
+    /* Foto del ticket: se lee en el teléfono, sin internet */
+    fun leerTicket(uri: android.net.Uri) {
+        leyendo = true
+        alcance.launch {
+            val r = runCatching { withContext(Dispatchers.IO) {
+                val piezas = com.miplata.kotlin.foto.LectorFoto.piezasTicket(ctx, uri)
+                LeerTicket.leer(piezas) to LeerTicket.renglones(piezas).joinToString("\n")
+            } }
+            leyendo = false
+            r.onSuccess { (l, crudo) ->
+                if (l.renglones.isEmpty()) fallaFoto = "No encontré productos con precio en la foto. Probá otra: derecha, con buena luz y que se vea toda la hoja.\n\n" + crudo.take(1500)
+                else { lectura = l; totalTicket = l.total }
+            }.onFailure { e -> fallaFoto = "No pude leer la foto (${e.javaClass.simpleName}). Probá de nuevo o desde la galería." }
+        }
+    }
+    val archivo = remember { java.io.File(ctx.cacheDir, "ticket.jpg") }
+    val uriFoto = remember { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".archivos", archivo) }
+    val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) leerTicket(uriFoto) }
+    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> if (u != null) leerTicket(u) }
+
+    Hoja(alCerrar, "🛒 Lista del súper", accion = {
+        if (s.codigo.isNotBlank()) IconButton(onClick = { sincronizar() }) {
+            if (sincronizando) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Outlined.Sync, "Actualizar", tint = k.verde)
+        }
+    }) {
+        /* Compartir con Mariela */
+        if (s.codigo.isBlank()) Tarjeta(color = k.verdeClaro) {
+            Text("👥 Compartila con Mariela", fontWeight = FontWeight.Bold, color = k.texto)
+            Text("Ella anota desde su teléfono lo que falta y vos lo ves acá al momento (y al revés).", fontSize = 13.sp, color = k.suave)
+            Button(onClick = {
+                val nueva = s.copy(codigo = Super.codigoNuevo()); guardar(nueva)
+                alCompartir("🛒 Nuestra lista del súper: anotá acá lo que falta en casa y lo veo en mi teléfono.\n" +
+                    "Abrí el link y en Chrome tocá ⋮ → \"Agregar a pantalla principal\" para tenerla como app:\n${NubeSuper.PAGINA}#${nueva.codigo}")
+            }, Modifier.fillMaxWidth()) { Text("Mandarle el link por WhatsApp") }
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (nube.isBlank()) "👥 Compartida con Mariela" else nube, Modifier.weight(1f), fontSize = 12.sp, color = k.suave)
+            TextButton(onClick = { alCompartir("🛒 Nuestra lista del súper:\n${NubeSuper.PAGINA}#${s.codigo}") }) { Text("Link", fontSize = 13.sp) }
+        }
+
+        /* Las dos solapas */
+        Row(Modifier.fillMaxWidth().background(k.linea, RoundedCornerShape(12.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Para comprar (${s.paraComprar.size})", "Hay en casa (${s.enCasa.size})").forEachIndexed { i, t ->
+                Box(Modifier.weight(1f).background(if (pestana == i) k.tarjeta else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
+                    .clickable { pestana = i }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text(t, fontWeight = if (pestana == i) FontWeight.Bold else FontWeight.Normal, color = if (pestana == i) k.texto else k.suave, fontSize = 14.sp)
+                }
+            }
+        }
+
+        if (pestana == 0) {
+            if (s.paraComprar.isEmpty()) Text("No falta nada. Cuando algo se termine, tocá \"Se acabó\" en Hay en casa o escribilo abajo.", color = k.suave, fontSize = 14.sp)
+            s.paraComprar.forEach { p ->
+                Row(Modifier.fillMaxWidth().clickable { guardar(s.tildar(p.id, !p.tilde, ahora())) }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(p.tilde, { guardar(s.tildar(p.id, it, ahora())) })
+                    Column(Modifier.weight(1f)) {
+                        Text(p.n, color = if (p.tilde) k.suave else k.texto, textDecoration = if (p.tilde) TextDecoration.LineThrough else null, fontSize = 16.sp)
+                        if (p.precio > 0) Text("≈ ${dinero(p.precio)} c/u", fontSize = 12.sp, color = k.suave)
+                    }
+                    Cantidad(p.comprar, p.unidad, { guardar(s.ponerComprar(p.id, it, ahora())) })
+                    IconButton(onClick = { editando = p }) { Icon(Icons.Outlined.MoreVert, "Más", tint = k.suave) }
+                }
+                HorizontalDivider(color = k.linea)
+            }
+        } else {
+            if (s.enCasa.isEmpty()) Text("Anotá lo que tenés en la alacena (ej.: \"arroz 2 paquetes\"). Cuando se termine, tocás \"Se acabó\".", color = k.suave, fontSize = 14.sp)
+            s.enCasa.forEach { p ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.n, Modifier.weight(1f).clickable { editando = p }, color = if (p.hay > 0) k.texto else k.suave, fontSize = 16.sp)
+                    Cantidad(p.hay, p.unidad, { guardar(s.ponerHay(p.id, it, ahora())) })
+                    if (!p.enLista) AssistChip(onClick = { guardar(s.seAcabo(p.id, ahora())) }, label = { Text("Se acabó", fontSize = 12.sp) },
+                        colors = AssistChipDefaults.assistChipColors(labelColor = k.naranja))
+                    else Text(" 🛒", fontSize = 16.sp)
+                }
+                HorizontalDivider(color = k.linea)
+            }
+        }
+
+        /* Agregar escribiendo (el teclado del teléfono tiene micrófono para dictar) */
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(texto, { texto = it }, Modifier.weight(1f), singleLine = true,
+                placeholder = { Text(if (pestana == 0) "Ej: azúcar 1 kg" else "Ej: arroz 2 paquetes") })
+            FilledTonalIconButton(onClick = {
+                if (texto.isNotBlank()) { guardar(if (pestana == 0) s.agregar(texto, ahora(), idNuevo()) else s.agregarEnCasa(texto, ahora(), idNuevo())); texto = "" }
+            }, Modifier.size(52.dp)) { Icon(Icons.Outlined.Add, "Agregar") }
+        }
+        val deSiempre = s.vivos.filter { it.siempre && !it.enLista }
+        if (pestana == 0 && deSiempre.isNotEmpty()) {
+            Text("De siempre", fontSize = 12.sp, color = k.suave)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                deSiempre.forEach { p -> SuggestionChip(onClick = { guardar(s.agregar(p.n, ahora(), p.id)) }, label = { Text("+ " + p.n) }) }
+            }
+        }
+
+        if (pestana == 0 && s.paraComprar.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = k.linea)
+            if (s.enChanguito.isNotEmpty() && s.totalEstimado > 0)
+                Text("En el changuito: ${s.enChanguito.size} · ≈ ${dinero(s.totalEstimado)}", color = k.suave, fontSize = 13.sp)
+            OutlinedButton(onClick = { elegirFoto = true }, Modifier.fillMaxWidth(), enabled = !leyendo) {
+                if (leyendo) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Leyendo el ticket…") }
+                else { Icon(Icons.Outlined.DocumentScanner, null); Spacer(Modifier.width(8.dp)); Text("Escanear ticket") }
+            }
+            Button(onClick = { terminando = true }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Check, null); Spacer(Modifier.width(8.dp)); Text("Terminé la compra") }
+        }
+    }
+
+    if (elegirFoto) AlertDialog(onDismissRequest = { elegirFoto = false }, title = { Text("Foto del ticket") },
+        text = { Text("Apoyá la hoja en la mesa, sacala derecha y con buena luz, que entre entera. Se lee en el teléfono, sin internet.") },
+        confirmButton = { TextButton(onClick = { elegirFoto = false; runCatching { camara.launch(uriFoto) } }) { Text("📷 Sacar foto") } },
+        dismissButton = { TextButton(onClick = { elegirFoto = false; galeria.launch("image/*") }) { Text("🖼️ De la galería") } })
+
+    fallaFoto?.let { m -> AlertDialog(onDismissRequest = { fallaFoto = null }, title = { Text("Ticket") }, text = { Text(m, fontSize = 13.sp) },
+        confirmButton = { TextButton(onClick = { fallaFoto = null }) { Text("Entendido") } },
+        dismissButton = { TextButton(onClick = { fallaFoto = null; alCompartir("Lo que leyó Mi plata del ticket:\n$m") }) { Text("Compartir") } }) }
+
+    lectura?.let { l -> DialogoTicket(l, s.vivos, alCerrar = { lectura = null }) { asignados, nuevos ->
+        val hoy = Fechas.hoy()
+        var n = s.aplicarTicket(asignados, hoy, ahora())
+        nuevos.forEach { (r, nombre) -> n = n.nuevoDelTicket(r, nombre, hoy, ahora(), idNuevo()) }
+        guardar(n); lectura = null
+    } }
+
+    editando?.let { p -> DialogoProducto(p, alCerrar = { editando = null },
+        alGuardar = { nombre, unidad, siempre -> guardar(s.renombrar(p.id, nombre, unidad, ahora()).deSiempre(p.id, siempre, ahora())); editando = null },
+        alSacar = if (p.enLista) ({ guardar(s.sacarDeLista(p.id, ahora())); editando = null }) else null,
+        alBorrar = { guardar(s.borrar(p.id, ahora())); editando = null }) }
+
+    if (terminando) {
+        val estimado = totalTicket ?: s.totalEstimado
+        var total by remember { mutableStateOf(if (estimado > 0) Math.round(estimado).toString() else "") }
+        AlertDialog(onDismissRequest = { terminando = false }, title = { Text("¿Terminaste la compra?") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (s.enChanguito.isEmpty()) "No tildaste nada todavía." else
+                    "Lo tildado (${s.enChanguito.size}) pasa a \"Hay en casa\". Lo que no tildaste queda en la lista para la próxima.", fontSize = 14.sp)
+                OutlinedTextField(total, { total = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Total del ticket") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+            } },
+            confirmButton = { TextButton(onClick = {
+                val t = aNumero(total); guardar(s.terminarCompra(ahora())); terminando = false; totalTicket = null
+                if (t > 0) alAnotarGasto(t)
+            }) { Text("Anotar el gasto") } },
+            dismissButton = { TextButton(onClick = { guardar(s.terminarCompra(ahora())); terminando = false; totalTicket = null }) { Text("Sin anotar") } })
+    }
+}
+
+/** − 2 paquetes + : tocando los botones cambia de a 1 (o de a medio si es por kilo). */
+@Composable
+private fun Cantidad(n: Double, unidad: String, alCambiar: (Double) -> Unit) {
+    val k = LocalColores.current
+    val paso = if (Super.normal(unidad) in setOf("kg", "kilo", "kilos", "l", "lt", "litro", "litros")) 0.5 else 1.0
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("−", Modifier.clickable { alCambiar((n - paso).coerceAtLeast(0.0)) }.padding(horizontal = 10.dp, vertical = 6.dp), color = k.verde, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(Super.cantidad(n) + if (unidad.isNotBlank()) " $unidad" else "", color = k.texto, fontSize = 14.sp)
+        Text("+", Modifier.clickable { alCambiar(n + paso) }.padding(horizontal = 10.dp, vertical = 6.dp), color = k.verde, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun DialogoProducto(p: Producto, alCerrar: () -> Unit, alGuardar: (String, String, Boolean) -> Unit, alSacar: (() -> Unit)?, alBorrar: () -> Unit) {
+    var nombre by remember { mutableStateOf(p.n) }
+    var unidad by remember { mutableStateOf(p.unidad) }
+    var siempre by remember { mutableStateOf(p.siempre) }
+    var borrar by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = alCerrar, title = { Text(p.n) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(nombre, { nombre = it }, label = { Text("Nombre") }, singleLine = true)
+            OutlinedTextField(unidad, { unidad = it }, label = { Text("Unidad (paquetes, kg, sachets…)") }, singleLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(siempre, { siempre = it }); Text("De siempre (atajo para sumarlo rápido)") }
+            if (p.precio > 0) Text("Último precio: ${dinero(p.precio)} c/u (${Fechas.diaYMes(p.fechaPrecio.ifBlank { Fechas.hoy() })})", fontSize = 13.sp)
+            alSacar?.let { TextButton(onClick = it) { Text("Sacar de la lista (no hace falta comprar)") } }
+            TextButton(onClick = { if (borrar) alBorrar() else borrar = true }) { Text(if (borrar) "Tocá otra vez para borrarlo" else "Borrar producto", color = LocalColores.current.rojo) }
+        } },
+        confirmButton = { TextButton(onClick = { alGuardar(nombre, unidad, siempre) }) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
+}
+
+/** Lo que leyó del ticket: cada renglón con el producto de tu lista que le corresponde (lo podés cambiar). */
+@Composable
+private fun DialogoTicket(l: LecturaTicket, productos: List<Producto>, alCerrar: () -> Unit,
+                          alConfirmar: (List<Pair<String, RenglonTicket>>, List<Pair<RenglonTicket, String>>) -> Unit) {
+    val k = LocalColores.current
+    val NINGUNO = "-"; val NUEVO = "+"
+    val eleccion = remember { mutableStateListOf<String>().apply { addAll(LeerTicket.emparejar(l.renglones, productos).map { it ?: NINGUNO }) } }
+    val suma = l.renglones.sumOf { it.precio }
+    AlertDialog(onDismissRequest = alCerrar, title = { Text("Lo que leí del ticket") },
+        text = { Column(Modifier.heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Revisá a qué producto de tu lista corresponde cada renglón. Lo que corrijas lo aprendo para la próxima.", fontSize = 13.sp, color = k.suave)
+            l.renglones.forEachIndexed { i, r ->
+                var menu by remember { mutableStateOf(false) }
+                Column(Modifier.fillMaxWidth().background(k.linea.copy(alpha = 0.4f), RoundedCornerShape(10.dp)).padding(8.dp)) {
+                    Row { Text(r.texto, Modifier.weight(1f), fontSize = 12.sp, color = k.suave)
+                        Text(dinero(r.precio) + if (r.cant != 1.0) " (${Super.cantidad(r.cant)})" else "", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = k.texto) }
+                    Box {
+                        val e = eleccion[i]
+                        Text(when (e) { NINGUNO -> "✖ No es de la lista"; NUEVO -> "➕ Agregar como nuevo"; else -> "✓ " + (productos.firstOrNull { it.id == e }?.n ?: "") } + "  ▾",
+                            Modifier.clickable { menu = true }.padding(vertical = 4.dp), color = if (e == NINGUNO) k.suave else k.verde, fontWeight = FontWeight.SemiBold)
+                        DropdownMenu(menu, { menu = false }) {
+                            productos.forEach { p -> DropdownMenuItem(text = { Text(p.n) }, onClick = { eleccion[i] = p.id; menu = false }) }
+                            DropdownMenuItem(text = { Text("➕ Agregar como nuevo") }, onClick = { eleccion[i] = NUEVO; menu = false })
+                            DropdownMenuItem(text = { Text("✖ No es de la lista") }, onClick = { eleccion[i] = NINGUNO; menu = false })
+                        }
+                    }
+                }
+            }
+            Text("Suma de los renglones: ${dinero(suma)}" + (l.total?.let { "\nTotal del ticket: ${dinero(it)}" } ?: ""), fontSize = 13.sp, color = k.texto)
+            if (l.total != null && Math.abs(l.total - suma) > 1) Text("⚠️ No coinciden: puede que algún renglón no se haya leído bien.", fontSize = 12.sp, color = k.naranja)
+        } },
+        confirmButton = { TextButton(onClick = {
+            val asignados = l.renglones.indices.filter { eleccion[it] != NINGUNO && eleccion[it] != NUEVO }.map { eleccion[it] to l.renglones[it] }
+            val nuevos = l.renglones.indices.filter { eleccion[it] == NUEVO }.map { l.renglones[it] to l.renglones[it].texto.lowercase().replaceFirstChar { c -> c.uppercase() } }
+            alConfirmar(asignados, nuevos)
+        }) { Text("Listo") } },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
+}

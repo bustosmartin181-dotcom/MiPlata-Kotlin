@@ -16,7 +16,14 @@ import java.util.concurrent.TimeUnit
 object LectorFoto {
     class ErrorLectura(mensaje: String, causa: Throwable?) : Exception(mensaje, causa)
 
-    fun piezas(ctx: Context, uri: Uri): List<LeerPlanilla.Pieza> {
+    fun piezas(ctx: Context, uri: Uri): List<LeerPlanilla.Pieza> =
+        cajas(ctx, uri).map { (t, b) -> LeerPlanilla.Pieza(t, b.exactCenterX(), b.exactCenterY()) }
+
+    /** 🛒 Para el ticket del súper: también hace falta el alto de cada palabra (para armar los renglones). */
+    fun piezasTicket(ctx: Context, uri: Uri): List<com.miplata.kotlin.nucleo.LeerTicket.Pieza> =
+        cajas(ctx, uri).map { (t, b) -> com.miplata.kotlin.nucleo.LeerTicket.Pieza(t, b.exactCenterX(), b.exactCenterY(), b.height().toFloat()) }
+
+    private fun cajas(ctx: Context, uri: Uri): List<Pair<String, android.graphics.Rect>> {
         val errores = mutableListOf<String>()
         /* 1) Como viene (respeta si la foto está girada) */
         runCatching { return leer(InputImage.fromFilePath(ctx, uri)) }.onFailure { errores += "archivo: " + detalle(it) }
@@ -30,12 +37,12 @@ object LectorFoto {
 
     private fun detalle(e: Throwable): String = (e.cause ?: e).let { c -> c.javaClass.simpleName + (c.message?.let { ": " + it.take(160) } ?: "") }
 
-    private fun leer(imagen: InputImage): List<LeerPlanilla.Pieza> {
+    private fun leer(imagen: InputImage): List<Pair<String, android.graphics.Rect>> {
         val lector = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             val texto = Tasks.await(lector.process(imagen), 60, TimeUnit.SECONDS)
             return texto.textBlocks.flatMap { it.lines }.flatMap { it.elements }.mapNotNull { e ->
-                e.boundingBox?.let { LeerPlanilla.Pieza(e.text, it.exactCenterX(), it.exactCenterY()) }
+                e.boundingBox?.let { e.text to it }
             }
         } finally { lector.close() }
     }

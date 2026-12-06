@@ -141,7 +141,7 @@ private fun BotonChico(icono: ImageVector, texto: String, activo: Boolean, color
 /** Fila de botones redondos, como los atajos del panel de Samsung. */
 @Composable
 fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit, alPlanes: () -> Unit, alIA: () -> Unit, alCompartir: () -> Unit,
-                   alCobrar: () -> Unit = {}) {
+                   alCobrar: () -> Unit = {}, alSuper: () -> Unit = {}) {
     val k = LocalColores.current
     Tarjeta {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -156,7 +156,8 @@ fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit,
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Atajo("Cobrar", Icons.Outlined.Paid, Color(0xFF25D366), Color.White, alCobrar)
-            Spacer(Modifier.width(92.dp)); Spacer(Modifier.width(92.dp))
+            Atajo("Lista del\nsúper", Icons.Outlined.ShoppingCart, Color(0xFFFFB300), Color.White, alSuper)
+            Spacer(Modifier.width(92.dp))
         }
     }
 }

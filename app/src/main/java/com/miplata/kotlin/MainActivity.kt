@@ -116,6 +116,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     var partesIni by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var queLlevoIni by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var notaIni by remember { mutableStateOf("") }
+    var catIni by remember { mutableStateOf<String?>(null) }
     /** Qué cosas del desayuno se están pagando (para marcarlas como pagadas al anotar). */
     var cosasEnPago by remember { mutableStateOf<Map<String, Map<String, Int>>?>(null) }
     /** Llena la ventanita con los pedidos de hoy: total y lo de cada uno. Con [cosas], solo esa parte de la compra. */
@@ -138,7 +139,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     fun abrirAnotar(dictar: Boolean = false) {
         editando = null; conDictado = dictar
         tallerAlAbrir = !dictar && taller.enVentana(Fechas.hoy(), horaAhora()) && almacen.estado?.demo != true
-        if (tallerAlAbrir) prepararPago() else { montoIni = ""; partesIni = emptyMap(); queLlevoIni = emptyMap(); notaIni = ""; cosasEnPago = null }
+        if (tallerAlAbrir) prepararPago() else { montoIni = ""; partesIni = emptyMap(); queLlevoIni = emptyMap(); notaIni = ""; catIni = null; cosasEnPago = null }
         hojaAbierta = true
     }
     /** Desayuno / merienda: pedidos, lista para comprar y "Ya pagué" */
@@ -441,7 +442,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         alAnotar = { abrirAnotar() },
                         alDictar = { abrirAnotar(dictar = true) },
                         taller = taller, alAnotarTaller = { abrirTaller() }, alGuardarTaller = { almacen.guardarTaller(it); vuelta++ },
-                        alPlanes = { pestana = Pestana.PLAN }, alCobrarSeccion = { hojaHoy = "cobrar" },
+                        alPlanes = { pestana = Pestana.PLAN }, alCobrarSeccion = { hojaHoy = "cobrar" }, alSuper = { hojaHoy = "super" },
                         editandoBloques = ordenandoBloques && !Demo.corriendo,
                         alEditarBloques = { ordenandoBloques = !ordenandoBloques },
                         alTerminarEdicion = { ordenandoBloques = false },
@@ -587,6 +588,13 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
             "resumen" -> HojaResumen(com.miplata.kotlin.exportar.Exportar.resumenTexto(estado, Fechas.hoy()), { hojaHoy = "" },
                 alCompartir = { compartirTexto(it) }, alWhatsApp = { compartirTexto(it, "com.whatsapp") },
                 alCopiar = { MercadoPago.copiar(ctx, "Resumen", it); aviso("Copiado") })
+            "super" -> HojaSuper(almacen, { hojaHoy = "" },
+                alAnotarGasto = { total ->
+                    hojaHoy = ""; editando = null; conDictado = false; tallerAlAbrir = false
+                    montoIni = textoMonto(total); notaIni = "Súper"; catIni = "Súper"
+                    partesIni = emptyMap(); queLlevoIni = emptyMap(); cosasEnPago = null; hojaAbierta = true
+                },
+                alCompartir = { compartirTexto(it, "com.whatsapp") })
             "cobrar" -> HojaCobrar(estado, taller, { hojaHoy = "" },
                 alAnotar = { m, monto, detalle ->
                     almacen.anotarTaller(Fechas.hoy(), 0.0, detalle, listOf(m to monto), mapOf(m.id to detalle), suelto = true)
@@ -691,7 +699,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
             }
         },
         taller = taller, tallerAlAbrir = tallerAlAbrir,
-        montoInicial = montoIni, partesIniciales = partesIni, queLlevo = queLlevoIni, notaInicial = notaIni,
+        montoInicial = montoIni, partesIniciales = partesIni, queLlevo = queLlevoIni, notaInicial = notaIni, categoriaInicial = if (editando == null) catIni else null,
         alBorrar = { id -> almacen.borrarMovimiento(id); hojaAbierta = false; vuelta++; aviso("Borrado") },
         alMarcarDevuelto = { id -> almacen.marcarDevuelto(id); hojaAbierta = false; vuelta++; aviso("Marcado como devuelto") },
         alCobrar = { mov, c -> hojaAbierta = false; cobrarDeuda(mov.id, mov.extra["tp"].texto(), false, mov.amt, c) },

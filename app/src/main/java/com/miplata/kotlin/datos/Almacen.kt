@@ -548,6 +548,8 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     /* ---------- Vacaciones y Mi aguinaldo (ventanitas dentro de Mi plata) ---------- */
 
     /** Guarda la simulación tal cual: no toca ningún número. */
+    /** 🛒 Lista del súper (no toca tus números: se guarda aparte dentro de la copia). */
+    fun guardarSuper(s: com.miplata.kotlin.nucleo.Super) = cambiar(moverCuenta = false) { this[com.miplata.kotlin.nucleo.Super.CLAVE] = s.aJson() }
     fun guardarVacaciones(v: com.miplata.kotlin.nucleo.Vacaciones) = cambiarCampo(com.miplata.kotlin.nucleo.Vacaciones.CLAVE, v.aJson())
 
     /** Carga las vacaciones como UN gasto importante del período (no se repite el mes que viene).

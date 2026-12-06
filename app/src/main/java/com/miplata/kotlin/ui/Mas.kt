@@ -67,6 +67,10 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.0" to listOf("🛒 Lista del súper (en Accesos rápidos de Hoy): \"Para comprar\" y \"Hay en casa\" con cantidades. Cuando algo se acaba, tocás \"Se acabó\" y pasa a la lista con lo que compraste la última vez (lo cambiás con − y +)",
+        "👥 Compartida con Mariela: le mandás el link por WhatsApp, ella lo guarda como app y los dos ven la misma lista al momento",
+        "📷 Escanear ticket: sacás foto a la hoja del súper, la app lee cada producto con su precio y lo une con tu lista (lo que corregís lo aprende)",
+        "✅ Terminé la compra: lo tildado pasa a \"Hay en casa\" y se abre la ventanita para anotar el gasto del súper con el total del ticket"),
     "12.9" to listOf("💰 Mis planes: en Editar elegís dónde guardás la plata del plan (ej. una cuenta \"Radiador\"). Al pagarlo sale de esa cuenta, y si lo descartás te pregunta si la devolvés a Mercado Pago",
         "🧾 Mis cuentas: la plata de los planes activos que todavía no pagaste ya no aparece como \"entrada que faltaba\""),
     "12.8" to listOf("🤖 IA: si un modelo de Gemini llegó a su límite gratis, la app prueba con los otros antes de rendirse (cada uno tiene su propio cupo)",
