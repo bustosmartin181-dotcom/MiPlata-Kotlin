@@ -97,6 +97,18 @@ data class Super(
         return copy(historial = historial + (id to nuevo))
     }
 
+    /** 📦 Para la mudanza a la app web "Súper de casa": todos los precios de cada producto (con el "último precio" de antes),
+        juntados con los que ya están en la nube (mismo día: queda el de la nube). Formato de la web: id → [[fecha, precio, u], ...] */
+    fun preciosParaWeb(remoto: JsonObject?): JsonObject {
+        val todo = linkedMapOf<String, MutableMap<String, JsonArray>>()
+        remoto?.forEach { (id, l) -> (l as? JsonArray)?.forEach { e -> (e as? JsonArray)?.getOrNull(0).texto()?.let { f -> todo.getOrPut(id) { linkedMapOf() }[f] = e as JsonArray } } }
+        productos.keys.forEach { id -> preciosDe(id).forEach { v ->
+            val m = todo.getOrPut(id) { linkedMapOf() }
+            if (v.fecha !in m) m[v.fecha] = JsonArray(listOf(JsonPrimitive(v.fecha), num(v.precio), JsonPrimitive(0)))
+        } }
+        return JsonObject(todo.filterValues { it.isNotEmpty() }.mapValues { (_, m) -> JsonArray(m.toSortedMap().values.toList().takeLast(40)) })
+    }
+
     /** Productos con precio conocido, para la pantalla "Mis precios". */
     val conPrecio get() = vivos.filter { preciosDe(it.id).isNotEmpty() }
 

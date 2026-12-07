@@ -156,7 +156,7 @@ fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit,
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Atajo("Cobrar", Icons.Outlined.Paid, Color(0xFF25D366), Color.White, alCobrar)
-            Atajo("Lista del\nsúper", Icons.Outlined.ShoppingCart, Color(0xFFFFB300), Color.White, alSuper)
+            Atajo("Súper\nde casa", Icons.Outlined.ShoppingCart, Color(0xFFFFB300), Color.White, alSuper)
             Spacer(Modifier.width(92.dp))
         }
     }

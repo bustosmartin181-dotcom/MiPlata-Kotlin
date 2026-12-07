@@ -63,4 +63,32 @@ object NubeSuper {
         }
         throw SinConexion("No pude guardar: la lista cambió muchas veces seguidas")
     }
+
+    /** 📦 Mudanza a la app web "Súper de casa": sube los productos y todos los precios guardados en el teléfono
+        (juntados con lo que ya hay en la nube) sin tocar la caja ni lo demás que anotaron en la web. Devuelve la lista con su código. */
+    fun mudar(local0: Super): Super {
+        val local = if (local0.codigo.isBlank()) local0.copy(codigo = Super.codigoNuevo()) else local0
+        repeat(4) {
+            val r = http.newCall(Request.Builder().url("$BASE${local.codigo}?key=$CLAVE_API").get().build()).execute()
+            val (campos, hora) = r.use {
+                if (it.code == 404) emptyMap<String, JsonElement>() to null
+                else if (!it.isSuccessful) throw SinConexion("Firebase respondió ${it.code}")
+                else Json.parseToJsonElement(it.body!!.string()).jsonObject.let { o -> (o["fields"]?.jsonObject ?: emptyMap()) to o["updateTime"]?.jsonPrimitive?.contentOrNull }
+            }
+            fun campo(k: String) = campos[k]?.jsonObject?.get("stringValue")?.jsonPrimitive?.contentOrNull?.let { t -> runCatching { Json.parseToJsonElement(t).jsonObject }.getOrNull() }
+            val junta = local.juntar(Super.productosDe(campo("p")))
+            val hp = junta.preciosParaWeb(campo("hp"))
+            val cuerpo = JsonObject(mapOf("fields" to JsonObject(mapOf(
+                "p" to JsonObject(mapOf("stringValue" to JsonPrimitive(junta.productosJson().toString()))),
+                "hp" to JsonObject(mapOf("stringValue" to JsonPrimitive(hp.toString())))))))
+            val condicion = if (hora == null) "currentDocument.exists=false" else "currentDocument.updateTime=$hora"
+            val w = http.newCall(Request.Builder().url("$BASE${local.codigo}?key=$CLAVE_API&updateMask.fieldPaths=p&updateMask.fieldPaths=hp&$condicion")
+                .patch(cuerpo.toString().toRequestBody(JSONT)).build()).execute()
+            w.use {
+                if (it.isSuccessful) return junta
+                if (it.code != 400 && it.code != 409 && it.code != 412) throw SinConexion("Firebase respondió ${it.code}")
+            }
+        }
+        throw SinConexion("No pude subir: la lista cambió muchas veces seguidas")
+    }
 }

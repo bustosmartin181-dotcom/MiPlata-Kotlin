@@ -67,6 +67,9 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.3" to listOf("🛒 La Lista del súper se mudó a una app aparte: \"Súper de casa\" (página web que se instala desde un link, la misma para vos y Mariela)",
+        "💰 Allá está la Caja del súper con la plata de los dos: las compras se descuentan de ahí, ya no de Mi plata",
+        "📦 En Accesos rápidos, \"Súper de casa\" pasa tus productos y precios guardados a la app nueva y la abre"),
     "13.2" to listOf("📈 Mis precios (en la Lista del súper): cada vez que escaneás el ticket, se guarda el precio de cada producto con la fecha. Así ves cuánto salía cada cosa el mes pasado",
         "↑↓ Al lado de cada producto, una flechita: en rojo si subió y en verde si bajó, comparado con el último precio del mes anterior",
         "🪟 Después de escanear salta una ventanita con los precios guardados y lo que subió o bajó",

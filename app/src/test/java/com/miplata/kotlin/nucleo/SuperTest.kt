@@ -191,4 +191,13 @@ class SuperTest {
         assertEquals(3600.0, s.costoLista, 0.0)
         assertEquals(1, s.sinPrecioEnLista)
     }
+
+    @Test fun mudanzaALaWeb_preciosEnElFormatoDeLaApp() {
+        var s = Super(productos = mapOf("v" to Producto("v", "Vino", precio = 3000.0, fechaPrecio = "2026-10-01"))).agregar("Leche", t(), "l")
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE", 1200.0)), "2026-11-05", t())
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE", 1300.0)), "2026-12-05", t())
+        val remoto = kotlinx.serialization.json.Json.parseToJsonElement("""{"l":[["2026-12-05",1350,99],["2026-12-20",1400,100]]}""") as kotlinx.serialization.json.JsonObject
+        val w = s.preciosParaWeb(remoto).toString()
+        assertEquals("""{"l":[["2026-11-05",1200,0],["2026-12-05",1350,99],["2026-12-20",1400,100]],"v":[["2026-10-01",3000,0]]}""", w)
+    }
 }
