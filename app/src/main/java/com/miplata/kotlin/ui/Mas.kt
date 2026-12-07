@@ -67,6 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.1" to listOf("📦 Lista del súper: cada producto dice cuántos hay y cómo viene: \"2 paquetes de 1 kg\", \"1 botella de 1,5 L\"; si no queda nada, \"No hay\"",
+        "✍️ Se entiende cómo lo escribas: \"arroz 2 paquetes de 1 kg\", \"arroz 1kg\" o \"2 arroz 1 kg\". En ⋮ editás \"Cómo viene\" y \"De cuánto\" por separado"),
     "13.0" to listOf("🛒 Lista del súper (en Accesos rápidos de Hoy): \"Para comprar\" y \"Hay en casa\" con cantidades. Cuando algo se acaba, tocás \"Se acabó\" y pasa a la lista con lo que compraste la última vez (lo cambiás con − y +)",
         "👥 Compartida con Mariela: le mandás el link por WhatsApp, ella lo guarda como app y los dos ven la misma lista al momento",
         "📷 Escanear ticket: sacás foto a la hoja del súper, la app lee cada producto con su precio y lo une con tu lista (lo que corregís lo aprende)",

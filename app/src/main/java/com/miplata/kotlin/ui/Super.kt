@@ -129,9 +129,9 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
                     Checkbox(p.tilde, { guardar(s.tildar(p.id, it, ahora())) })
                     Column(Modifier.weight(1f)) {
                         Text(p.n, color = if (p.tilde) k.suave else k.texto, textDecoration = if (p.tilde) TextDecoration.LineThrough else null, fontSize = 16.sp)
-                        if (p.precio > 0) Text("≈ ${dinero(p.precio)} c/u", fontSize = 12.sp, color = k.suave)
+                        Text(p.texto(p.comprar) + if (p.precio > 0) " · ≈ ${dinero(p.precio)} c/u" else "", fontSize = 12.sp, color = k.suave)
                     }
-                    Cantidad(p.comprar, p.unidad, { guardar(s.ponerComprar(p.id, it, ahora())) })
+                    Cantidad(p.comprar, p, { guardar(s.ponerComprar(p.id, it, ahora())) })
                     IconButton(onClick = { editando = p }) { Icon(Icons.Outlined.MoreVert, "Más", tint = k.suave) }
                 }
                 HorizontalDivider(color = k.linea)
@@ -140,8 +140,11 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
             if (s.enCasa.isEmpty()) Text("Anotá lo que tenés en la alacena (ej.: \"arroz 2 paquetes\"). Cuando se termine, tocás \"Se acabó\".", color = k.suave, fontSize = 14.sp)
             s.enCasa.forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.n, Modifier.weight(1f).clickable { editando = p }, color = if (p.hay > 0) k.texto else k.suave, fontSize = 16.sp)
-                    Cantidad(p.hay, p.unidad, { guardar(s.ponerHay(p.id, it, ahora())) })
+                    Column(Modifier.weight(1f).clickable { editando = p }) {
+                        Text(p.n, color = if (p.hay > 0) k.texto else k.suave, fontSize = 16.sp)
+                        Text(p.texto(p.hay), fontSize = 12.sp, color = k.suave)
+                    }
+                    Cantidad(p.hay, p, { guardar(s.ponerHay(p.id, it, ahora())) })
                     if (!p.enLista) AssistChip(onClick = { guardar(s.seAcabo(p.id, ahora())) }, label = { Text("Se acabó", fontSize = 12.sp) },
                         colors = AssistChipDefaults.assistChipColors(labelColor = k.naranja))
                     else Text(" 🛒", fontSize = 16.sp)
@@ -153,7 +156,7 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
         /* Agregar escribiendo (el teclado del teléfono tiene micrófono para dictar) */
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(texto, { texto = it }, Modifier.weight(1f), singleLine = true,
-                placeholder = { Text(if (pestana == 0) "Ej: azúcar 1 kg" else "Ej: arroz 2 paquetes") })
+                placeholder = { Text(if (pestana == 0) "Ej: arroz 2 paquetes de 1 kg" else "Ej: aceite 1 botella de 1,5 L") })
             FilledTonalIconButton(onClick = {
                 if (texto.isNotBlank()) { guardar(if (pestana == 0) s.agregar(texto, ahora(), idNuevo()) else s.agregarEnCasa(texto, ahora(), idNuevo())); texto = "" }
             }, Modifier.size(52.dp)) { Icon(Icons.Outlined.Add, "Agregar") }
@@ -195,7 +198,7 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
     } }
 
     editando?.let { p -> DialogoProducto(p, alCerrar = { editando = null },
-        alGuardar = { nombre, unidad, siempre -> guardar(s.renombrar(p.id, nombre, unidad, ahora()).deSiempre(p.id, siempre, ahora())); editando = null },
+        alGuardar = { nombre, envase, tam, siempre -> guardar(s.renombrar(p.id, nombre, envase, tam, ahora()).deSiempre(p.id, siempre, ahora())); editando = null },
         alSacar = if (p.enLista) ({ guardar(s.sacarDeLista(p.id, ahora())); editando = null }) else null,
         alBorrar = { guardar(s.borrar(p.id, ahora())); editando = null }) }
 
@@ -219,32 +222,35 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
 
 /** − 2 paquetes + : tocando los botones cambia de a 1 (o de a medio si es por kilo). */
 @Composable
-private fun Cantidad(n: Double, unidad: String, alCambiar: (Double) -> Unit) {
+private fun Cantidad(n: Double, p: Producto, alCambiar: (Double) -> Unit) {
     val k = LocalColores.current
-    val paso = if (Super.normal(unidad) in setOf("kg", "kilo", "kilos", "l", "lt", "litro", "litros")) 0.5 else 1.0
+    val paso = if (Super.normal(p.unidad) in setOf("kg", "kilo", "kilos", "l", "lt", "litro", "litros")) 0.5 else 1.0
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("−", Modifier.clickable { alCambiar((n - paso).coerceAtLeast(0.0)) }.padding(horizontal = 10.dp, vertical = 6.dp), color = k.verde, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(Super.cantidad(n) + if (unidad.isNotBlank()) " $unidad" else "", color = k.texto, fontSize = 14.sp)
+        Text(Super.cantidad(n), Modifier.widthIn(min = 18.dp), color = k.texto, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text("+", Modifier.clickable { alCambiar(n + paso) }.padding(horizontal = 10.dp, vertical = 6.dp), color = k.verde, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun DialogoProducto(p: Producto, alCerrar: () -> Unit, alGuardar: (String, String, Boolean) -> Unit, alSacar: (() -> Unit)?, alBorrar: () -> Unit) {
+private fun DialogoProducto(p: Producto, alCerrar: () -> Unit, alGuardar: (String, String, String, Boolean) -> Unit, alSacar: (() -> Unit)?, alBorrar: () -> Unit) {
     var nombre by remember { mutableStateOf(p.n) }
-    var unidad by remember { mutableStateOf(p.unidad) }
+    var envase by remember { mutableStateOf(p.unidad) }
+    var tam by remember { mutableStateOf(p.tam) }
     var siempre by remember { mutableStateOf(p.siempre) }
     var borrar by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = alCerrar, title = { Text(p.n) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(nombre, { nombre = it }, label = { Text("Nombre") }, singleLine = true)
-            OutlinedTextField(unidad, { unidad = it }, label = { Text("Unidad (paquetes, kg, sachets…)") }, singleLine = true)
+            OutlinedTextField(envase, { envase = it }, label = { Text("Cómo viene (paquete, botella, sachet…)") }, singleLine = true)
+            OutlinedTextField(tam, { tam = it }, label = { Text("De cuánto (1 kg, 500 g, 1,5 L…)") }, singleLine = true)
+            Text("Se ve así: " + Super.textoCantidad(2.0, Super.singular(envase), Super.tamano(tam) ?: tam.trim()), fontSize = 13.sp, color = LocalColores.current.suave)
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(siempre, { siempre = it }); Text("De siempre (atajo para sumarlo rápido)") }
             if (p.precio > 0) Text("Último precio: ${dinero(p.precio)} c/u (${Fechas.diaYMes(p.fechaPrecio.ifBlank { Fechas.hoy() })})", fontSize = 13.sp)
             alSacar?.let { TextButton(onClick = it) { Text("Sacar de la lista (no hace falta comprar)") } }
             TextButton(onClick = { if (borrar) alBorrar() else borrar = true }) { Text(if (borrar) "Tocá otra vez para borrarlo" else "Borrar producto", color = LocalColores.current.rojo) }
         } },
-        confirmButton = { TextButton(onClick = { alGuardar(nombre, unidad, siempre) }) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = { alGuardar(nombre, envase, tam, siempre) }) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
 }
 

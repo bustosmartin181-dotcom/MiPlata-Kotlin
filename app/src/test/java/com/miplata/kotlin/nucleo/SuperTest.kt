@@ -8,12 +8,35 @@ class SuperTest {
     private var reloj = 1000L
     private fun t() = ++reloj
 
+    private fun q(t: String) = Super.interpretar(t).let { listOf(it.nombre, it.cant, it.envase, it.tam) }
+
     @Test fun interpretaLoQueEscribis() {
-        assertEquals(Triple("Azúcar", 1.0, "kg"), Super.interpretar("azúcar 1 kg"))
-        assertEquals(Triple("Leche", 3.0, null), Super.interpretar("3 leche"))
-        assertEquals(Triple("Yerba", null, null), Super.interpretar("yerba"))
-        assertEquals(Triple("Fideos", 2.0, "paquetes"), Super.interpretar("2 paquetes fideos"))
-        assertEquals(Triple("Papas", 1.5, null), Super.interpretar("papas 1,5"))
+        assertEquals(listOf("Arroz", 2.0, "paquete", "1 kg"), q("arroz 2 paquetes de 1 kg"))
+        assertEquals(listOf("Arroz", null, null, "1 kg"), q("arroz 1kg"))
+        assertEquals(listOf("Arroz", 2.0, null, "1 kg"), q("2 arroz 1 kg"))
+        assertEquals(listOf("Leche", 3.0, null, null), q("3 leche"))
+        assertEquals(listOf("Aceite", 1.0, "botella", "1,5 L"), q("aceite 1 botella de 1,5 L"))
+        assertEquals(listOf("Fideos", 2.0, "paquete", null), q("2 paquetes de fideos"))
+        assertEquals(listOf("Yerba", null, null, "500 g"), q("yerba 500gr"))
+        assertEquals(listOf("Arroz tío Carlos", null, null, "1 kg"), q("Arroz tío Carlos 1kg"))
+    }
+
+    @Test fun seMuestraClaro() {
+        assertEquals("2 paquetes de 1 kg", Super.textoCantidad(2.0, "paquete", "1 kg"))
+        assertEquals("1 paquete de 1 kg", Super.textoCantidad(1.0, "paquete", "1 kg"))
+        assertEquals("2 × 1 kg", Super.textoCantidad(2.0, "", "1 kg"))
+        assertEquals("1 kg", Super.textoCantidad(1.0, "", "1 kg"))
+        assertEquals("3 sachets de 1 L", Super.textoCantidad(3.0, "sachet", "1 L"))
+        assertEquals("3", Super.textoCantidad(3.0, "", ""))
+        assertEquals("No hay", Super.textoCantidad(0.0, "paquete", "1 kg"))
+    }
+
+    @Test fun loGuardadoAntesSeAcomoda() {
+        assertEquals("" to "1 kg", Super.acomodar("1kg", ""))          // el "0 1kg" de la captura
+        assertEquals("paquete" to "", Super.acomodar("paquetes", ""))
+        assertEquals("paquete" to "1 kg", Super.acomodar("paquetes de 1kg", ""))
+        val p = Producto.desde("a", kotlinx.serialization.json.buildJsonObject { put("n", kotlinx.serialization.json.JsonPrimitive("Arroz")); put("un", kotlinx.serialization.json.JsonPrimitive("1kg")) })
+        assertEquals("No hay", p.texto(0.0)); assertEquals("2 × 1 kg", p.texto(2.0))
     }
 
     @Test fun seAcaboPideLoQueCompraste_ytuElegisCuanto() {
@@ -86,7 +109,7 @@ class SuperTest {
         assertTrue("leche ls ent sachet 1l" in s.productos["l"]!!.alias)
         // la próxima vez lo reconoce por lo aprendido aunque el nombre no se parezca
         val r2 = RenglonTicket("LECHE LS ENT SACHET 1L", 3900.0, 3.0)
-        val s2 = s.renombrar("l", "La Serenísima", "", t())
+        val s2 = s.renombrar("l", "La Serenísima", "", "", t())
         assertEquals(listOf("l"), LeerTicket.emparejar(listOf(r2), s2.vivos))
     }
 

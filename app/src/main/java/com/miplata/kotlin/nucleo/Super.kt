@@ -11,7 +11,8 @@ data class Producto(
     val id: String,
     val n: String,
     val hay: Double = 0.0,          // cuánto hay en casa
-    val unidad: String = "",        // "paquetes", "kg", "sachets"...
+    val unidad: String = "",        // cómo viene: "paquete", "botella", "sachet" (en singular; vacío = suelto)
+    val tam: String = "",           // de cuánto es cada uno: "1 kg", "500 g", "1,5 L" (vacío = no importa)
     val comprar: Double = 0.0,      // > 0: está en "Para comprar" (cuántos)
     val tilde: Boolean = false,     // ya está en el changuito
     val ult: Double = 0.0,          // cuánto compraste la última vez (se propone cuando se acaba)
@@ -24,16 +25,23 @@ data class Producto(
 ) {
     val enLista get() = !borrado && comprar > 0
     fun aJson(): JsonObject = JsonObject(buildMap {
-        put("n", JsonPrimitive(n)); put("h", num(hay)); put("un", JsonPrimitive(unidad)); put("c", num(comprar))
+        put("n", JsonPrimitive(n)); put("h", num(hay)); put("un", JsonPrimitive(unidad)); put("tm", JsonPrimitive(tam)); put("c", num(comprar))
         put("t", JsonPrimitive(tilde)); put("ul", num(ult)); put("pr", num(precio)); put("fp", JsonPrimitive(fechaPrecio))
         put("s", JsonPrimitive(siempre)); put("al", JsonArray(alias.map { JsonPrimitive(it) })); put("u", JsonPrimitive(u))
         if (borrado) put("x", JsonPrimitive(true))
     })
 
+    /** "2 paquetes de 1 kg", "1 botella de 1,5 L", "2 × 1 kg", "3"; con 0: "No hay". */
+    fun texto(n: Double): String = Super.textoCantidad(n, unidad, tam)
+
     companion object {
-        fun desde(id: String, o: JsonObject) = Producto(id, o["n"].texto() ?: "", o["h"].num(), o["un"].texto() ?: "", o["c"].num(),
-            o["t"].verdadero(), o["ul"].num(), o["pr"].num(), o["fp"].texto() ?: "", o["s"].verdadero(),
-            (o["al"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }, o["u"].num().toLong(), o["x"].verdadero())
+        fun desde(id: String, o: JsonObject): Producto {
+            /* Datos de antes (una sola "unidad"): si era un tamaño ("1kg", "500 g") pasa a "de cuánto"; los envases quedan en singular */
+            val (un, tm) = Super.acomodar(o["un"].texto() ?: "", o["tm"].texto() ?: "")
+            return Producto(id = id, n = o["n"].texto() ?: "", hay = o["h"].num(), unidad = un, tam = tm, comprar = o["c"].num(),
+                tilde = o["t"].verdadero(), ult = o["ul"].num(), precio = o["pr"].num(), fechaPrecio = o["fp"].texto() ?: "", siempre = o["s"].verdadero(),
+                alias = (o["al"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }, u = o["u"].num().toLong(), borrado = o["x"].verdadero())
+        }
     }
 }
 
@@ -58,21 +66,21 @@ data class Super(
 
     /** "azúcar 1 kg", "2 leche", "yerba" → a "Para comprar". Si ya existe, se le pone esa cantidad. */
     fun agregar(texto: String, ahora: Long, nuevoId: String): Super {
-        val (nombre, cant, unidad) = Super.interpretar(texto)
-        if (nombre.isBlank()) return this
-        val ya = buscar(nombre)
-        return if (ya != null) poner(ya.copy(comprar = cant ?: ya.ult.takeIf { it > 0 } ?: 1.0,
-            unidad = unidad ?: ya.unidad, tilde = false), ahora)
-        else poner(Producto(nuevoId, nombre, comprar = cant ?: 1.0, unidad = unidad ?: ""), ahora)
+        val q = Super.interpretar(texto)
+        if (q.nombre.isBlank()) return this
+        val ya = buscar(q.nombre)
+        return if (ya != null) poner(ya.copy(comprar = q.cant ?: ya.ult.takeIf { it > 0 } ?: 1.0,
+            unidad = q.envase ?: ya.unidad, tam = q.tam ?: ya.tam, tilde = false), ahora)
+        else poner(Producto(nuevoId, q.nombre, comprar = q.cant ?: 1.0, unidad = q.envase ?: "", tam = q.tam ?: ""), ahora)
     }
 
     /** "arroz 2 paquetes" en "Hay en casa": cuánto hay (si no decís, 1). */
     fun agregarEnCasa(texto: String, ahora: Long, nuevoId: String): Super {
-        val (nombre, cant, unidad) = Super.interpretar(texto)
-        if (nombre.isBlank()) return this
-        val ya = buscar(nombre)
-        return if (ya != null) poner(ya.copy(hay = cant ?: 1.0, unidad = unidad ?: ya.unidad), ahora)
-        else poner(Producto(nuevoId, nombre, hay = cant ?: 1.0, unidad = unidad ?: ""), ahora)
+        val q = Super.interpretar(texto)
+        if (q.nombre.isBlank()) return this
+        val ya = buscar(q.nombre)
+        return if (ya != null) poner(ya.copy(hay = q.cant ?: 1.0, unidad = q.envase ?: ya.unidad, tam = q.tam ?: ya.tam), ahora)
+        else poner(Producto(nuevoId, q.nombre, hay = q.cant ?: 1.0, unidad = q.envase ?: "", tam = q.tam ?: ""), ahora)
     }
 
     /** Se acabó en casa: pasa a "Para comprar" con lo que compraste la última vez (o 1). */
@@ -81,7 +89,8 @@ data class Super(
     fun ponerComprar(id: String, cant: Double, ahora: Long) = cambiar(id, ahora) { it.copy(comprar = cant.coerceAtLeast(0.0), tilde = it.tilde && cant > 0) }
     fun tildar(id: String, si: Boolean, ahora: Long) = cambiar(id, ahora) { it.copy(tilde = si) }
     fun deSiempre(id: String, si: Boolean, ahora: Long) = cambiar(id, ahora) { it.copy(siempre = si) }
-    fun renombrar(id: String, nombre: String, unidad: String, ahora: Long) = cambiar(id, ahora) { it.copy(n = nombre.trim().ifBlank { it.n }, unidad = unidad.trim()) }
+    fun renombrar(id: String, nombre: String, envase: String, tam: String, ahora: Long) = cambiar(id, ahora) {
+        it.copy(n = nombre.trim().ifBlank { it.n }, unidad = Super.singular(envase.trim()), tam = Super.tamano(tam) ?: tam.trim()) }
     fun borrar(id: String, ahora: Long) = cambiar(id, ahora) { it.copy(borrado = true) }
     fun sacarDeLista(id: String, ahora: Long) = cambiar(id, ahora) { it.copy(comprar = 0.0, tilde = false) }
 
@@ -140,26 +149,89 @@ data class Super(
             return sb.toString().trim()
         }
 
-        private val UNIDADES = setOf("kg", "kilo", "kilos", "g", "gr", "gramos", "l", "lt", "litro", "litros", "ml", "cc",
-            "paquete", "paquetes", "paq", "sachet", "sachets", "botella", "botellas", "lata", "latas", "caja", "cajas",
-            "frasco", "frascos", "docena", "docenas", "unidad", "unidades", "u", "bolsa", "bolsas", "rollo", "rollos", "pack", "packs")
+        /** Cómo viene (singular → plural). */
+        val ENVASES = linkedMapOf("paquete" to "paquetes", "botella" to "botellas", "sachet" to "sachets", "lata" to "latas", "caja" to "cajas",
+            "frasco" to "frascos", "bolsa" to "bolsas", "docena" to "docenas", "rollo" to "rollos", "pack" to "packs", "unidad" to "unidades",
+            "sobre" to "sobres", "pote" to "potes", "bidon" to "bidones", "maple" to "maples", "atado" to "atados", "tubo" to "tubos", "barra" to "barras")
+        private val ABREV_ENVASE = mapOf("paq" to "paquete", "u" to "unidad", "un" to "unidad", "uni" to "unidad", "bot" to "botella")
+        /** Medidas: lo que se escribe → cómo se muestra. */
+        private val MEDIDAS = mapOf("kg" to "kg", "kgs" to "kg", "kilo" to "kg", "kilos" to "kg", "k" to "kg",
+            "g" to "g", "gr" to "g", "grs" to "g", "gramo" to "g", "gramos" to "g",
+            "l" to "L", "lt" to "L", "lts" to "L", "litro" to "L", "litros" to "L", "ml" to "ml", "cc" to "ml", "cm3" to "ml")
 
-        /** "azúcar 1 kg" → (Azúcar, 1, kg); "2 leches" → (Leches, 2, null); "yerba" → (Yerba, null, null) */
-        fun interpretar(texto: String): Triple<String, Double?, String?> {
+        data class Pedido(val nombre: String, val cant: Double?, val envase: String?, val tam: String?)
+
+        /** "paquetes" → "paquete", "paq" → "paquete"; lo que no conoce queda como está. */
+        fun singular(t: String): String {
+            val n = normal(t); if (n.isEmpty()) return ""
+            ABREV_ENVASE[n]?.let { return it }
+            if (n in ENVASES) return n
+            ENVASES.entries.firstOrNull { it.value == n }?.let { return it.key }
+            return t.trim().lowercase()
+        }
+        private fun esEnvase(t: String) = normal(t).let { it in ENVASES || it in ENVASES.values || it in ABREV_ENVASE }
+        private fun numero(t: String) = t.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 10000 }
+
+        /** "1kg", "1 kg", "500gr", "1,5 L" → "1 kg", "500 g", "1,5 L". null si no es un tamaño. */
+        fun tamano(t: String): String? {
+            val x = t.trim().lowercase().replace(" ", "")
+            if (x.isEmpty()) return null
+            val corte = x.indexOfFirst { !(it.isDigit() || it == ',' || it == '.') }
+            if (corte <= 0) return null
+            val v = numero(x.substring(0, corte)) ?: return null
+            val m = MEDIDAS[x.substring(corte)] ?: return null
+            return cantidad(v) + " " + m
+        }
+
+        /** Para datos guardados antes: separa envase y tamaño. */
+        fun acomodar(un: String, tm: String): Pair<String, String> {
+            if (tm.isNotBlank()) return singular(un) to tm
+            tamano(un)?.let { return "" to it }
+            /* "paquetes de 1kg" */
+            val pal = un.trim().split(' ').filter { it.isNotBlank() }
+            if (pal.isNotEmpty() && esEnvase(pal[0])) { val resto = pal.drop(1).filter { normal(it) != "de" }.joinToString(" "); tamano(resto)?.let { return singular(pal[0]) to it } }
+            return singular(un) to ""
+        }
+
+        /** Lo que escribís (o dictás) → nombre, cuántos, cómo viene y de cuánto.
+            "arroz 2 paquetes de 1 kg", "arroz 1kg", "2 arroz 1 kg", "3 leche", "aceite botella 1,5 L" */
+        fun interpretar(texto: String): Pedido {
             val pal = texto.trim().split(' ', '\t').filter { it.isNotBlank() }.toMutableList()
-            var cant: Double? = null; var unidad: String? = null
-            fun numero(t: String) = t.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 1000 }
-            /* número al final ("azúcar 1 kg" / "azúcar 2") */
-            if (pal.size >= 3 && numero(pal[pal.size - 2]) != null && Super.normal(pal.last()) in UNIDADES) {
-                unidad = pal.removeAt(pal.size - 1); cant = numero(pal.removeAt(pal.size - 1))
-            } else if (pal.size >= 2 && numero(pal.last()) != null) cant = numero(pal.removeAt(pal.size - 1))
-            /* número al principio ("2 leche", "2 kg papa") */
-            else if (pal.size >= 2 && numero(pal.first()) != null) {
-                cant = numero(pal.removeAt(0))
-                if (pal.size >= 2 && Super.normal(pal.first()) in UNIDADES) unidad = pal.removeAt(0)
+            var tam: String? = null; var envase: String? = null; var cant: Double? = null
+            /* 1) el tamaño: "1kg" junto, o "1 kg" separado (y el "de" de antes, si hay) */
+            var i = 0
+            while (i < pal.size && tam == null) {
+                val junto = tamano(pal[i])
+                val separado = if (i + 1 < pal.size && numero(pal[i]) != null && normal(pal[i + 1]) in MEDIDAS) tamano(pal[i] + pal[i + 1]) else null
+                when {
+                    junto != null -> { tam = junto; pal.removeAt(i) }
+                    separado != null -> { tam = separado; pal.removeAt(i); pal.removeAt(i) }
+                    else -> i++
+                }
+                if (tam != null && i > 0 && normal(pal.getOrNull(i - 1) ?: "") == "de") { pal.removeAt(i - 1) }
             }
+            /* 2) cómo viene: "paquete(s)", "botella"... */
+            val iEnv = pal.indexOfFirst { esEnvase(it) }
+            if (iEnv >= 0 && pal.size > 1) {
+                envase = singular(pal.removeAt(iEnv))
+                if (iEnv < pal.size && normal(pal[iEnv]) == "de" && iEnv > 0) pal.removeAt(iEnv)   // "2 paquetes de arroz"
+            }
+            /* 3) cuántos: un número suelto al principio o al final */
+            if (pal.size >= 2 && numero(pal.first()) != null) cant = numero(pal.removeAt(0))
+            else if (pal.size >= 2 && numero(pal.last()) != null) cant = numero(pal.removeAt(pal.size - 1))
             val nombre = pal.joinToString(" ").replaceFirstChar { it.uppercase() }
-            return Triple(nombre, cant, unidad)
+            return Pedido(nombre, cant, envase, tam)
+        }
+
+        /** "2 paquetes de 1 kg", "1 botella de 1,5 L", "2 × 1 kg", "1 kg", "3"; con 0: "No hay". */
+        fun textoCantidad(n: Double, envase: String, tam: String): String {
+            if (n <= 0) return "No hay"
+            val c = cantidad(n)
+            return when {
+                envase.isNotBlank() -> "$c " + (if (n == 1.0) envase else ENVASES[envase] ?: (envase + "s")) + (if (tam.isNotBlank()) " de $tam" else "")
+                tam.isNotBlank() -> if (n == 1.0) tam else "$c × $tam"
+                else -> c
+            }
         }
 
         /** 1 → "1", 1.5 → "1,5" */
