@@ -45,17 +45,64 @@ data class Producto(
     }
 }
 
+/** 📈 Un precio visto en un ticket: fecha (aaaa-mm-dd) y cuánto salía cada uno. */
+data class PrecioVisto(val fecha: String, val precio: Double)
+
+/** Cómo cambió un precio contra el último del mes anterior (o de antes). */
+data class CambioPrecio(val antes: PrecioVisto, val ahora: PrecioVisto) {
+    /** +8 = subió 8 %; −5 = bajó 5 %. */
+    val porcentaje get() = if (antes.precio > 0) (ahora.precio - antes.precio) / antes.precio * 100 else 0.0
+    val subio get() = porcentaje >= 0.5
+    val bajo get() = porcentaje <= -0.5
+}
+
 data class Super(
     val productos: Map<String, Producto> = emptyMap(),
     /** Código de la casa (el mismo en el teléfono de Mariela). Vacío = la lista no se comparte. */
     val codigo: String = "",
+    /** 📈 Mis precios: todos los precios de cada producto que fueron saliendo en los tickets.
+        Queda solo en tu teléfono (no viaja a la lista de Mariela, así ella no lo pisa). */
+    val historial: Map<String, List<PrecioVisto>> = emptyMap(),
 ) {
     val vivos get() = productos.values.filter { !it.borrado }.sortedBy { Super.normal(it.n) }
     val paraComprar get() = vivos.filter { it.enLista }
     val enCasa get() = vivos.filter { !it.enLista || it.hay > 0 }
     val enChanguito get() = paraComprar.filter { it.tilde }
 
-    fun aJson(): JsonObject = JsonObject(mapOf("p" to productosJson(), "cod" to JsonPrimitive(codigo)))
+    fun aJson(): JsonObject = JsonObject(mapOf("p" to productosJson(), "cod" to JsonPrimitive(codigo),
+        "hp" to JsonObject(historial.mapValues { (_, l) -> JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.fecha), num(it.precio))) }) })))
+
+    /** Los precios de un producto, del más viejo al más nuevo (con el "último precio" de antes si todavía no tenía historial). */
+    fun preciosDe(id: String): List<PrecioVisto> {
+        val h = historial[id].orEmpty()
+        if (h.isNotEmpty()) return h
+        val p = productos[id] ?: return emptyList()
+        return if (p.precio > 0 && p.fechaPrecio.length >= 10) listOf(PrecioVisto(p.fechaPrecio, p.precio)) else emptyList()
+    }
+
+    /** El último precio contra el último del mes anterior (si no hay de otro mes, contra el anterior). null si hay uno solo. */
+    fun cambio(id: String): CambioPrecio? {
+        val h = preciosDe(id)
+        if (h.size < 2) return null
+        val ult = h.last()
+        val antes = h.dropLast(1).lastOrNull { it.fecha.take(7) < ult.fecha.take(7) } ?: h[h.size - 2]
+        return CambioPrecio(antes, ult)
+    }
+
+    /** Guarda un precio en el historial: si ya había uno de ese mismo día, lo reemplaza. Se guardan los últimos 40. */
+    private fun anotarPrecio(id: String, fecha: String, precio: Double): Super {
+        if (precio <= 0) return this
+        val previo = preciosDe(id).filter { it.fecha != fecha }
+        val nuevo = (previo + PrecioVisto(fecha, precio)).sortedBy { it.fecha }.takeLast(40)
+        return copy(historial = historial + (id to nuevo))
+    }
+
+    /** Productos con precio conocido, para la pantalla "Mis precios". */
+    val conPrecio get() = vivos.filter { preciosDe(it.id).isNotEmpty() }
+
+    /** 🧮 Cuánto sale la lista "Para comprar" con los últimos precios, y cuántos no tienen precio todavía. */
+    val costoLista get() = paraComprar.sumOf { it.precio * it.comprar }
+    val sinPrecioEnLista get() = paraComprar.count { it.precio <= 0 }
     fun productosJson() = JsonObject(productos.mapValues { it.value.aJson() })
 
     private fun poner(p: Producto, ahora: Long) = copy(productos = productos + (p.id to p.copy(u = ahora)))
@@ -96,7 +143,7 @@ data class Super(
 
     /** Lo del ticket: precio de cada uno, cómo aparece en el ticket (para la próxima) y al changuito. */
     fun aplicarTicket(asignados: List<Pair<String, RenglonTicket>>, fecha: String, ahora: Long): Super =
-        asignados.fold(this) { s, (id, r) -> s.cambiar(id, ahora) { p ->
+        asignados.fold(this) { s, (id, r) -> s.anotarPrecio(id, fecha, Math.round(r.precio / (if (r.cant > 0) r.cant else 1.0)).toDouble()).cambiar(id, ahora) { p ->
             val clave = normal(r.texto)
             val cant = if (r.cant > 0) r.cant else 1.0
             p.copy(precio = Math.round(r.precio / cant).toDouble(), fechaPrecio = fecha,
@@ -107,8 +154,9 @@ data class Super(
     /** Ticket: un renglón que no estaba en la lista entra como producto nuevo, ya comprado. */
     fun nuevoDelTicket(r: RenglonTicket, nombre: String, fecha: String, ahora: Long, nuevoId: String): Super {
         val cant = if (r.cant > 0) r.cant else 1.0
+        val precio = Math.round(r.precio / cant).toDouble()
         return poner(Producto(nuevoId, nombre.trim().ifBlank { r.texto }, comprar = cant, tilde = true,
-            precio = Math.round(r.precio / cant).toDouble(), fechaPrecio = fecha, alias = listOf(normal(r.texto))), ahora)
+            precio = precio, fechaPrecio = fecha, alias = listOf(normal(r.texto))), ahora).anotarPrecio(nuevoId, fecha, precio)
     }
 
     /** Terminé la compra: lo tildado se suma a "Hay en casa" y sale de la lista. Lo que no se tildó queda para la próxima. */
@@ -129,7 +177,12 @@ data class Super(
         const val CLAVE = "super"
         fun desde(o: JsonObject?): Super {
             val v = o?.get(CLAVE) as? JsonObject ?: return Super()
-            return Super(productosDe(v["p"] as? JsonObject), v["cod"].texto() ?: "")
+            val hp = (v["hp"] as? JsonObject)?.mapValues { (_, l) -> (l as? JsonArray).orEmpty().mapNotNull { e ->
+                val a = e as? JsonArray ?: return@mapNotNull null
+                val f = a.getOrNull(0).texto() ?: return@mapNotNull null
+                PrecioVisto(f, a.getOrNull(1).num())
+            } }?.filterValues { it.isNotEmpty() } ?: emptyMap()
+            return Super(productosDe(v["p"] as? JsonObject), v["cod"].texto() ?: "", hp)
         }
         fun productosDe(p: JsonObject?): Map<String, Producto> =
             p?.mapNotNull { (id, j) -> (j as? JsonObject)?.let { id to Producto.desde(id, it) } }?.toMap() ?: emptyMap()

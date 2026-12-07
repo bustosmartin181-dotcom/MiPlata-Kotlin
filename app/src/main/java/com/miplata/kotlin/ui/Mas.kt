@@ -67,6 +67,10 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.2" to listOf("📈 Mis precios (en la Lista del súper): cada vez que escaneás el ticket, se guarda el precio de cada producto con la fecha. Así ves cuánto salía cada cosa el mes pasado",
+        "↑↓ Al lado de cada producto, una flechita: en rojo si subió y en verde si bajó, comparado con el último precio del mes anterior",
+        "🪟 Después de escanear salta una ventanita con los precios guardados y lo que subió o bajó",
+        "🧮 \"Esta lista ≈ $…\": cuánto te sale la lista Para comprar con los últimos precios (y cuántos no tienen precio todavía)"),
     "13.1" to listOf("📦 Lista del súper: cada producto dice cuántos hay y cómo viene: \"2 paquetes de 1 kg\", \"1 botella de 1,5 L\"; si no queda nada, \"No hay\"",
         "✍️ Se entiende cómo lo escribas: \"arroz 2 paquetes de 1 kg\", \"arroz 1kg\" o \"2 arroz 1 kg\". En ⋮ editás \"Cómo viene\" y \"De cuánto\" por separado"),
     "13.0" to listOf("🛒 Lista del súper (en Accesos rápidos de Hoy): \"Para comprar\" y \"Hay en casa\" con cantidades. Cuando algo se acaba, tocás \"Se acabó\" y pasa a la lista con lo que compraste la última vez (lo cambiás con − y +)",

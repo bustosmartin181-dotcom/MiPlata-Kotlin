@@ -50,6 +50,8 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
     var totalTicket by remember { mutableStateOf<Double?>(null) }
     var terminando by remember { mutableStateOf(false) }
     var elegirFoto by remember { mutableStateOf(false) }
+    var verPrecios by remember { mutableStateOf(false) }
+    var resumenTicket by remember { mutableStateOf<List<Pair<Producto, CambioPrecio?>>?>(null) }
 
     fun sincronizar() {
         if (s.codigo.isBlank() || sincronizando) return
@@ -122,6 +124,15 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
             }
         }
 
+        /* 📈 Mis precios: lo que fue saliendo cada cosa en los tickets */
+        if (s.conPrecio.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            AssistChip(onClick = { verPrecios = true }, label = { Text("📈 Mis precios (${s.conPrecio.size})", fontSize = 13.sp) })
+            Spacer(Modifier.width(8.dp))
+            if (pestana == 0 && s.paraComprar.isNotEmpty() && s.costoLista > 0)
+                Text("🧮 Esta lista ≈ ${dinero(s.costoLista)}" + if (s.sinPrecioEnLista > 0) " (+${s.sinPrecioEnLista} sin precio)" else "",
+                    Modifier.weight(1f), fontSize = 12.sp, color = k.suave)
+        }
+
         if (pestana == 0) {
             if (s.paraComprar.isEmpty()) Text("No falta nada. Cuando algo se termine, tocá \"Se acabó\" en Hay en casa o escribilo abajo.", color = k.suave, fontSize = 14.sp)
             s.paraComprar.forEach { p ->
@@ -129,7 +140,10 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
                     Checkbox(p.tilde, { guardar(s.tildar(p.id, it, ahora())) })
                     Column(Modifier.weight(1f)) {
                         Text(p.n, color = if (p.tilde) k.suave else k.texto, textDecoration = if (p.tilde) TextDecoration.LineThrough else null, fontSize = 16.sp)
-                        Text(p.texto(p.comprar) + if (p.precio > 0) " · ≈ ${dinero(p.precio)} c/u" else "", fontSize = 12.sp, color = k.suave)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.texto(p.comprar) + if (p.precio > 0) " · ≈ ${dinero(p.precio)} c/u" else "", fontSize = 12.sp, color = k.suave)
+                            s.cambio(p.id)?.let { c -> Spacer(Modifier.width(6.dp)); EtiquetaCambio(c) }
+                        }
                     }
                     Cantidad(p.comprar, p, { guardar(s.ponerComprar(p.id, it, ahora())) })
                     IconButton(onClick = { editando = p }) { Icon(Icons.Outlined.MoreVert, "Más", tint = k.suave) }
@@ -195,9 +209,16 @@ fun HojaSuper(almacen: Almacen, alCerrar: () -> Unit, alAnotarGasto: (Double) ->
         var n = s.aplicarTicket(asignados, hoy, ahora())
         nuevos.forEach { (r, nombre) -> n = n.nuevoDelTicket(r, nombre, hoy, ahora(), idNuevo()) }
         guardar(n); lectura = null
+        /* 📈 Qué precios se guardaron y cuáles subieron o bajaron */
+        val vistos = n.vivos.filter { n.preciosDe(it.id).lastOrNull()?.fecha == hoy }
+        if (vistos.isNotEmpty()) resumenTicket = vistos.map { it to n.cambio(it.id) }
     } }
 
-    editando?.let { p -> DialogoProducto(p, alCerrar = { editando = null },
+    if (verPrecios) DialogoMisPrecios(s, alCerrar = { verPrecios = false })
+
+    resumenTicket?.let { lista -> DialogoResumenPrecios(lista, alVer = { resumenTicket = null; verPrecios = true }, alCerrar = { resumenTicket = null }) }
+
+    editando?.let { p -> DialogoProducto(p, s.preciosDe(p.id), s.cambio(p.id), alCerrar = { editando = null },
         alGuardar = { nombre, envase, tam, siempre -> guardar(s.renombrar(p.id, nombre, envase, tam, ahora()).deSiempre(p.id, siempre, ahora())); editando = null },
         alSacar = if (p.enLista) ({ guardar(s.sacarDeLista(p.id, ahora())); editando = null }) else null,
         alBorrar = { guardar(s.borrar(p.id, ahora())); editando = null }) }
@@ -233,7 +254,7 @@ private fun Cantidad(n: Double, p: Producto, alCambiar: (Double) -> Unit) {
 }
 
 @Composable
-private fun DialogoProducto(p: Producto, alCerrar: () -> Unit, alGuardar: (String, String, String, Boolean) -> Unit, alSacar: (() -> Unit)?, alBorrar: () -> Unit) {
+private fun DialogoProducto(p: Producto, precios: List<PrecioVisto>, cambio: CambioPrecio?, alCerrar: () -> Unit, alGuardar: (String, String, String, Boolean) -> Unit, alSacar: (() -> Unit)?, alBorrar: () -> Unit) {
     var nombre by remember { mutableStateOf(p.n) }
     var envase by remember { mutableStateOf(p.unidad) }
     var tam by remember { mutableStateOf(p.tam) }
@@ -246,7 +267,12 @@ private fun DialogoProducto(p: Producto, alCerrar: () -> Unit, alGuardar: (Strin
             OutlinedTextField(tam, { tam = it }, label = { Text("De cuánto (1 kg, 500 g, 1,5 L…)") }, singleLine = true)
             Text("Se ve así: " + Super.textoCantidad(2.0, Super.singular(envase), Super.tamano(tam) ?: tam.trim()), fontSize = 13.sp, color = LocalColores.current.suave)
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(siempre, { siempre = it }); Text("De siempre (atajo para sumarlo rápido)") }
-            if (p.precio > 0) Text("Último precio: ${dinero(p.precio)} c/u (${Fechas.diaYMes(p.fechaPrecio.ifBlank { Fechas.hoy() })})", fontSize = 13.sp)
+            if (p.precio > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Último precio: ${dinero(p.precio)} c/u (${Fechas.diaYMes(p.fechaPrecio.ifBlank { Fechas.hoy() })})", fontSize = 13.sp)
+                cambio?.let { Spacer(Modifier.width(6.dp)); EtiquetaCambio(it) }
+            }
+            if (precios.size > 1) Text("Antes: " + precios.dropLast(1).takeLast(4).reversed().joinToString(" · ") { "${dinero(it.precio)} (${Fechas.diaYMes(it.fecha)})" },
+                fontSize = 12.sp, color = LocalColores.current.suave)
             alSacar?.let { TextButton(onClick = it) { Text("Sacar de la lista (no hace falta comprar)") } }
             TextButton(onClick = { if (borrar) alBorrar() else borrar = true }) { Text(if (borrar) "Tocá otra vez para borrarlo" else "Borrar producto", color = LocalColores.current.rojo) }
         } },
@@ -291,4 +317,70 @@ private fun DialogoTicket(l: LecturaTicket, productos: List<Producto>, alCerrar:
             alConfirmar(asignados, nuevos)
         }) { Text("Listo") } },
         dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
+}
+
+/** "↑ 8 %" en rojo si subió, "↓ 5 %" en verde si bajó, "= igual" si no cambió. */
+@Composable
+private fun EtiquetaCambio(c: CambioPrecio, conMes: Boolean = false) {
+    val k = LocalColores.current
+    val pct = Math.round(Math.abs(c.porcentaje))
+    val (txt, color) = when {
+        c.subio -> "↑ $pct %" to k.rojo
+        c.bajo -> "↓ $pct %" to k.verde
+        else -> "= igual" to k.suave
+    }
+    Text(txt + if (conMes) " vs ${Fechas.diaYMes(c.antes.fecha)}" else "", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
+}
+
+/** 📈 Mis precios: cada producto con su último precio y cómo cambió; tocándolo ves todos los precios que tuvo. */
+@Composable
+private fun DialogoMisPrecios(s: Super, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    var abierto by remember { mutableStateOf<String?>(null) }
+    val lista = s.conPrecio
+    val subieron = lista.count { s.cambio(it.id)?.subio == true }
+    val bajaron = lista.count { s.cambio(it.id)?.bajo == true }
+    AlertDialog(onDismissRequest = alCerrar, title = { Text("📈 Mis precios") },
+        text = { Column(Modifier.heightIn(max = 480.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Se guardan solos cada vez que escaneás un ticket. La flechita compara con el último precio del mes anterior.", fontSize = 12.sp, color = k.suave)
+            if (subieron + bajaron > 0) Text("↑ Subieron $subieron   ↓ Bajaron $bajaron", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
+            lista.forEach { p ->
+                val h = s.preciosDe(p.id)
+                val ult = h.last()
+                Column(Modifier.fillMaxWidth().clickable { abierto = if (abierto == p.id) null else p.id }
+                    .background(k.linea.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.n, Modifier.weight(1f), color = k.texto, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(dinero(ult.precio), color = k.texto, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("c/u · ${Fechas.diaYMes(ult.fecha)}" + if (h.size > 1) " · ${h.size} precios ▾" else "", Modifier.weight(1f), fontSize = 12.sp, color = k.suave)
+                        s.cambio(p.id)?.let { EtiquetaCambio(it, conMes = true) }
+                    }
+                    if (abierto == p.id) h.reversed().forEach { v ->
+                        Row { Text(Fechas.diaYMes(v.fecha) + "/" + v.fecha.take(4).takeLast(2), Modifier.weight(1f), fontSize = 13.sp, color = k.suave)
+                            Text(dinero(v.precio), fontSize = 13.sp, color = k.texto) }
+                    }
+                }
+            }
+        } },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } })
+}
+
+/** Después de escanear: cuántos precios se guardaron y qué subió o bajó. */
+@Composable
+private fun DialogoResumenPrecios(lista: List<Pair<Producto, CambioPrecio?>>, alVer: () -> Unit, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    val subieron = lista.filter { it.second?.subio == true }
+    val bajaron = lista.filter { it.second?.bajo == true }
+    AlertDialog(onDismissRequest = alCerrar, title = { Text("📈 Precios guardados: ${lista.size}") },
+        text = { Column(Modifier.heightIn(max = 400.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (subieron.isEmpty() && bajaron.isEmpty()) Text("Ninguno cambió de precio respecto de la última compra (o es la primera vez que los guardo).", fontSize = 14.sp, color = k.suave)
+            if (subieron.isNotEmpty()) { Text("↑ Subieron", fontWeight = FontWeight.Bold, color = k.rojo)
+                subieron.forEach { (p, c) -> Text("${p.n}: ${dinero(c!!.antes.precio)} → ${dinero(c.ahora.precio)} (+${Math.round(c.porcentaje)} %)", fontSize = 13.sp, color = k.texto) } }
+            if (bajaron.isNotEmpty()) { Text("↓ Bajaron", fontWeight = FontWeight.Bold, color = k.verde)
+                bajaron.forEach { (p, c) -> Text("${p.n}: ${dinero(c!!.antes.precio)} → ${dinero(c.ahora.precio)} (${Math.round(c.porcentaje)} %)", fontSize = 13.sp, color = k.texto) } }
+        } },
+        confirmButton = { TextButton(onClick = alVer) { Text("Ver Mis precios") } },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Listo") } })
 }

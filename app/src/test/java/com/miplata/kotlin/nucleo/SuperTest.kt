@@ -140,4 +140,55 @@ class SuperTest {
         val c = Super.codigoNuevo(java.util.Random(1))
         assertEquals(24, c.length)
     }
+
+    @Test fun misPrecios_seGuardanConCadaTicketYSeComparan() {
+        var s = Super().agregar("Leche", t(), "l").agregar("Yerba", t(), "y")
+        // noviembre: 3 leches a $3.600 (=$1.200 c/u)
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE LS", 3600.0, 3.0)), "2026-11-05", t())
+        assertNull(s.cambio("l"))                                   // con un solo precio no hay comparación
+        // otro ticket en noviembre y uno en diciembre
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE LS", 1250.0)), "2026-11-20", t())
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE LS", 1350.0), "y" to RenglonTicket("YERBA", 4500.0)), "2026-12-06", t())
+        assertEquals(listOf(1200.0, 1250.0, 1350.0), s.preciosDe("l").map { it.precio })
+        val c = s.cambio("l")!!
+        assertEquals("2026-11-20", c.antes.fecha)                   // contra el último del mes anterior
+        assertEquals(8.0, c.porcentaje, 0.01); assertTrue(c.subio)
+        assertEquals(1350.0, s.productos["l"]!!.precio, 0.0)        // el último precio de siempre sigue andando
+        // el mismo día dos veces: se reemplaza, no se duplica
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE LS", 1300.0)), "2026-12-06", t())
+        assertEquals(3, s.preciosDe("l").size); assertEquals(1300.0, s.preciosDe("l").last().precio, 0.0)
+        // bajó
+        s = s.aplicarTicket(listOf("y" to RenglonTicket("YERBA", 4200.0)), "2027-01-04", t())
+        assertTrue(s.cambio("y")!!.bajo)
+        // producto nuevo desde el ticket también entra al historial
+        s = s.nuevoDelTicket(RenglonTicket("ARROZ GALLO 1KG", 2400.0, 2.0), "Arroz", "2026-12-06", t(), "a")
+        assertEquals(listOf(PrecioVisto("2026-12-06", 1200.0)), s.preciosDe("a"))
+    }
+
+    @Test fun misPrecios_seGuardanEnElTelefonoYNoSePierdenConMariela() {
+        var s = Super(codigo = "abc").agregar("Leche", t(), "l")
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE", 1200.0)), "2026-11-05", t())
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE", 1300.0)), "2026-12-05", t())
+        val leida = Super.desde(kotlinx.serialization.json.buildJsonObject { put(Super.CLAVE, s.aJson()) })
+        assertEquals(s.historial, leida.historial)
+        // Mariela cambia la leche (su página no conoce el historial): el historial queda
+        val deElla = mapOf("l" to s.productos["l"]!!.copy(comprar = 2.0, u = reloj + 100))
+        assertEquals(2, s.juntar(deElla).preciosDe("l").size)
+        assertFalse(s.productosJson().toString().contains("2026-11-05"))   // no viaja a la nube
+    }
+
+    @Test fun misPrecios_datosDeAntesSinHistorial() {
+        // antes solo se guardaba el último precio: cuenta como el primero del historial
+        var s = Super(productos = mapOf("l" to Producto("l", "Leche", precio = 1100.0, fechaPrecio = "2026-10-10")))
+        assertEquals(1, s.preciosDe("l").size)
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE", 1210.0)), "2026-12-01", t())
+        assertEquals(10.0, s.cambio("l")!!.porcentaje, 0.01)
+    }
+
+    @Test fun cuantoSaleLaLista() {
+        var s = Super().agregar("Leche 3", t(), "l").agregar("Pan", t(), "p")
+        s = s.aplicarTicket(listOf("l" to RenglonTicket("LECHE", 1200.0)), "2026-12-01", t())
+        assertEquals(3600.0, s.costoLista, 0.0)
+        assertEquals(1, s.sinPrecioEnLista)
+    }
 }
