@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -90,6 +91,7 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
     var confirmarRecibo by remember { mutableStateOf<Triple<String, String, String?>?>(null) }  // rem, neto, foto
     var verFoto by remember { mutableStateOf<String?>(null) }
     var convirtiendo by remember { mutableStateOf(false) }
+    var editandoEscala by remember { mutableStateOf<Escala?>(null) }
 
     /* ---------- Fotos: el recibo (se pasa a JPG antes de leerlo) y el conversor HEIF → JPG ---------- */
     val carpetaRecibos = remember { File(ctx.filesDir, "recibos") }
@@ -205,14 +207,16 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             val cobro = MiSueldo.diaDeCobro(mes)
             Titulo("💵 Cobrás el ${Fechas.diaYMes(cobro)}")
             Text("Plata para vivir ${nombreMes(cobro.take(7)).substringBefore(' ')}, por lo que trabajás en ${nombreMes(mes).substringBefore(' ')} (cobrás mes vencido, el 4º día hábil)", fontSize = 13.sp, color = k.suave)
-            Renglon("Básico + adicionales", dinero(s.cfg.remFijo), negrita = false)
+            Renglon("Básico (${e.fila.lowercase()} años) + adicionales", dinero(e.basico + s.cfg.adicionales), negrita = false)
+            Text(e.escalaDesde?.let { "Escala desde ${nombreMes(it)}" + (if (s.escalas.none { x -> x.desde > it } && mes > it.take(7)) " (la última que cargaste)" else "") }
+                ?: "Sin escala cargada para este mes: uso el básico de Mis datos", fontSize = 12.sp, color = k.suave)
             if (e.horasExtra > 0) Renglon("${e.domingos} dom. + ${e.feriados} fer. · ${fmtHoras(e.horasExtra)} h al 100 %", dinero(e.extras), negrita = false)
             if (e.diasVacaciones > 0) Renglon("Plus vacaciones (${e.diasVacaciones} días)", dinero(e.plusVacaciones), negrita = false)
             Renglon("Descuentos (${s.cfg.descuentos.toString().replace('.', ',')} %)", "-" + dinero(e.descuentos), colorDer = k.rojo, negrita = false)
             if (e.noRemunerativo > 0) Renglon("No remunerativo", dinero(e.noRemunerativo), negrita = false)
             HorizontalDivider(color = k.linea)
             Renglon("Te quedaría en mano", "≈ " + dinero(e.neto), colorDer = k.verde)
-            if (e.horasPerdidas > 0) Text("⚠️ Por las vacaciones se cayeron ${fmtHoras(e.horasPerdidas)} h extra (≈ ${dinero(e.horasPerdidas * s.cfg.valorHora * 2 * (1 - s.cfg.descuentos / 100))} en mano)",
+            if (e.horasPerdidas > 0) Text("⚠️ Por las vacaciones se cayeron ${fmtHoras(e.horasPerdidas)} h extra (≈ ${dinero(e.horasPerdidas * s.hora100(mes) * (1 - s.cfg.descuentos / 100))} en mano)",
                 fontSize = 13.sp, color = k.naranja)
             if (e.diasVacaciones > 0) Text("Las vacaciones se pagan ÷ 25 (no ÷ 30) y, por ley, al empezarlas. Preguntá en Personal cuándo te las depositan: puede que no lleguen junto con este sueldo.",
                 fontSize = 12.sp, color = k.suave)
@@ -259,9 +263,15 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
         Tarjeta(Modifier.clickable { verDatos = !verDatos }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Titulo("⚙️ Mis datos del sueldo"); Spacer(Modifier.weight(1f)); Text(if (verDatos) "▲" else "▼", color = k.suave) }
-            if (!verDatos) Text("Básico ${dinero(s.cfg.basico)} · hora ${dinero(s.cfg.valorHora)} · tocá para cambiarlos cuando salga una escala nueva", fontSize = 13.sp, color = k.suave)
+            if (!verDatos) Text("Antigüedad ${s.anios(mes)} años · hora al 100 % ${dinero(s.hora100(mes))} · descuentos ${s.cfg.descuentos.toString().replace('.', ',')} %", fontSize = 13.sp, color = k.suave)
         }
         if (verDatos) DatosSueldo(s.cfg) { guardar(s.copy(cfg = it)); verDatos = false; aviso("Datos guardados") }
+
+        /* ---------- Escalas salariales ---------- */
+        TarjetaEscalas(s, mes, alEditar = { editandoEscala = it }, alNueva = {
+            val ult = s.escalas.maxByOrNull { it.desde }
+            editandoEscala = Escala(System.currentTimeMillis(), mesMas(ult?.desde ?: mes, 2), ult?.filas ?: List(6) { 0.0 }, ult?.refrigerio ?: 0.0)
+        }, alVerFoto = { verFoto = it })
 
         /* ---------- Herramienta HEIF → JPG ---------- */
         Tarjeta {
@@ -295,6 +305,13 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                 guardar(s.copy(recibos = s.recibos.filter { it.mes != mes } + r)); confirmarRecibo = null; aviso("Recibo guardado 📄")
             }) { Text("Guardar") } },
             dismissButton = { TextButton(onClick = { confirmarRecibo = null }) { Text("Cancelar") } })
+    }
+    editandoEscala?.let { e0 ->
+        DialogoEscala(e0, nueva = s.escalas.none { it.id == e0.id }, carpeta = carpetaRecibos, alCerrar = { editandoEscala = null },
+            alBorrar = { guardar(s.copy(escalas = s.escalas.filter { it.id != e0.id })); editandoEscala = null; aviso("Escala borrada") }) { e ->
+            guardar(s.copy(escalas = s.escalas.filter { it.id != e.id && it.desde != e.desde } + e)); editandoEscala = null
+            aviso("Escala desde ${nombreMes(e.desde)} guardada")
+        }
     }
     if (elegirDiagrama) AlertDialog(onDismissRequest = { elegirDiagrama = false }, title = { Text("Diagrama de ${nombreMes(mes)}") },
         text = { Text("Se guarda en el teléfono para que lo consultes. Los días los marcás vos en el calendario.") },
@@ -451,18 +468,102 @@ private fun DatosSueldo(cfg: ConfigSueldo, alGuardar: (ConfigSueldo) -> Unit) {
     var desc by remember { mutableStateOf(cfg.descuentos.toString().replace('.', ',')) }
     var horas by remember { mutableStateOf(fmtHoras(cfg.horasDomingo)) }
     var plus by remember { mutableStateOf(cfg.plusVacacional) }
+    var ingreso by remember { mutableStateOf(cfg.ingreso.let { it.substring(5, 7) + "/" + it.take(4) }) }
+    fun ingresoIso(): String = Regex("""(\d{1,2})\D+(\d{4})""").find(ingreso)?.let { m -> "%s-%02d".format(m.groupValues[2], m.groupValues[1].toInt().coerceIn(1, 12)) } ?: cfg.ingreso
     fun d(t: String, def: Double) = t.replace(',', '.').toDoubleOrNull() ?: def
     val dec = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal)
     Tarjeta {
-        CampoMonto(basico, { basico = it }, "Básico de tu categoría")
+        OutlinedTextField(ingreso, { ingreso = it }, Modifier.fillMaxWidth(), label = { Text("Mes en que entraste (MM/AAAA)") }, singleLine = true)
+        Text("Con esto la app sabe tu fila de antigüedad en cada mes (por ejemplo, cuándo pasás a \"más de 20\").", fontSize = 12.sp, color = k.suave)
+        CampoMonto(basico, { basico = it }, "Básico (solo si un mes no tiene escala)")
         OutlinedTextField(divisor, { divisor = it }, Modifier.fillMaxWidth(), label = { Text("Horas del mes (para el valor hora)") }, singleLine = true, keyboardOptions = dec)
-        Text("Valor hora: ${dinero(aNumero(basico) / d(divisor, 192.0).coerceAtLeast(1.0))} · la hora extra al 100 % vale el doble", fontSize = 12.sp, color = k.suave)
+        Text("Valor hora = básico de la escala ÷ estas horas. La hora extra al 100 % vale el doble.", fontSize = 12.sp, color = k.suave)
         CampoMonto(adic, { adic = it }, "Adicionales remunerativos fijos")
-        CampoMonto(noRem, { noRem = it }, "No remunerativo (refrigerio…)")
+        CampoMonto(noRem, { noRem = it }, "Refrigerio (solo si un mes no tiene escala)")
         OutlinedTextField(desc, { desc = it }, Modifier.fillMaxWidth(), label = { Text("Descuentos (%)") }, singleLine = true, keyboardOptions = dec)
         OutlinedTextField(horas, { horas = it }, Modifier.fillMaxWidth(), label = { Text("Horas de cada domingo/feriado") }, singleLine = true, keyboardOptions = dec)
         Interruptor("Plus vacacional (÷ 25)", plus, { plus = it }, "Los días de vacaciones se pagan un poco más que un día común")
-        Button(onClick = { alGuardar(ConfigSueldo(aNumero(basico), d(divisor, 192.0), aNumero(adic), aNumero(noRem), d(desc, 18.88), d(horas, 4.0), plus)) },
+        Button(onClick = { alGuardar(ConfigSueldo(aNumero(basico), d(divisor, 192.0), aNumero(adic), aNumero(noRem), d(desc, 18.88), d(horas, 4.0), plus, ingresoIso())) },
             Modifier.fillMaxWidth()) { Text("Guardar mis datos") }
     }
+}
+
+/* ---------- Escalas ---------- */
+
+@Composable
+private fun TarjetaEscalas(s: MiSueldo, mes: String, alEditar: (Escala) -> Unit, alNueva: () -> Unit, alVerFoto: (String) -> Unit) {
+    val k = LocalColores.current
+    var abierta by remember { mutableStateOf(false) }
+    val fila = s.fila(mes)
+    Tarjeta(Modifier.clickable { abierta = !abierta }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Titulo("📋 Escalas salariales"); Spacer(Modifier.weight(1f)); Text(if (abierta) "▲" else "▼", color = k.suave) }
+        Text("${s.escalas.size} cargadas · 5ª categoría, tu fila: ${MiSueldo.FILAS[fila].lowercase()} años", fontSize = 13.sp, color = k.suave)
+        if (abierta) {
+            s.escalas.sortedByDescending { it.desde }.forEach { e ->
+                HorizontalDivider(color = k.linea)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Desde ${nombreMes(e.desde)}", fontWeight = FontWeight.SemiBold, color = k.texto)
+                        Text("Tu básico: ${dinero(e.filas.getOrElse(fila) { 0.0 })} · refrigerio ${dinero(e.refrigerio)}" +
+                            (e.fijoMes?.let { " · fija ${dinero(e.fijo)} en ${nombreMes(it).substringBefore(' ')}" } ?: ""), fontSize = 12.sp, color = k.suave)
+                    }
+                    e.foto?.let { f -> TextButton(onClick = { alVerFoto(f) }) { Text("Foto") } }
+                    TextButton(onClick = { alEditar(e) }) { Text("Editar") }
+                }
+            }
+            HorizontalDivider(color = k.linea)
+            FilledTonalButton(onClick = alNueva, Modifier.fillMaxWidth()) { Text("+ Cargar escala nueva") }
+            Text("Cada escala rige desde su mes hasta que empieza la siguiente. Si todavía no salió la nueva, uso la última.", fontSize = 12.sp, color = k.suave)
+        }
+    }
+}
+
+@Composable
+private fun DialogoEscala(e0: Escala, nueva: Boolean, carpeta: File, alCerrar: () -> Unit, alBorrar: () -> Unit, alGuardar: (Escala) -> Unit) {
+    val k = LocalColores.current
+    val ctx = LocalContext.current
+    val alcance = rememberCoroutineScope()
+    var desde by remember { mutableStateOf(e0.desde) }
+    val filas = remember { mutableStateListOf(*e0.filas.let { it + List((6 - it.size).coerceAtLeast(0)) { 0.0 } }.map { textoMonto(it) }.toTypedArray()) }
+    var refri by remember { mutableStateOf(textoMonto(e0.refrigerio)) }
+    var conFijo by remember { mutableStateOf(e0.fijoMes != null) }
+    var fijo by remember { mutableStateOf(textoMonto(e0.fijo)) }
+    var fijoMes by remember { mutableStateOf(e0.fijoMes ?: e0.desde) }
+    var foto by remember { mutableStateOf(e0.foto) }
+    var borrar by remember { mutableStateOf(false) }
+    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
+        if (u != null) alcance.launch {
+            runCatching { withContext(Dispatchers.IO) { ConvertirJpg.aArchivo(ctx, u, File(carpeta, "escala_${e0.id}.jpg")).name } }.onSuccess { foto = it }
+        }
+    }
+    @Composable fun selectorMes(t: String, v: String, al: (String) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(t, Modifier.weight(1f), fontSize = 14.sp, color = k.texto)
+        TextButton(onClick = { al(mesMas(v, -1)) }) { Text("◀") }
+        Text(nombreMes(v), fontWeight = FontWeight.SemiBold, color = k.texto)
+        TextButton(onClick = { al(mesMas(v, 1)) }) { Text("▶") }
+    }
+    AlertDialog(onDismissRequest = alCerrar,
+        title = { Text(if (nueva) "Escala nueva" else "Escala") },
+        text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            selectorMes("Rige desde", desde) { desde = it }
+            Text("Básico de 5ª categoría (mantenimiento) por antigüedad:", fontSize = 13.sp, color = k.suave)
+            MiSueldo.FILAS.forEachIndexed { i, n -> CampoMonto(filas[i], { filas[i] = it }, n) }
+            CampoMonto(refri, { refri = it }, "Refrigerio (no remunerativo)")
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { conFijo = !conFijo }) {
+                Checkbox(conFijo, { conFijo = it }); Text("Tiene una suma fija extra de un solo mes", fontSize = 14.sp) }
+            if (conFijo) {
+                CampoMonto(fijo, { fijo = it }, "Suma fija (no remunerativa)")
+                selectorMes("Se cobra con el sueldo de", fijoMes) { fijoMes = it }
+            }
+            TextButton(onClick = { galeria.launch("image/*") }) { Text(if (foto != null) "📷 Foto de la escala ✓ (cambiar)" else "📷 Guardar foto de la escala") }
+            if (!nueva) TextButton(onClick = { borrar = true }) { Text("Borrar esta escala", color = k.rojo) }
+            if (borrar) Text("¿Seguro? Tocá Borrar de nuevo.", color = k.rojo, fontSize = 13.sp)
+            if (borrar) TextButton(onClick = alBorrar) { Text("Borrar", color = k.rojo, fontWeight = FontWeight.Bold) }
+        } },
+        confirmButton = { TextButton(enabled = filas.any { aNumero(it) > 0 }, onClick = {
+            alGuardar(Escala(e0.id, desde, filas.map { aNumero(it) }, aNumero(refri),
+                if (conFijo) aNumero(fijo) else 0.0, if (conFijo && aNumero(fijo) > 0) fijoMes else null, foto))
+        }) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
 }

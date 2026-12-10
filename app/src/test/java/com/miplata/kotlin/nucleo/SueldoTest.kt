@@ -52,6 +52,25 @@ class SueldoTest {
         assertEquals("junio 2027", s.aguinaldo("2027-03-01").semestre)
     }
 
+    @Test fun escalasYAntiguedad() {
+        val s = MiSueldo()
+        assertEquals(19, s.anios("2027-04")); assertEquals(20, s.anios("2027-05"))
+        assertEquals(4, s.fila("2026-12")); assertEquals(5, s.fila("2027-05"))
+        assertEquals(1_673_317.16, s.basicoDe("2026-10"), 1e-6)          // escala agosto-octubre
+        assertEquals(1_735_871.08, s.basicoDe("2026-11"), 1e-6)          // escala noviembre-diciembre
+        assertEquals(1_735_871.08, s.basicoDe("2027-03"), 1e-6)          // todavía no hay otra: sigue la última
+        assertEquals(1_808_199.04, s.basicoDe("2027-05"), 1e-6)          // cumple 20 años: pasa de fila
+        assertEquals(227_910.0 + 70_000.0, s.noRemDe("2026-08"), 1e-6)   // la suma fija de agosto
+        assertEquals(227_910.0, s.noRemDe("2026-09"), 1e-6)
+        assertEquals(236_430.0, s.noRemDe("2026-12"), 1e-6)
+        assertEquals(1_735_871.08, s.estimar("2026-12").basico, 1e-6)
+        assertEquals("2026-11", s.estimar("2026-12").escalaDesde)
+        // una escala nueva desde enero manda desde enero
+        val t = s.copy(escalas = s.escalas + Escala(9, "2027-01", List(6) { 2_000_000.0 }, 250_000.0))
+        assertEquals(1_735_871.08, t.basicoDe("2026-12"), 1e-6); assertEquals(2_000_000.0, t.basicoDe("2027-01"), 1e-6)
+        assertEquals(250_000.0, t.noRemDe("2027-02"), 1e-6)
+    }
+
     @Test fun soloLaCifraSirveParaElAguinaldo() {
         val s = MiSueldo(recibos = listOf(ReciboSueldo("2026-11", 0.0, 1_961_400.0)))
         assertEquals(2_126_442.0, s.remunerativoDe(s.recibos[0]), 100.0)

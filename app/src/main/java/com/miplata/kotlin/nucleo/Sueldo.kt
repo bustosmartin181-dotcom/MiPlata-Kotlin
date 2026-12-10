@@ -17,6 +17,12 @@ data class ReciboSueldo(val mes: String, val remunerativo: Double, val neto: Dou
 /** Plata que sacaste del mes y vas a devolver con el aguinaldo. */
 data class DeudaMes(val id: Long, val n: String, val amt: Double, val date: String, val devuelto: Boolean = false)
 
+/** Una escala salarial del convenio (para tu categoría). Rige desde [desde] hasta que empiece la siguiente.
+    filas = básico por antigüedad: Inicial, 2 a 4, 5 a 9, 10 a 14, 15 a 19, más de 20.
+    refrigerio = suma fija no remunerativa. fijo/fijoMes = alguna suma fija extra que se paga un solo mes. */
+data class Escala(val id: Long, val desde: String, val filas: List<Double>, val refrigerio: Double = 0.0,
+                  val fijo: Double = 0.0, val fijoMes: String? = null, val foto: String? = null)
+
 /** Tus datos del convenio (los cambiás vos cuando sale una escala nueva). */
 data class ConfigSueldo(
     val basico: Double = 1_735_871.0,        // básico de tu categoría
@@ -26,6 +32,7 @@ data class ConfigSueldo(
     val descuentos: Double = 18.88,          // % de descuentos (jubilación, obra social, sindicato…)
     val horasDomingo: Double = 4.0,          // horas que hacés cada domingo o feriado
     val plusVacacional: Boolean = true,      // días de vacaciones pagados ÷ 25 en vez de ÷ 30 (ley 20.744, art. 155)
+    val ingreso: String = "2007-05",         // mes en que entraste (para la fila de antigüedad)
 ) {
     val valorHora: Double get() = if (divisor > 0) basico / divisor else 0.0
     val remFijo: Double get() = basico + adicionales
@@ -34,6 +41,7 @@ data class ConfigSueldo(
 /** La cuenta de un mes. */
 data class Estimacion(
     val mes: String,
+    val basico: Double, val escalaDesde: String?, val fila: String,
     val domingos: Int, val feriados: Int, val horasExtra: Double, val extras: Double,
     val diasVacaciones: Int, val plusVacaciones: Double,
     val remunerativo: Double, val descuentos: Double, val noRemunerativo: Double, val neto: Double,
@@ -52,6 +60,7 @@ data class MiSueldo(
     val pisados: Map<String, Double> = emptyMap(),
     /** Foto del diagrama de cada mes ("2026-11" → nombre del archivo JPG guardado en el teléfono). */
     val diagramas: Map<String, String> = emptyMap(),
+    val escalas: List<Escala> = ESCALAS_FABRICA,
 ) {
     val pendiente: Double get() = deudas.filter { !it.devuelto }.sumOf { it.amt }
 
@@ -96,25 +105,50 @@ data class MiSueldo(
 
     /* ---------- Cuentas ---------- */
 
+    /* ---------- Escalas y antigüedad ---------- */
+
+    /** Años cumplidos de antigüedad en ese mes. */
+    fun anios(mes: String): Int {
+        val a = LocalDate.parse("$mes-01"); val i = LocalDate.parse(cfg.ingreso.take(7) + "-01")
+        return (java.time.temporal.ChronoUnit.MONTHS.between(i, a) / 12).toInt().coerceAtLeast(0)
+    }
+    fun fila(mes: String): Int = anios(mes).let { when { it < 2 -> 0; it < 5 -> 1; it < 10 -> 2; it < 15 -> 3; it < 20 -> 4; else -> 5 } }
+    fun escalaDe(mes: String): Escala? = escalas.filter { it.desde <= mes }.maxByOrNull { it.desde }
+    fun basicoDe(mes: String): Double = escalaDe(mes)?.filas?.getOrNull(fila(mes))?.takeIf { it > 0 } ?: cfg.basico
+    fun noRemDe(mes: String): Double {
+        val e = escalaDe(mes)
+        return (e?.refrigerio?.takeIf { it > 0 } ?: cfg.noRemunerativo) +
+            escalas.filter { it.fijoMes == mes }.sumOf { it.fijo }
+    }
+
+    /* ---------- Cuentas ---------- */
+
     fun estimar(mes: String): Estimacion {
         val delMes = dias.filterKeys { it.startsWith(mes) }
         val dom = delMes.values.filter { it.tipo == "dom" }
         val fer = delMes.values.filter { it.tipo == "fer" }
+        val basico = basicoDe(mes)
+        val valorHora = if (cfg.divisor > 0) basico / cfg.divisor else 0.0
+        val remFijo = basico + cfg.adicionales
         val horas = (dom + fer).sumOf { it.horas }
-        val extras = horas * cfg.valorHora * 2          // al 100 % (domingo) y doble (feriado): la hora vale el doble
+        val extras = horas * valorHora * 2          // al 100 % (domingo) y doble (feriado): la hora vale el doble
         val vac = delMes.values.count { it.tipo == "vac" }
-        val plus = if (cfg.plusVacacional) cfg.remFijo * vac * (1.0 / 25 - 1.0 / 30) else 0.0
-        val rem = cfg.remFijo + extras + plus
+        val plus = if (cfg.plusVacacional) remFijo * vac * (1.0 / 25 - 1.0 / 30) else 0.0
+        val rem = remFijo + extras + plus
         val desc = rem * cfg.descuentos / 100
-        return Estimacion(mes, dom.size, fer.size, horas, extras, vac, plus, rem, desc, cfg.noRemunerativo,
-            rem - desc + cfg.noRemunerativo, pisados.filterKeys { it.startsWith(mes) }.values.sum())
+        val noRem = noRemDe(mes)
+        return Estimacion(mes, basico, escalaDe(mes)?.desde, FILAS[fila(mes)], dom.size, fer.size, horas, extras, vac, plus, rem, desc, noRem,
+            rem - desc + noRem, pisados.filterKeys { it.startsWith(mes) }.values.sum())
     }
+
+    /** Valor de la hora extra al 100 % en ese mes. */
+    fun hora100(mes: String) = if (cfg.divisor > 0) basicoDe(mes) / cfg.divisor * 2 else 0.0
 
     fun recibo(mes: String): ReciboSueldo? = recibos.firstOrNull { it.mes == mes }
 
     /** Si cargaste solo la cifra que cobraste (sin el remunerativo), lo saca al revés: (neto − no remunerativo) ÷ (1 − descuentos). */
     fun remunerativoDe(r: ReciboSueldo): Double = if (r.remunerativo > 0) r.remunerativo
-        else ((r.neto - cfg.noRemunerativo) / (1 - cfg.descuentos / 100)).coerceAtLeast(0.0)
+        else ((r.neto - noRemDe(r.mes)) / (1 - cfg.descuentos / 100)).coerceAtLeast(0.0)
 
     /** Aguinaldo: la mitad del mejor sueldo remunerativo del semestre (enero-junio o julio-diciembre).
         Usa el recibo si lo cargaste; si no, la cuenta del diagrama. */
@@ -137,7 +171,12 @@ data class MiSueldo(
     fun aJson(): JsonObject = JsonObject(mapOf(
         "cfg" to JsonObject(mapOf("basico" to num(cfg.basico), "divisor" to num(cfg.divisor), "adic" to num(cfg.adicionales),
             "noRem" to num(cfg.noRemunerativo), "desc" to JsonPrimitive(cfg.descuentos), "horas" to num(cfg.horasDomingo),
-            "plus" to JsonPrimitive(cfg.plusVacacional))),
+            "plus" to JsonPrimitive(cfg.plusVacacional), "ingreso" to JsonPrimitive(cfg.ingreso))),
+        "escalas" to JsonArray(escalas.sortedBy { it.desde }.map { e -> JsonObject(buildMap {
+            put("id", JsonPrimitive(e.id)); put("desde", JsonPrimitive(e.desde))
+            put("filas", JsonArray(e.filas.map { num(it) })); put("refri", num(e.refrigerio)); put("fijo", num(e.fijo))
+            e.fijoMes?.let { put("fijoMes", JsonPrimitive(it)) }; e.foto?.let { put("foto", JsonPrimitive(it)) }
+        }) }),
         "dias" to JsonObject(dias.toSortedMap().mapValues { (_, d) -> JsonObject(mapOf("t" to JsonPrimitive(d.tipo), "h" to num(d.horas))) }),
         "pisados" to JsonObject(pisados.mapValues { num(it.value) }),
         "diagramas" to JsonObject(diagramas.mapValues { JsonPrimitive(it.value) }),
@@ -152,6 +191,15 @@ data class MiSueldo(
     companion object {
         const val CLAVE = "miSueldo"
         val EXTRA = setOf("dom", "fer")
+        val FILAS = listOf("Inicial", "2 a 4", "5 a 9", "10 a 14", "15 a 19", "Más de 20")
+
+        /** Escalas de corta y media distancia (Si.Pe.M.O.M.), personal de mantenimiento, 5ª categoría. */
+        val ESCALAS_FABRICA = listOf(
+            Escala(1, "2026-08", listOf(1_394_430.97, 1_429_291.74, 1_478_096.83, 1_589_651.31, 1_673_317.16, 1_743_038.71),
+                refrigerio = 227_910.0, fijo = 70_000.0, fijoMes = "2026-08"),
+            Escala(2, "2026-11", listOf(1_446_559.23, 1_482_723.21, 1_533_352.79, 1_649_077.52, 1_735_871.08, 1_808_199.04),
+                refrigerio = 236_430.0),
+        )
 
         fun desde(o: JsonObject?): MiSueldo {
             val s = o?.get(CLAVE) as? JsonObject ?: return MiSueldo()
@@ -160,7 +208,7 @@ data class MiSueldo(
             fun JsonObject?.n(k: String, def: Double) = this?.get(k)?.takeIf { it !is JsonNull }?.num() ?: def
             val cfg = ConfigSueldo(c.n("basico", f.basico), c.n("divisor", f.divisor), c.n("adic", f.adicionales),
                 c.n("noRem", f.noRemunerativo), c.n("desc", f.descuentos), c.n("horas", f.horasDomingo),
-                (c?.get("plus") as? JsonPrimitive)?.booleanOrNull ?: f.plusVacacional)
+                (c?.get("plus") as? JsonPrimitive)?.booleanOrNull ?: f.plusVacacional, c?.get("ingreso").texto() ?: f.ingreso)
             return MiSueldo(
                 cfg = cfg,
                 dias = (s["dias"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->
@@ -169,6 +217,9 @@ data class MiSueldo(
                 deudas = s.lista("deudas").map { DeudaMes(it["id"].num().toLong(), it["n"].texto() ?: "", it["amt"].num(),
                     it["date"].texto() ?: "", (it["dev"] as? JsonPrimitive)?.booleanOrNull ?: false) },
                 pisados = (s["pisados"] as? JsonObject).orEmpty().mapValues { it.value.num() },
+                escalas = if (s["escalas"] == null) ESCALAS_FABRICA else s.lista("escalas").map { e ->
+                    Escala(e["id"].num().toLong(), e["desde"].texto() ?: "", (e["filas"] as? JsonArray).orEmpty().map { it.num() },
+                        e["refri"].num(), e["fijo"].num(), e["fijoMes"].texto(), e["foto"].texto()) },
                 diagramas = (s["diagramas"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> v.texto()?.let { k to it } }.toMap(),
             )
         }
