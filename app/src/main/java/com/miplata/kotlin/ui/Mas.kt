@@ -67,6 +67,12 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.4" to listOf("🧾 Mi sueldo (en Plan): un calendario donde marcás tu diagrama: domingos al 100 %, feriados trabajados, vacaciones y francos. Con \"Repetir domingo por medio\" se pintan solos",
+        "🔵 Vacaciones de un día a otro (aunque pasen de mes): si pisan un domingo o feriado, te avisa cuántas horas extra se cayeron",
+        "💵 Cuánto vas a cobrar ese mes y qué día (4º día hábil), con el plus vacacional, y el aguinaldo estimado",
+        "📄 Escaneás el recibo de sueldo (foto o galería): lee el neto y el remunerativo, guarda la foto y compara con la cuenta",
+        "🔁 Se lo debo al mes: anotás lo que sacaste de la plata del mes y lo devolvés con el aguinaldo, repartido en los días que quedan",
+        "📸 Pasar fotos HEIF a JPG: elegís varias y quedan en Galería › Mi plata. Las fotos del recibo se pasan a JPG solas"),
     "13.3" to listOf("🛒 La Lista del súper se mudó a una app aparte: \"Súper de casa\" (página web que se instala desde un link, la misma para vos y Mariela)",
         "💰 Allá está la Caja del súper con la plata de los dos: las compras se descuentan de ahí, ya no de Mi plata",
         "📦 En Accesos rápidos, \"Súper de casa\" pasa tus productos y precios guardados a la app nueva y la abre"),

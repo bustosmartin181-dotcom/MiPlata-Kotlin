@@ -1,0 +1,212 @@
+package com.miplata.kotlin.nucleo
+
+import kotlinx.serialization.json.*
+import java.time.LocalDate
+
+/* 🧾 Mi sueldo: el diagrama del mes (domingos al 100 %, feriados, vacaciones), la cuenta de cuánto vas a cobrar,
+   los recibos de sueldo guardados mes a mes, la estimación del aguinaldo y "Se lo debo al mes"
+   (gastos que sacaste de la plata del mes y devolvés cuando cobrás el aguinaldo).
+   Todo queda en el teléfono. No toca tu día: es para saber, no mueve tu plata. */
+
+/** Cómo marcaste un día. tipo: "dom" (domingo al 100 %), "fer" (feriado trabajado), "vac" (vacaciones), "fra" (franco/no trabajo). */
+data class DiaMarcado(val tipo: String, val horas: Double = 0.0)
+
+/** Un recibo de sueldo. mes = el mes TRABAJADO ("2026-11"), aunque se cobre en diciembre. */
+data class ReciboSueldo(val mes: String, val remunerativo: Double, val neto: Double, val foto: String? = null)
+
+/** Plata que sacaste del mes y vas a devolver con el aguinaldo. */
+data class DeudaMes(val id: Long, val n: String, val amt: Double, val date: String, val devuelto: Boolean = false)
+
+/** Tus datos del convenio (los cambiás vos cuando sale una escala nueva). */
+data class ConfigSueldo(
+    val basico: Double = 1_735_871.0,        // básico de tu categoría
+    val divisor: Double = 192.0,             // horas para sacar el valor de la hora (básico ÷ divisor)
+    val adicionales: Double = 101_259.0,     // adicionales remunerativos fijos (art. 45, antigüedad…)
+    val noRemunerativo: Double = 236_430.0,  // lo que no tiene descuentos (refrigerio…)
+    val descuentos: Double = 18.88,          // % de descuentos (jubilación, obra social, sindicato…)
+    val horasDomingo: Double = 4.0,          // horas que hacés cada domingo o feriado
+    val plusVacacional: Boolean = true,      // días de vacaciones pagados ÷ 25 en vez de ÷ 30 (ley 20.744, art. 155)
+) {
+    val valorHora: Double get() = if (divisor > 0) basico / divisor else 0.0
+    val remFijo: Double get() = basico + adicionales
+}
+
+/** La cuenta de un mes. */
+data class Estimacion(
+    val mes: String,
+    val domingos: Int, val feriados: Int, val horasExtra: Double, val extras: Double,
+    val diasVacaciones: Int, val plusVacaciones: Double,
+    val remunerativo: Double, val descuentos: Double, val noRemunerativo: Double, val neto: Double,
+    /** Horas extra que se cayeron porque marcaste vacaciones encima. */
+    val horasPerdidas: Double,
+)
+
+data class EstimacionAguinaldo(val semestre: String, val mejorMes: String?, val mejorRemunerativo: Double, val bruto: Double, val neto: Double, val conRecibo: Boolean)
+
+data class MiSueldo(
+    val cfg: ConfigSueldo = ConfigSueldo(),
+    val dias: Map<String, DiaMarcado> = emptyMap(),
+    val recibos: List<ReciboSueldo> = emptyList(),
+    val deudas: List<DeudaMes> = emptyList(),
+    /** Días donde había un domingo o feriado y después le pusiste vacaciones (para avisarte cuánto perdiste). */
+    val pisados: Map<String, Double> = emptyMap(),
+) {
+    val pendiente: Double get() = deudas.filter { !it.devuelto }.sumOf { it.amt }
+
+    /* ---------- Marcar días ---------- */
+
+    /** Marca un día. null = lo deja como día normal. Si pisa un domingo/feriado con vacaciones, recuerda las horas perdidas. */
+    fun marcar(iso: String, d: DiaMarcado?): MiSueldo {
+        val m = dias.toMutableMap(); val p = pisados.toMutableMap()
+        val antes = m[iso]
+        if (d == null) { m.remove(iso); p.remove(iso) }
+        else {
+            if (d.tipo == "vac" && antes != null && antes.tipo in EXTRA) p[iso] = antes.horas
+            if (d.tipo != "vac") p.remove(iso)
+            m[iso] = d
+        }
+        return copy(dias = m, pisados = p)
+    }
+
+    /** Vacaciones de un día a otro (incluidos los dos), aunque pase de un mes a otro. */
+    fun vacaciones(desde: String, hasta: String): MiSueldo {
+        var r = this
+        val a = Fechas.dia(minOf(desde, hasta)); val b = Fechas.dia(maxOf(desde, hasta))
+        for (n in a..b) r = r.marcar(Fechas.iso(n), DiaMarcado("vac"))
+        return r
+    }
+
+    /** Pinta los domingos uno sí, uno no desde el que marcaste, hasta fin de ese mes (no pisa vacaciones ni lo ya marcado). */
+    fun domingoPorMedio(desde: String, horas: Double): MiSueldo {
+        var r = this
+        val ini = LocalDate.parse(desde)
+        var d = ini
+        while (d.monthValue == ini.monthValue) {
+            val iso = d.toString()
+            if (d.dayOfWeek.value == 7 && (iso == desde || r.dias[iso] == null)) r = r.marcar(iso, DiaMarcado("dom", horas))
+            d = d.plusDays(14)
+        }
+        return r
+    }
+
+    /** Borra todo lo marcado en un mes. */
+    fun limpiarMes(mes: String) = copy(dias = dias.filterKeys { !it.startsWith(mes) }, pisados = pisados.filterKeys { !it.startsWith(mes) })
+
+    /* ---------- Cuentas ---------- */
+
+    fun estimar(mes: String): Estimacion {
+        val delMes = dias.filterKeys { it.startsWith(mes) }
+        val dom = delMes.values.filter { it.tipo == "dom" }
+        val fer = delMes.values.filter { it.tipo == "fer" }
+        val horas = (dom + fer).sumOf { it.horas }
+        val extras = horas * cfg.valorHora * 2          // al 100 % (domingo) y doble (feriado): la hora vale el doble
+        val vac = delMes.values.count { it.tipo == "vac" }
+        val plus = if (cfg.plusVacacional) cfg.remFijo * vac * (1.0 / 25 - 1.0 / 30) else 0.0
+        val rem = cfg.remFijo + extras + plus
+        val desc = rem * cfg.descuentos / 100
+        return Estimacion(mes, dom.size, fer.size, horas, extras, vac, plus, rem, desc, cfg.noRemunerativo,
+            rem - desc + cfg.noRemunerativo, pisados.filterKeys { it.startsWith(mes) }.values.sum())
+    }
+
+    fun recibo(mes: String): ReciboSueldo? = recibos.firstOrNull { it.mes == mes }
+
+    /** Aguinaldo: la mitad del mejor sueldo remunerativo del semestre (enero-junio o julio-diciembre).
+        Usa el recibo si lo cargaste; si no, la cuenta del diagrama. */
+    fun aguinaldo(hoy: String): EstimacionAguinaldo {
+        val anio = hoy.take(4).toInt(); val mesHoy = hoy.substring(5, 7).toInt()
+        val primero = mesHoy <= 6
+        val meses = (if (primero) 1..6 else 7..12).map { "%04d-%02d".format(anio, it) }
+        val valores = meses.map { m ->
+            val r = recibo(m)
+            Triple(m, r?.remunerativo ?: estimar(m).remunerativo, r != null)
+        }
+        val mejor = valores.maxByOrNull { it.second }
+        val bruto = (mejor?.second ?: 0.0) / 2
+        return EstimacionAguinaldo(if (primero) "junio $anio" else "diciembre $anio", mejor?.first, mejor?.second ?: 0.0,
+            bruto, bruto * (1 - cfg.descuentos / 100), mejor?.third == true)
+    }
+
+    /* ---------- Guardar ---------- */
+
+    fun aJson(): JsonObject = JsonObject(mapOf(
+        "cfg" to JsonObject(mapOf("basico" to num(cfg.basico), "divisor" to num(cfg.divisor), "adic" to num(cfg.adicionales),
+            "noRem" to num(cfg.noRemunerativo), "desc" to JsonPrimitive(cfg.descuentos), "horas" to num(cfg.horasDomingo),
+            "plus" to JsonPrimitive(cfg.plusVacacional))),
+        "dias" to JsonObject(dias.toSortedMap().mapValues { (_, d) -> JsonObject(mapOf("t" to JsonPrimitive(d.tipo), "h" to num(d.horas))) }),
+        "pisados" to JsonObject(pisados.mapValues { num(it.value) }),
+        "recibos" to JsonArray(recibos.sortedBy { it.mes }.map { r -> JsonObject(buildMap {
+            put("mes", JsonPrimitive(r.mes)); put("rem", num(r.remunerativo)); put("neto", num(r.neto))
+            r.foto?.let { put("foto", JsonPrimitive(it)) }
+        }) }),
+        "deudas" to JsonArray(deudas.map { d -> JsonObject(mapOf("id" to JsonPrimitive(d.id), "n" to JsonPrimitive(d.n),
+            "amt" to num(d.amt), "date" to JsonPrimitive(d.date), "dev" to JsonPrimitive(d.devuelto))) }),
+    ))
+
+    companion object {
+        const val CLAVE = "miSueldo"
+        val EXTRA = setOf("dom", "fer")
+
+        fun desde(o: JsonObject?): MiSueldo {
+            val s = o?.get(CLAVE) as? JsonObject ?: return MiSueldo()
+            val c = s["cfg"] as? JsonObject
+            val f = ConfigSueldo()
+            fun JsonObject?.n(k: String, def: Double) = this?.get(k)?.takeIf { it !is JsonNull }?.num() ?: def
+            val cfg = ConfigSueldo(c.n("basico", f.basico), c.n("divisor", f.divisor), c.n("adic", f.adicionales),
+                c.n("noRem", f.noRemunerativo), c.n("desc", f.descuentos), c.n("horas", f.horasDomingo),
+                (c?.get("plus") as? JsonPrimitive)?.booleanOrNull ?: f.plusVacacional)
+            return MiSueldo(
+                cfg = cfg,
+                dias = (s["dias"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->
+                    (v as? JsonObject)?.let { k to DiaMarcado(it["t"].texto() ?: "dom", it["h"].num()) } }.toMap(),
+                recibos = s.lista("recibos").map { ReciboSueldo(it["mes"].texto() ?: "", it["rem"].num(), it["neto"].num(), it["foto"].texto()) },
+                deudas = s.lista("deudas").map { DeudaMes(it["id"].num().toLong(), it["n"].texto() ?: "", it["amt"].num(),
+                    it["date"].texto() ?: "", (it["dev"] as? JsonPrimitive)?.booleanOrNull ?: false) },
+                pisados = (s["pisados"] as? JsonObject).orEmpty().mapValues { it.value.num() },
+            )
+        }
+
+        /** Qué día cobrás el sueldo de un mes trabajado: el 4º día hábil del mes siguiente. */
+        fun diaDeCobro(mes: String): String {
+            var d = LocalDate.parse("$mes-01").plusMonths(1)
+            var habiles = 0
+            while (true) {
+                if (Fechas.esHabil(d.toEpochDay())) { habiles++; if (habiles == 4) return d.toString() }
+                d = d.plusDays(1)
+            }
+        }
+    }
+}
+
+/* ---------- Leer el recibo de la foto ---------- */
+
+/** Lo que se pudo leer del recibo (lo confirmás vos antes de guardar). */
+data class LecturaRecibo(val remunerativo: Double?, val neto: Double?)
+
+object LeerRecibo {
+    /** Un número de plata como "1.871.828,41" o "1871828.41" (de más de $10.000, para no agarrar horas ni códigos). */
+    fun plata(t: String): Double? {
+        val s = t.replace("$", "").replace(" ", "").trim().trimEnd('.', ',', '-')
+        if (!Regex("""\d{1,3}([.,]\d{3})+([.,]\d{1,2})?|\d{5,}([.,]\d{1,2})?""").matches(s)) return null
+        val decimales = Regex("""[.,](\d{1,2})$""").find(s)
+        val entero = (if (decimales != null) s.dropLast(decimales.value.length) else s).replace(".", "").replace(",", "")
+        val v = (entero + (decimales?.let { "." + it.groupValues[1] } ?: "")).toDoubleOrNull() ?: return null
+        return v.takeIf { it >= 10_000 }
+    }
+
+    private fun montos(linea: String): List<Double> = linea.split(' ', '\t').mapNotNull { plata(it) }
+
+    private fun normal(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+
+    /** Busca el neto y el total remunerativo en los renglones del recibo. Si la cifra no está en el mismo renglón, mira el siguiente. */
+    fun leer(lineas: List<String>): LecturaRecibo {
+        var neto: Double? = null; var rem: Double? = null
+        val ls = lineas.map { normal(it) }
+        fun montoCerca(i: Int): Double? = montos(lineas[i]).lastOrNull() ?: lineas.getOrNull(i + 1)?.let { montos(it).lastOrNull() }
+        ls.forEachIndexed { i, l ->
+            if (neto == null && (l.contains("neto") || l.contains("liquido") || l.contains("a cobrar"))) neto = montoCerca(i)
+            if (rem == null && (l.contains("remunerativ") || l.contains("haberes con") || l.contains("total haberes")) &&
+                !l.contains("no remun") && !l.contains("no rem")) rem = montoCerca(i)
+        }
+        return LecturaRecibo(rem, neto)
+    }
+}

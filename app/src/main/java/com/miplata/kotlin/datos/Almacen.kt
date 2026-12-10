@@ -19,6 +19,7 @@ const val MEDIO_CUENTA = "cta:"
    Los cambios se hacen sobre el JSON completo, así nunca se pierde ningún dato que
    esta versión todavía no use (cuotas, IPC, alias de MP, copias, cierres…). */
 const val APARTE = "Sale de tu plata aparte"
+const val PARTE_DEVUELTO = "Devuelto al mes"
 
 class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     constructor(context: Context) : this(context.filesDir, context.applicationContext)
@@ -691,6 +692,29 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         val nuevo = com.miplata.kotlin.nucleo.Aguinaldo(cobrado, a.partes.map { it.copy(m = 0.0) }.ifEmpty { com.miplata.kotlin.nucleo.Aguinaldo.DE_FABRICA })
         JsonObject(o + mapOf(com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to nuevo.aJson(), "aguiTemp" to JsonPrimitive(t)))
     }
+    /* ---------- 🧾 Mi sueldo (diagrama, recibos, "Se lo debo al mes"): no toca tu día ---------- */
+    fun guardarMiSueldo(s: com.miplata.kotlin.nucleo.MiSueldo) = cambiarCampo(com.miplata.kotlin.nucleo.MiSueldo.CLAVE, s.aJson())
+
+    /** Devuelve al mes, con plata del aguinaldo, todo lo que sacaste: se reparte entre hoy y los días que quedan.
+        Usa lo que tengas sin repartir del aguinaldo (queda anotado en la parte "Devuelto al mes"). Devuelve el monto, o 0 si no alcanza. */
+    fun devolverDeudasConAguinaldo(): Double {
+        val o = crudo ?: return 0.0
+        val s = com.miplata.kotlin.nucleo.MiSueldo.desde(o)
+        val total = s.pendiente
+        val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
+        if (total < 1 || a.cobrado <= 0 || a.sinRepartir < total - 0.5) return 0.0
+        val parte = PARTE_DEVUELTO
+        val partes = if (a.partes.any { it.n == parte }) a.partes.map { if (it.n == parte) it.copy(m = it.m + total) else it }
+            else a.partes + com.miplata.kotlin.nucleo.ParteAgui(parte, total)
+        cambiarTodo { x -> JsonObject(x + (com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to com.miplata.kotlin.nucleo.Aguinaldo.desde(x).copy(partes = partes).aJson())) }
+        usarAguinaldo(parte, "Devuelvo al mes: " + s.deudas.filter { !it.devuelto }.joinToString(", ") { it.n }, total, "dias")
+        cambiarTodo { x ->
+            val t = com.miplata.kotlin.nucleo.MiSueldo.desde(x)
+            JsonObject(x + (com.miplata.kotlin.nucleo.MiSueldo.CLAVE to t.copy(deudas = t.deudas.map { it.copy(devuelto = true) }).aJson()))
+        }
+        return total
+    }
+
     /** Aguinaldo "Todavía no depositaron": mañana vuelve a preguntar. */
     fun aguiTodaviaNo() = cambiarCampo("aguiNo", JsonPrimitive(Fechas.hoy()))
 

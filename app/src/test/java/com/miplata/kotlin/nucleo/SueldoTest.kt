@@ -1,0 +1,96 @@
+package com.miplata.kotlin.nucleo
+
+import com.miplata.kotlin.datos.Almacen
+import org.junit.Assert.*
+import org.junit.Test
+import java.nio.file.Files
+
+class SueldoTest {
+    /** Noviembre 2026 de Martín: domingos 1, 15 y 29 (4 h) + feriado 23/11 (4 h). Recibo esperado ≈ $1.960.000 neto. */
+    @Test fun cuentaDeNoviembre() {
+        var s = MiSueldo()
+        s = s.domingoPorMedio("2026-11-01", 4.0)
+        assertEquals(setOf("2026-11-01", "2026-11-15", "2026-11-29"), s.dias.keys)
+        s = s.marcar("2026-11-23", DiaMarcado("fer", 4.0))
+        val e = s.estimar("2026-11")
+        assertEquals(3, e.domingos); assertEquals(1, e.feriados); assertEquals(16.0, e.horasExtra, 1e-9)
+        assertEquals(216_984.0 + 72_328.0, e.extras, 1.0)
+        assertEquals(2_126_442.0, e.remunerativo, 1.0)
+        assertEquals(1_961_400.0, e.neto, 100.0)
+    }
+
+    @Test fun vacacionesPisanDomingosYPasanDeMes() {
+        var s = MiSueldo().domingoPorMedio("2026-12-13", 4.0)          // 13 y 27 de diciembre
+        assertEquals(setOf("2026-12-13", "2026-12-27"), s.dias.keys)
+        s = s.vacaciones("2026-12-21", "2027-01-18")
+        val dic = s.estimar("2026-12"); val ene = s.estimar("2027-01")
+        assertEquals(11, dic.diasVacaciones); assertEquals(18, ene.diasVacaciones)
+        assertEquals(1, dic.domingos)                                    // el 27 se cayó
+        assertEquals(4.0, dic.horasPerdidas, 1e-9)
+        assertTrue(dic.plusVacaciones > 0)
+        // al revés también funciona
+        assertEquals(s.dias, MiSueldo().domingoPorMedio("2026-12-13", 4.0).vacaciones("2027-01-18", "2026-12-21").dias)
+    }
+
+    @Test fun desmarcarYLimpiar() {
+        var s = MiSueldo().marcar("2026-12-13", DiaMarcado("dom", 4.0)).marcar("2026-12-13", DiaMarcado("vac"))
+        assertEquals(4.0, s.pisados["2026-12-13"]!!, 1e-9)
+        s = s.marcar("2026-12-13", null)
+        assertTrue(s.dias.isEmpty()); assertTrue(s.pisados.isEmpty())
+        s = s.vacaciones("2026-12-30", "2027-01-02").limpiarMes("2026-12")
+        assertEquals(setOf("2027-01-01", "2027-01-02"), s.dias.keys)
+    }
+
+    @Test fun aguinaldoUsaElMejorMesYElRecibo() {
+        var s = MiSueldo().domingoPorMedio("2026-11-01", 4.0).marcar("2026-11-23", DiaMarcado("fer", 4.0))
+        var a = s.aguinaldo("2026-12-10")
+        assertEquals("2026-11", a.mejorMes); assertFalse(a.conRecibo)
+        assertEquals(1_063_221.0, a.bruto, 1.0)
+        s = s.copy(recibos = listOf(ReciboSueldo("2026-10", 2_300_000.0, 1_900_000.0)))
+        a = s.aguinaldo("2026-12-10")
+        assertEquals("2026-10", a.mejorMes); assertTrue(a.conRecibo); assertEquals(1_150_000.0, a.bruto, 1e-6)
+        assertEquals("junio 2027", s.aguinaldo("2027-03-01").semestre)
+    }
+
+    @Test fun guardaYLeeIgual() {
+        val s = MiSueldo(cfg = ConfigSueldo(basico = 2_000_000.0, plusVacacional = false))
+            .domingoPorMedio("2026-12-13", 4.0).vacaciones("2026-12-21", "2026-12-28")
+            .copy(recibos = listOf(ReciboSueldo("2026-11", 2_126_442.0, 1_960_000.0, "recibo_2026-11.jpg")),
+                deudas = listOf(DeudaMes(5, "Cubierta y cámara moto", 45_000.0, "2026-12-05")))
+        val o = kotlinx.serialization.json.JsonObject(mapOf(MiSueldo.CLAVE to s.aJson()))
+        assertEquals(s, MiSueldo.desde(o))
+        assertEquals(MiSueldo(), MiSueldo.desde(null))
+    }
+
+    @Test fun diaDeCobro() {
+        assertEquals("2026-12-04", MiSueldo.diaDeCobro("2026-11"))     // 1, 2, 3 y 4 de diciembre (martes a viernes)
+        assertEquals("2027-01-07", MiSueldo.diaDeCobro("2026-12"))     // el 1/1 es feriado
+    }
+
+    @Test fun leeElRecibo() {
+        assertEquals(1_871_828.41, LeerRecibo.plata("1.871.828,41")!!, 1e-6)
+        assertEquals(2_032_383.13, LeerRecibo.plata("$2032383,13")!!, 1e-6)
+        assertNull(LeerRecibo.plata("192,00")); assertNull(LeerRecibo.plata("2026"))
+        val l = LeerRecibo.leer(listOf("AUTOTRANSPORTES EL TRAPICHE SRL", "Sueldo básico 1.735.871,00",
+            "Total no remunerativo 236.430,00", "Total remunerativo 2.032.383,13", "NETO A COBRAR", "$ 1.871.828,41"))
+        assertEquals(2_032_383.13, l.remunerativo!!, 1e-6); assertEquals(1_871_828.41, l.neto!!, 1e-6)
+    }
+
+    @Test fun devolverConElAguinaldo() {
+        val hoy = Fechas.hoy()
+        val a = Almacen(Files.createTempDirectory("sueldo").toFile())
+        assertNull(a.importar("""{"sueldo":900000,"previo":0,"start":"${Fechas.iso(Fechas.dia(hoy) - 5)}","end":"${Fechas.iso(Fechas.dia(hoy) + 25)}",
+          "items":[],"spent":[],"recal":null,"nombre":"Martín"}"""))
+        a.guardarMiSueldo(MiSueldo(deudas = listOf(DeudaMes(1, "Cubierta moto", 40_000.0, hoy), DeudaMes(2, "Cámara", 10_000.0, hoy))))
+        assertEquals(0.0, a.devolverDeudasConAguinaldo(), 0.0)                 // sin aguinaldo no se puede
+        val antes = Nucleo.calcular(a.estado!!, hoy).quedaHoy
+        a.guardarAguinaldo(800_000.0, listOf(ParteAgui("Ahorro", 400_000.0)))
+        assertEquals(50_000.0, a.devolverDeudasConAguinaldo(), 1e-6)
+        val s = MiSueldo.desde(a.estado!!.crudo)
+        assertTrue(s.deudas.all { it.devuelto }); assertEquals(0.0, s.pendiente, 0.0)
+        val ag = Aguinaldo.desde(a.estado!!.crudo)
+        assertEquals(50_000.0, ag.usadoDe("Devuelto al mes"), 1e-6)
+        assertEquals(750_000.0, ag.queda, 1e-6)
+        assertTrue(Nucleo.calcular(a.estado!!, hoy).quedaHoy > antes)          // la plata volvió al día
+    }
+}

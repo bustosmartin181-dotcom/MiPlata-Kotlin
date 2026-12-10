@@ -29,6 +29,7 @@ private sealed interface HojaPlan {
     data class IPC(val k: Int) : HojaPlan
     data object Vacas : HojaPlan
     data object Agui : HojaPlan
+    data object Sueldo : HojaPlan
 }
 
 @Composable
@@ -137,6 +138,7 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                         if (v) pagandoPlan = p
                         else { almacen.marcarPlanPagado(p.id, false); alCambiar(); avisoPendiente(p.pMed, p.pMonto) } })
                 }
+                "sueldo" -> TarjetaMiSueldo(S) { hoja = HojaPlan.Sueldo }
                 "aguinaldo" -> TarjetaAguinaldo(S) { hoja = HojaPlan.Agui }
                 "vacaciones" -> TarjetaVacaciones(S) { hoja = HojaPlan.Vacas }
                 "cuotas" -> TarjetaCuotas(S)
@@ -247,6 +249,7 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             alUsar = { parte, n, m, como -> almacen.usarAguinaldo(parte, n, m, como); alCambiar()
                 aviso("Usaste ${dinero(m)} de $parte" + if (como == "gasto") " · tu día no cambia" else " · se reparte en tus días") },
             alDeshacer = { almacen.deshacerUsoAguinaldo(it); alCambiar(); aviso("Deshecho: la plata volvió a su parte") })
+        HojaPlan.Sueldo -> HojaMiSueldo(S, almacen, alCambiar, aviso) { hoja = null }
         null -> {}
     }
 }
