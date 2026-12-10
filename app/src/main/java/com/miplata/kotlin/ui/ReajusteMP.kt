@@ -43,6 +43,13 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
     var tieneEfectivo by remember { mutableStateOf<Boolean?>(null) }
     var efectivoTxt by remember { mutableStateOf("") }
     var errores by remember { mutableStateOf(0) }
+    /* gastos grandes que elegiste pagar con el aguinaldo (van a "Se lo debo al mes") */
+    val alAguinaldo = remember { mutableStateMapOf<String, Boolean>() }
+    var anotarDif by remember { mutableStateOf(true) }
+    var difAlAguinaldo by remember { mutableStateOf(false) }
+    val repartirA = remember { com.miplata.kotlin.aviso.EntradasMP.repartirA(ctx).split(",").map { it.trim() }.filter { it.isNotBlank() } }
+    val quedaHoy = remember(S) { runCatching { Nucleo.calcular(S, hoy).quedaHoy }.getOrDefault(0.0) }
+    fun esGrande(monto: Double) = monto > Math.max(quedaHoy, 0.0)
 
     val elegir = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -58,9 +65,9 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
             }
             errores = mal
             val j = LeerMP.juntar(lecturas)
-            val (n, ya) = LeerMP.nuevos(j.movimientos, S.spent, hoy)
+            val (n, ya) = LeerMP.nuevos(j.movimientos, LeerMP.anotados(S), hoy)
             lectura = j; nuevos = n; yaAnotados = ya.size
-            tildes.clear(); n.forEach { tildes[it.clave] = LeerMP.tildarDeEntrada(it, nombre) }
+            tildes.clear(); alAguinaldo.clear(); n.forEach { tildes[it.clave] = LeerMP.tildarDeEntrada(it, nombre) }
             saldoTxt = j.saldo?.let { textoMonto(Math.round(it * 100) / 100.0) } ?: ""
             leyendo = 0 to 0
             paso = 1
@@ -110,6 +117,11 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                             Text((if (m.entrada) "+" else "-") + dinero(Math.abs(m.monto)), fontWeight = FontWeight.SemiBold,
                                 color = if (m.entrada) k.verde else k.texto)
                         }
+                        if (tildes[m.clave] == true && m.entrada && LeerMP.esDeAlguno(m.nombre, repartirA))
+                            Text("💙 Se reparte en los días que quedan (como cuando te llega el aviso)", fontSize = 12.sp, color = k.verde,
+                                modifier = Modifier.padding(start = 48.dp))
+                        if (tildes[m.clave] == true && !m.entrada && esGrande(Math.abs(m.monto)))
+                            EleccionAguinaldo(alAguinaldo[m.clave] == true) { alAguinaldo[m.clave] = it }
                     }
                     if (nuevos.isNotEmpty()) Text("Destildé los pasos a reserva y las transferencias a vos mismo: no son gastos. Tildalos si querés anotarlos igual.",
                         fontSize = 12.sp, color = k.suave)
@@ -130,10 +142,33 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                 }
                 if (tieneEfectivo == true) CampoMonto(efectivoTxt, { efectivoTxt = it }, "¿Cuánto efectivo tenés?")
                 val elegidos = nuevos.filter { tildes[it.clave] == true }
+                /* lo que no cierra: lo que va a quedar en cada cuenta menos lo que quedaría solo con lo anotado */
+                val nn = LeerMP::normal
+                val mpAntes = S.cuentas.firstOrNull { nn(it.n).contains("mercado") }?.m
+                val efAntes = S.cuentas.firstOrNull { nn(it.n).contains("efectivo") }?.m ?: 0.0
+                val difMP = if (aNumero(saldoTxt) > 0 && mpAntes != null) redondear2(aNumero(saldoTxt) - (mpAntes + elegidos.sumOf { it.monto })) else 0.0
+                val difEf = if (tieneEfectivo != null) redondear2((if (tieneEfectivo == true) aNumero(efectivoTxt) else 0.0) - efAntes) else 0.0
+                if (Math.abs(difMP) >= 1 || Math.abs(difEf) >= 1) Tarjeta {
+                    Titulo("🧩 Lo que no cierra")
+                    Text("Plata que se movió y no está en las capturas ni anotada (gastos chicos, efectivo, algo que te pagaron).",
+                        fontSize = 13.sp, color = k.suave)
+                    if (Math.abs(difMP) >= 1) Renglon(if (difMP < 0) "Falta en Mercado Pago" else "Sobra en Mercado Pago",
+                        (if (difMP < 0) "-" else "+") + dinero(Math.abs(difMP)), negrita = false)
+                    if (Math.abs(difEf) >= 1) Renglon(if (difEf < 0) "Falta en efectivo" else "Sobra en efectivo",
+                        (if (difEf < 0) "-" else "+") + dinero(Math.abs(difEf)), negrita = false)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { anotarDif = !anotarDif }) {
+                        Checkbox(anotarDif, { anotarDif = it })
+                        Text("Anotarlo como \"Sin anotar\" para que tus días cierren con tu plata", fontSize = 14.sp, color = k.texto)
+                    }
+                    if (anotarDif && difMP < 0 && esGrande(-difMP)) EleccionAguinaldo(difAlAguinaldo) { difAlAguinaldo = it }
+                }
                 Tarjeta {
                     Titulo("Lo que voy a hacer")
                     if (elegidos.isNotEmpty()) Renglon("Anotar ${elegidos.size} movimiento${if (elegidos.size == 1) "" else "s"}",
                         dinero(elegidos.sumOf { -it.monto }), negrita = false)
+                    val conAgui = elegidos.filter { alAguinaldo[it.clave] == true }.sumOf { -it.monto } +
+                        (if (anotarDif && difAlAguinaldo && difMP < 0) -difMP else 0.0)
+                    if (conAgui >= 1) Renglon("A \"Se lo debo al mes\" (aguinaldo)", dinero(conAgui), negrita = false)
                     if (aNumero(saldoTxt) > 0) Renglon("Mercado Pago queda en", dinero(aNumero(saldoTxt)), negrita = false)
                     if (tieneEfectivo != null) Renglon("Efectivo queda en", dinero(if (tieneEfectivo == true) aNumero(efectivoTxt) else 0.0), negrita = false)
                     val res = (lectura?.reservas ?: emptyList()).filter { (n, _) -> S.cuentas.any { LeerMP.normal(it.n) == LeerMP.normal(n) } }
@@ -143,7 +178,10 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                     OutlinedButton(onClick = { paso = 1 }, Modifier.weight(1f)) { Text("Atrás") }
                     Button(enabled = tieneEfectivo != null, onClick = {
                         val n = almacen.reajustarConMP(elegidos, aNumero(saldoTxt).takeIf { it > 0 },
-                            if (tieneEfectivo == true) aNumero(efectivoTxt) else 0.0, lectura?.reservas ?: emptyList())
+                            if (tieneEfectivo == true) aNumero(efectivoTxt) else 0.0, lectura?.reservas ?: emptyList(),
+                            repartirA = repartirA, anotarDiferencia = anotarDif,
+                            aguinaldo = elegidos.filter { alAguinaldo[it.clave] == true }.map { it.clave }.toSet(),
+                            diferenciaAlAguinaldo = anotarDif && difAlAguinaldo)
                         alCambiar(); paso = 3
                         aviso("Listo: " + (if (n > 0) "$n anotados y " else "") + "cuentas reajustadas")
                     }, modifier = Modifier.weight(1f)) { Text("Reajustar") }
@@ -155,5 +193,20 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                 Button(onClick = alCerrar, Modifier.fillMaxWidth()) { Text("Cerrar") }
             }
         }
+    }
+}
+
+/** Para un gasto grande: ¿lo dejás en este mes o lo pagás con el aguinaldo ("Se lo debo al mes")? */
+@Composable
+private fun EleccionAguinaldo(conAguinaldo: Boolean, alCambiar: (Boolean) -> Unit) {
+    val k = LocalColores.current
+    Column(Modifier.padding(start = 48.dp, bottom = 4.dp)) {
+        Text("Gasto grande: ¿cómo lo pagás?", fontSize = 12.sp, color = k.naranja, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(!conAguinaldo, { alCambiar(false) }, label = { Text("Este mes", fontSize = 13.sp) })
+            FilterChip(conAguinaldo, { alCambiar(true) }, label = { Text("Con el aguinaldo", fontSize = 13.sp) })
+        }
+        if (conAguinaldo) Text("Queda en \"Se lo debo al mes\" (Mi sueldo): cuando cobres el aguinaldo, lo devolvés y la plata vuelve a tus días.",
+            fontSize = 11.sp, color = k.suave)
     }
 }

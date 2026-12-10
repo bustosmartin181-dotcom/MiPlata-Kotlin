@@ -719,15 +719,62 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     /** Anota los movimientos que elegiste y deja Mis cuentas igual que Mercado Pago:
         Mercado Pago = el saldo de la captura, Efectivo = lo que tenés en la mano (null = no tocar),
-        y las reservas leídas en las cuentas que se llamen igual. Devuelve cuántos movimientos anotó. */
+        y las reservas leídas en las cuentas que se llamen igual.
+        - Lo que te mandó alguien de "Repartir siempre" (ej.: Mariela) se reparte en los días que quedan, como el aviso de MP.
+        - Los gastos con su clave en `aguinaldo` van también a "Se lo debo al mes" (se devuelven con el aguinaldo).
+        - Si después de anotar todo las cuentas no cierran con lo que pusiste, la diferencia se anota como
+          "Sin anotar" (gasto si falta plata, entrada si sobra), así el día queda igual que tu plata real.
+        Devuelve cuántas cosas anotó. */
     fun reajustarConMP(movs: List<com.miplata.kotlin.nucleo.MovMP>, saldoMP: Double?, efectivo: Double?,
-                       reservas: List<Pair<String, Double>>): Int {
-        movs.forEach { m ->
-            anotar(Math.abs(m.monto), m.nombre, null, m.entrada, false, m.fecha ?: Fechas.hoy())
+                       reservas: List<Pair<String, Double>>, repartirA: List<String> = emptyList(),
+                       anotarDiferencia: Boolean = true, aguinaldo: Set<String> = emptySet(), diferenciaAlAguinaldo: Boolean = false): Int {
+        var hechos = 0
+        val deudasNuevas = mutableListOf<com.miplata.kotlin.nucleo.DeudaMes>()
+        var idDeuda = System.currentTimeMillis()
+        fun alAguinaldo(id: Long, nota: String, monto: Double, fecha: String) {
+            marcarReparto(id, true)
+            deudasNuevas += com.miplata.kotlin.nucleo.DeudaMes(idDeuda++, nota, com.miplata.kotlin.nucleo.redondear2(monto), fecha)
         }
-        val s = estado ?: return movs.size
+        movs.forEach { m ->
+            val fecha = m.fecha ?: Fechas.hoy()
+            if (m.entrada && com.miplata.kotlin.nucleo.LeerMP.esDeAlguno(m.nombre, repartirA)) {
+                entradaRepartida(m.monto, "Entrada MP · " + m.nombre, fecha)
+            } else {
+                val id = anotar(Math.abs(m.monto), m.nombre, null, m.entrada, false, fecha)
+                if (!m.entrada && m.clave in aguinaldo) alAguinaldo(id, m.nombre, Math.abs(m.monto), fecha)
+            }
+            hechos++
+        }
+        val s = estado ?: return hechos
         val n = com.miplata.kotlin.nucleo.LeerMP::normal
-        val l = s.cuentas.map { CuentaEditable(it.n, it.m, !it.excluida) }.toMutableList()
+        /* lo que no cierra: lo que pusiste menos lo que quedó en las cuentas después de anotar */
+        if (anotarDiferencia) {
+            val hoy = Fechas.hoy()
+            val mpAhora = s.cuentas.firstOrNull { n(it.n).contains("mercado") }?.m
+            if (saldoMP != null && mpAhora != null) {
+                val dif = com.miplata.kotlin.nucleo.redondear2(saldoMP - mpAhora)
+                if (Math.abs(dif) >= 1) {
+                    val nota = "Sin anotar · diferencia con Mercado Pago"
+                    val id = anotar(Math.abs(dif), nota, null, dif > 0, false, hoy, moverCuenta = false)
+                    if (dif < 0 && diferenciaAlAguinaldo) alAguinaldo(id, nota, -dif, hoy)
+                    hechos++
+                }
+            }
+            val efAhora = s.cuentas.firstOrNull { n(it.n).contains("efectivo") }?.m ?: 0.0
+            if (efectivo != null) {
+                val dif = com.miplata.kotlin.nucleo.redondear2(efectivo - efAhora)
+                if (Math.abs(dif) >= 1) {
+                    anotar(Math.abs(dif), "Sin anotar · diferencia en efectivo", null, dif > 0, false, hoy, moverCuenta = false, efectivo = true)
+                    hechos++
+                }
+            }
+        }
+        if (deudasNuevas.isNotEmpty()) {
+            val ms = com.miplata.kotlin.nucleo.MiSueldo.desde(crudo)
+            guardarMiSueldo(ms.copy(deudas = ms.deudas + deudasNuevas))
+        }
+        val s2 = estado ?: return hechos
+        val l = s2.cuentas.map { CuentaEditable(it.n, it.m, !it.excluida) }.toMutableList()
         if (saldoMP != null) {
             val i = l.indexOfFirst { n(it.n).contains("mercado") }
             if (i >= 0) l[i] = l[i].copy(m = saldoMP) else l.add(0, CuentaEditable("Mercado Pago", saldoMP, true))
@@ -741,7 +788,7 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
             if (i >= 0) l[i] = l[i].copy(m = monto)
         }
         if (saldoMP != null || efectivo != null || reservas.isNotEmpty()) guardarCuentas(l)
-        return movs.size
+        return hechos
     }
 
     /** Aguinaldo "Todavía no depositaron": mañana vuelve a preguntar. */
@@ -929,11 +976,11 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     /** Plata que te entró a Mercado Pago y se reparte en partes iguales entre hoy y los días que quedan del período
         (no sube solo el límite de hoy). Sube el saldo de Mercado Pago en Mis cuentas. */
-    fun entradaRepartida(monto: Double, nota: String): Long {
+    fun entradaRepartida(monto: Double, nota: String, fecha: String = Fechas.hoy()): Long {
         var id = 0L
         cambiarTodo { o ->
             val l = lista(o, "ajustes"); val hoy = Fechas.hoy(); id = nuevoId(o)
-            l += JsonObject(mapOf("id" to JsonPrimitive(id), "date" to JsonPrimitive(hoy), "desde" to JsonPrimitive(hoy),
+            l += JsonObject(mapOf("id" to JsonPrimitive(id), "date" to JsonPrimitive(fecha), "desde" to JsonPrimitive(hoy),
                 "amt" to com.miplata.kotlin.nucleo.num(com.miplata.kotlin.nucleo.redondear2(monto)), "note" to JsonPrimitive(nota), "mp" to JsonPrimitive(true)))
             sumarAMercadoPago(JsonObject(o + ("ajustes" to JsonArray(l))), monto)
         }

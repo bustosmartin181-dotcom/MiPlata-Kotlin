@@ -77,7 +77,7 @@ class LeerMPTest {
         assertNull(a.importar("""{"sueldo":900000,"previo":0,"start":"${Fechas.iso(Fechas.dia(h) - 5)}","end":"${Fechas.iso(Fechas.dia(h) + 25)}",
           "items":[],"spent":[],"recal":null,"nombre":"Martín","cuentas":[{"n":"Mercado Pago","m":400000},{"n":"Reserva Radiador","m":100000,"x":true}]}"""))
         val movs = listOf(MovMP("Personal", "Pago de servicio", -46_054.05, h, "18:28"), MovMP("Gustavo", "Transferencia recibida", 10_000.0, h, "16:50"))
-        assertEquals(2, a.reajustarConMP(movs, 318_520.77, 5_000.0, listOf("Reserva Radiador" to 115_930.78, "Otra" to 1.0)))
+        assertEquals(2, a.reajustarConMP(movs, 318_520.77, 5_000.0, listOf("Reserva Radiador" to 115_930.78, "Otra" to 1.0), anotarDiferencia = false))
         val s = a.estado!!
         assertEquals(2, s.spent.size)
         assertEquals(46_054.05, s.spent.first { it.note == "Personal" }.amt, 1e-6)
@@ -87,6 +87,71 @@ class LeerMPTest {
         assertEquals(115_930.78, s.cuentas.first { it.n == "Reserva Radiador" }.m, 1e-6)
         assertTrue(s.cuentas.first { it.n == "Reserva Radiador" }.excluida)
         assertEquals(3, s.cuentas.size)
+    }
+
+    private fun almacenCon(cuentas: String, ajustes: String = "[]"): com.miplata.kotlin.datos.Almacen {
+        val h = Fechas.hoy()
+        val a = com.miplata.kotlin.datos.Almacen(java.nio.file.Files.createTempDirectory("mp").toFile())
+        assertNull(a.importar("""{"sueldo":900000,"previo":0,"start":"${Fechas.iso(Fechas.dia(h) - 5)}","end":"${Fechas.iso(Fechas.dia(h) + 25)}",
+          "items":[],"spent":[],"ajustes":$ajustes,"recal":null,"nombre":"Martín","cuentas":$cuentas}"""))
+        return a
+    }
+
+    /** Lo del 10/12: MP bajó $13.214,99 y el efectivo subió $8.500 sin nada anotado → se anotan las dos diferencias. */
+    @Test fun anotaLoQueNoCierra() {
+        val a = almacenCon("""[{"n":"Mercado Pago","m":331735.76},{"n":"Efectivo","m":0}]""")
+        assertEquals(2, a.reajustarConMP(emptyList(), 318_520.77, 8_500.0, emptyList()))
+        val s = a.estado!!
+        val mp = s.spent.first { it.note.contains("Mercado Pago") }
+        assertEquals(13_214.99, mp.amt, 1e-6)                       // gasto
+        val ef = s.spent.first { it.note.contains("efectivo") }
+        assertEquals(-8_500.0, ef.amt, 1e-6)                        // entrada
+        assertEquals(318_520.77, s.cuentas.first { it.n == "Mercado Pago" }.m, 1e-6)
+        assertEquals(8_500.0, s.cuentas.first { it.n == "Efectivo" }.m, 1e-6)
+    }
+
+    @Test fun conMovimientosSoloAnotaElResto() {
+        val a = almacenCon("""[{"n":"Mercado Pago","m":331735.76},{"n":"Efectivo","m":0}]""")
+        val movs = listOf(MovMP("Kiosco", "Compra", -8_500.0, Fechas.hoy(), "10:00"))
+        assertEquals(2, a.reajustarConMP(movs, 318_520.77, null, emptyList()))
+        val s = a.estado!!
+        assertEquals(4_714.99, s.spent.first { it.note.startsWith("Sin anotar") }.amt, 1e-6)
+        assertEquals(318_520.77, s.cuentas.first { it.n == "Mercado Pago" }.m, 1e-6)
+        assertEquals(0.0, s.cuentas.first { it.n == "Efectivo" }.m, 1e-6)
+    }
+
+    @Test fun lasEntradasDeMarielaSeReparten() {
+        val a = almacenCon("""[{"n":"Mercado Pago","m":100000}]""")
+        val movs = listOf(MovMP("Mariela Carina Villegas", "Transferencia recibida", 10_000.0, Fechas.hoy(), "12:00"))
+        a.reajustarConMP(movs, 110_000.0, null, emptyList(), repartirA = listOf("Mariela Villegas"))
+        val s = a.estado!!
+        assertTrue(s.spent.isEmpty())                                // no suma solo a hoy, y cierra: no hay diferencia
+        assertEquals(10_000.0, s.ajustes.single().amt, 1e-6)
+        assertEquals(110_000.0, s.cuentas.first().m, 1e-6)
+    }
+
+    @Test fun loDeMarielaYaAnotadoNoAparecePorNuevo() {
+        val h = Fechas.hoy()
+        val a = almacenCon("""[{"n":"Mercado Pago","m":100000}]""",
+            """[{"id":5,"date":"$h","desde":"$h","amt":10000,"note":"Entrada MP · Mariela Carina Villegas","mp":true}]""")
+        val movs = listOf(MovMP("Mariela Carina Villegas", "Transferencia recibida", 10_000.0, h, "12:00"))
+        val (nuevos, ya) = LeerMP.nuevos(movs, LeerMP.anotados(a.estado!!), h)
+        assertTrue(nuevos.isEmpty()); assertEquals(1, ya.size)
+    }
+
+    @Test fun gastoGrandeAlAguinaldo() {
+        val a = almacenCon("""[{"n":"Mercado Pago","m":300000}]""")
+        val m = MovMP("Gomería", "Compra", -60_000.0, Fechas.hoy(), "09:00")
+        a.reajustarConMP(listOf(m), 240_000.0, null, emptyList(), aguinaldo = setOf(m.clave))
+        val s = a.estado!!
+        assertEquals(60_000.0, s.spent.single().amt, 1e-6)
+        val d = MiSueldo.desde(a.crudo).deudas.single()
+        assertEquals("Gomería", d.n); assertEquals(60_000.0, d.amt, 1e-6)
+    }
+
+    @Test fun esDeAlguno() {
+        assertTrue(LeerMP.esDeAlguno("Mariela Carina Villegas", listOf("Mariela Villegas")))
+        assertFalse(LeerMP.esDeAlguno("Mariela Gómez", listOf("Mariela Villegas")))
     }
 
     @Test fun fechas() {

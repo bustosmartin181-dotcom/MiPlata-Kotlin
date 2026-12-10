@@ -159,6 +159,21 @@ object LeerMP {
         return nuevos to ya
     }
 
+    /** Lo ya anotado en Mi plata para comparar con la captura: los gastos y entradas, y también
+        las entradas repartidas (ej.: lo que te pasó Mariela), que se guardan como ajustes. */
+    fun anotados(S: Estado): List<Movimiento> = S.spent + S.ajustes.filter { it.amt > 0 }.map {
+        Movimiento(it.id, it.date ?: it.desde ?: S.start, -it.amt, it.note)
+    }
+
+    /** ¿El nombre de la captura es de alguna de estas personas? ("Mariela Villegas" → "Mariela Carina Villegas") */
+    fun esDeAlguno(nombre: String, personas: List<String>): Boolean {
+        val quien = normal(nombre).split(Regex("\\s+"))
+        return personas.any { p ->
+            val partes = normal(p).split(Regex("\\s+")).filter { it.length > 2 }
+            partes.isNotEmpty() && partes.all { it in quien }
+        }
+    }
+
     /** Si conviene tildarlo de entrada: los pasos a reserva y lo que te mandás a vos mismo no son gastos. */
     fun tildarDeEntrada(m: MovMP, tuNombre: String): Boolean {
         if (m.esReserva) return false
