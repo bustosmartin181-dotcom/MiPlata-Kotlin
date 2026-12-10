@@ -67,7 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
-    "13.4" to listOf("🎯 Calibrado con tu recibo de octubre: Adic. art. 45 = 5,83 % del básico y \"Día 31 al 50 %\" en los meses de 31 días. La cuenta de octubre da igual al recibo",
+    "13.4" to listOf("🎯 Calibrado con tus recibos de julio y octubre: día 31 según las horas de ese día, refrigerio por 23,5 de 24 días y la escala de julio",
+        "🎯 Calibrado con tu recibo de octubre: Adic. art. 45 = 5,83 % del básico y \"Día 31 al 50 %\" en los meses de 31 días. La cuenta de octubre da igual al recibo",
         "🍽️ Refrigerio en vacaciones: si no sabés si te lo descuentan, Mi sueldo te muestra los dos casos y planea con el peor",
         "📋 Escalas salariales en Mi sueldo: vienen cargadas agosto-octubre y noviembre-diciembre 2026 (5ª categoría). Cada mes usa su escala y tu fila de antigüedad (en mayo 2027 pasás a \"más de 20\" solo)",
         "🟣 Mi sueldo también en Accesos rápidos (Hoy). Con ✏️ Ordenar movés los botones con ◀ ▶ y queda guardado",

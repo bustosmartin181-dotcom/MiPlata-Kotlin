@@ -16,7 +16,7 @@ class SueldoTest {
         assertEquals(3, e.domingos); assertEquals(1, e.feriados); assertEquals(16.0, e.horasExtra, 1e-9)
         assertEquals(216_984.0 + 72_328.0, e.extras, 1.0)
         assertEquals(2_126_442.0, e.remunerativo, 1.0)
-        assertEquals(1_961_400.0, e.neto, 100.0)
+        assertEquals(2_126_442.0 * (1 - 0.1888) + 236_430.0 * 23.5 / 24, e.neto, 1.0)
     }
 
     /** El recibo real de octubre 2026: remunerativo $2.032.383,13 y neto $1.871.828,41. */
@@ -28,9 +28,34 @@ class SueldoTest {
         assertEquals(52_291.16, e.dia31, 0.01)
         assertEquals(2_032_383.13, e.remunerativo, 0.05)
         assertEquals(383_716.60, e.descuentos, 5.0)          // el recibo redondea cada descuento por separado
-        assertEquals(1_871_828.41, e.neto, 5_000.0)          // el refrigerio real vino por 23,5 de 24 días
+        assertEquals(223_161.88, e.noRemunerativo, 0.01)     // refrigerio por 23,5 de 24 días
+        assertEquals(1_871_828.41, e.neto, 5.0)
         assertEquals(0.0, s.estimar("2026-11").dia31, 0.0)   // noviembre tiene 30 días
         assertEquals(0.0, MiSueldo().vacaciones("2026-12-21", "2026-12-31").estimar("2026-12").dia31, 0.0)   // el 31 de vacaciones
+    }
+
+    /** El recibo real de julio 2026: remunerativo $1.948.293,74 (el 31 fue viernes: día 31 entero). */
+    @Test fun reproduceElReciboDeJulio() {
+        val s = MiSueldo().marcar("2026-07-05", DiaMarcado("dom", 4.0)).marcar("2026-07-19", DiaMarcado("dom", 4.0))
+            .marcar("2026-07-09", DiaMarcado("fer", 4.0))
+        val e = s.estimar("2026-07")
+        assertEquals(1_563_847.82, e.basico, 0.0)
+        assertEquals(97_740.49, e.dia31, 0.01)
+        assertEquals(91_224.46, e.adicional, 0.01)
+        assertEquals(1_948_293.74, e.remunerativo, 0.05)
+        assertEquals(208_562.50, e.noRemunerativo, 0.01)
+        assertEquals(1_789_934.65, e.neto, 1_500.0)            // en julio el sindical fue 1,833 % en vez de 1,88 %
+    }
+
+    @Test fun escalaNuevaDeFabricaSeSumaUnaVez() {
+        // copia guardada antes de que existiera la escala de julio (sin "fab"), con una escala propia
+        val vieja = MiSueldo(escalas = MiSueldo.ESCALAS_FABRICA.filter { it.id != 3L } + Escala(50, "2027-01", List(6) { 2.0e6 })).aJson()
+        val sinFab = kotlinx.serialization.json.JsonObject(vieja - "fab")
+        val leida = MiSueldo.desde(kotlinx.serialization.json.JsonObject(mapOf(MiSueldo.CLAVE to sinFab)))
+        assertEquals(setOf(1L, 2L, 3L, 50L), leida.escalas.map { it.id }.toSet())
+        // si después la borrás, no vuelve
+        val borrada = leida.copy(escalas = leida.escalas.filter { it.id != 3L }).aJson()
+        assertEquals(setOf(1L, 2L, 50L), MiSueldo.desde(kotlinx.serialization.json.JsonObject(mapOf(MiSueldo.CLAVE to borrada))).escalas.map { it.id }.toSet())
     }
 
     @Test fun vacacionesPisanDomingosYPasanDeMes() {
@@ -42,7 +67,7 @@ class SueldoTest {
         assertEquals(1, dic.domingos)                                    // el 27 se cayó
         assertEquals(4.0, dic.horasPerdidas, 1e-9)
         assertTrue(dic.plusVacaciones > 0)
-        assertEquals(dic.neto - 236_430.0 * 11 / 31, dic.netoRefriProporcional, 1e-6)
+        assertEquals(dic.neto - 236_430.0 * 23.5 / 24 * 11 / 31, dic.netoRefriProporcional, 1e-6)
         assertEquals(dic.netoRefriProporcional, dic.netoParaPlanear, 1e-6)           // "no sé": planea con el peor caso
         val completo = s.copy(cfg = s.cfg.copy(refriVac = "completo")).estimar("2026-12")
         assertEquals(completo.neto, completo.netoParaPlanear, 1e-6)
@@ -78,19 +103,19 @@ class SueldoTest {
         assertEquals(1_735_871.08, s.basicoDe("2026-11"), 1e-6)          // escala noviembre-diciembre
         assertEquals(1_735_871.08, s.basicoDe("2027-03"), 1e-6)          // todavía no hay otra: sigue la última
         assertEquals(1_808_199.04, s.basicoDe("2027-05"), 1e-6)          // cumple 20 años: pasa de fila
-        assertEquals(227_910.0 + 70_000.0, s.noRemDe("2026-08"), 1e-6)   // la suma fija de agosto
-        assertEquals(227_910.0, s.noRemDe("2026-09"), 1e-6)
-        assertEquals(236_430.0, s.noRemDe("2026-12"), 1e-6)
+        assertEquals(227_910.0 * 23.5 / 24 + 70_000.0, s.noRemDe("2026-08"), 1e-6)   // la suma fija de agosto
+        assertEquals(227_910.0 * 23.5 / 24, s.noRemDe("2026-09"), 1e-6)
+        assertEquals(236_430.0 * 23.5 / 24, s.noRemDe("2026-12"), 1e-6)
         assertEquals(1_735_871.08, s.estimar("2026-12").basico, 1e-6)
         assertEquals("2026-11", s.estimar("2026-12").escalaDesde)
         // una escala nueva desde enero manda desde enero
         val t = s.copy(escalas = s.escalas + Escala(9, "2027-01", List(6) { 2_000_000.0 }, 250_000.0))
         assertEquals(1_735_871.08, t.basicoDe("2026-12"), 1e-6); assertEquals(2_000_000.0, t.basicoDe("2027-01"), 1e-6)
-        assertEquals(250_000.0, t.noRemDe("2027-02"), 1e-6)
+        assertEquals(250_000.0 * 23.5 / 24, t.noRemDe("2027-02"), 1e-6)
     }
 
     @Test fun soloLaCifraSirveParaElAguinaldo() {
-        val s = MiSueldo(recibos = listOf(ReciboSueldo("2026-11", 0.0, 1_961_400.0)))
+        val s = MiSueldo(recibos = listOf(ReciboSueldo("2026-11", 0.0, 2_126_442.0 * (1 - 0.1888) + 236_430.0 * 23.5 / 24)))
         assertEquals(2_126_442.0, s.remunerativoDe(s.recibos[0]), 100.0)
         val a = s.aguinaldo("2026-12-10")
         assertEquals("2026-11", a.mejorMes); assertEquals(1_063_221.0, a.bruto, 100.0)

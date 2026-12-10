@@ -35,6 +35,8 @@ data class ConfigSueldo(
     val ingreso: String = "2007-05",         // mes en que entraste (para la fila de antigüedad)
     /** Refrigerio en vacaciones: "nose" (muestra los dos casos), "completo" o "prop" (se descuenta por los días de vacaciones). */
     val refriVac: String = "nose",
+    /** Días de refrigerio que te pagan de 24 (en tus recibos de julio y octubre vino por 23,5). */
+    val refriDias: Double = 23.5,
 ) {
     val valorHora: Double get() = if (divisor > 0) basico / divisor else 0.0
     val remFijo: Double get() = basico * (1 + adicPct / 100)
@@ -123,10 +125,11 @@ data class MiSueldo(
     fun fila(mes: String): Int = anios(mes).let { when { it < 2 -> 0; it < 5 -> 1; it < 10 -> 2; it < 15 -> 3; it < 20 -> 4; else -> 5 } }
     fun escalaDe(mes: String): Escala? = escalas.filter { it.desde <= mes }.maxByOrNull { it.desde }
     fun basicoDe(mes: String): Double = escalaDe(mes)?.filas?.getOrNull(fila(mes))?.takeIf { it > 0 } ?: cfg.basico
+    /** Refrigerio del mes: el de la escala (o el de Mis datos) por los días que te pagan de 24. */
+    fun refrigerioDe(mes: String): Double = (escalaDe(mes)?.refrigerio?.takeIf { it > 0 } ?: cfg.noRemunerativo) * cfg.refriDias.coerceIn(0.0, 24.0) / 24
     fun noRemDe(mes: String): Double {
         val e = escalaDe(mes)
-        return (e?.refrigerio?.takeIf { it > 0 } ?: cfg.noRemunerativo) +
-            escalas.filter { it.fijoMes == mes }.sumOf { it.fijo }
+        return refrigerioDe(mes) + escalas.filter { it.fijoMes == mes }.sumOf { it.fijo }
     }
 
     /* ---------- Cuentas ---------- */
@@ -139,9 +142,13 @@ data class MiSueldo(
         val valorHora = if (cfg.divisor > 0) basico / cfg.divisor else 0.0
         val adicional = basico * cfg.adicPct / 100
         val remFijo = basico + adicional
-        /* Meses de 31 días: "Día 31 al 50 %" = básico ÷ 32 (si el 31 no estás de vacaciones ni de franco) */
+        /* Meses de 31 días: "Día 31 al 50 %" = el día al 150 % (básico ÷ 24 × 1,5 = básico ÷ 16) por las horas de ese día:
+           8 h de lunes a viernes (julio: 1 unidad), 4 h el sábado (octubre: 0,5). Domingo, vacaciones o franco: nada. */
         val diasDelMes = LocalDate.parse("$mes-01").lengthOfMonth()
-        val dia31 = if (diasDelMes == 31 && delMes["$mes-31"]?.tipo !in setOf("vac", "fra")) basico / 32 else 0.0
+        val dia31 = if (diasDelMes == 31 && delMes["$mes-31"]?.tipo !in setOf("vac", "fra", "dom")) {
+            val horas31 = when (LocalDate.parse("$mes-31").dayOfWeek.value) { 6 -> 4.0; 7 -> 0.0; else -> 8.0 }
+            basico / 16 * horas31 / 8
+        } else 0.0
         val horas = (dom + fer).sumOf { it.horas }
         val extras = horas * valorHora * 2          // al 100 % (domingo) y doble (feriado): la hora vale el doble
         val vac = delMes.values.count { it.tipo == "vac" }
@@ -149,7 +156,7 @@ data class MiSueldo(
         val rem = remFijo + dia31 + extras + plus
         val desc = rem * cfg.descuentos / 100
         val noRem = noRemDe(mes)
-        val refri = escalaDe(mes)?.refrigerio?.takeIf { it > 0 } ?: cfg.noRemunerativo
+        val refri = refrigerioDe(mes)
         val descuentoRefri = if (vac > 0) refri * vac.coerceAtMost(diasDelMes) / diasDelMes else 0.0
         val neto = rem - desc + noRem
         val peor = neto - descuentoRefri
@@ -187,7 +194,7 @@ data class MiSueldo(
     fun aJson(): JsonObject = JsonObject(mapOf(
         "cfg" to JsonObject(mapOf("basico" to num(cfg.basico), "divisor" to num(cfg.divisor), "adicPct" to JsonPrimitive(cfg.adicPct),
             "noRem" to num(cfg.noRemunerativo), "desc" to JsonPrimitive(cfg.descuentos), "horas" to num(cfg.horasDomingo),
-            "plus" to JsonPrimitive(cfg.plusVacacional), "ingreso" to JsonPrimitive(cfg.ingreso), "refriVac" to JsonPrimitive(cfg.refriVac))),
+            "plus" to JsonPrimitive(cfg.plusVacacional), "ingreso" to JsonPrimitive(cfg.ingreso), "refriVac" to JsonPrimitive(cfg.refriVac), "refriDias" to JsonPrimitive(cfg.refriDias))),
         "escalas" to JsonArray(escalas.sortedBy { it.desde }.map { e -> JsonObject(buildMap {
             put("id", JsonPrimitive(e.id)); put("desde", JsonPrimitive(e.desde))
             put("filas", JsonArray(e.filas.map { num(it) })); put("refri", num(e.refrigerio)); put("fijo", num(e.fijo))
@@ -200,6 +207,7 @@ data class MiSueldo(
             put("mes", JsonPrimitive(r.mes)); put("rem", num(r.remunerativo)); put("neto", num(r.neto))
             r.foto?.let { put("foto", JsonPrimitive(it)) }
         }) }),
+        "fab" to JsonArray(ESCALAS_FABRICA.map { JsonPrimitive(it.id) }),
         "deudas" to JsonArray(deudas.map { d -> JsonObject(mapOf("id" to JsonPrimitive(d.id), "n" to JsonPrimitive(d.n),
             "amt" to num(d.amt), "date" to JsonPrimitive(d.date), "dev" to JsonPrimitive(d.devuelto))) }),
     ))
@@ -211,6 +219,8 @@ data class MiSueldo(
 
         /** Escalas de corta y media distancia (Si.Pe.M.O.M.), personal de mantenimiento, 5ª categoría. */
         val ESCALAS_FABRICA = listOf(
+            /* julio 2026: solo se conoce tu fila (sale de tu recibo de julio) */
+            Escala(3, "2026-07", listOf(0.0, 0.0, 0.0, 0.0, 1_563_847.82, 0.0), refrigerio = 213_000.0),
             Escala(1, "2026-08", listOf(1_394_430.97, 1_429_291.74, 1_478_096.83, 1_589_651.31, 1_673_317.16, 1_743_038.71),
                 refrigerio = 227_910.0, fijo = 70_000.0, fijoMes = "2026-08"),
             Escala(2, "2026-11", listOf(1_446_559.23, 1_482_723.21, 1_533_352.79, 1_649_077.52, 1_735_871.08, 1_808_199.04),
@@ -224,7 +234,7 @@ data class MiSueldo(
             fun JsonObject?.n(k: String, def: Double) = this?.get(k)?.takeIf { it !is JsonNull }?.num() ?: def
             val cfg = ConfigSueldo(c.n("basico", f.basico), c.n("divisor", f.divisor), c.n("adicPct", f.adicPct),
                 c.n("noRem", f.noRemunerativo), c.n("desc", f.descuentos), c.n("horas", f.horasDomingo),
-                (c?.get("plus") as? JsonPrimitive)?.booleanOrNull ?: f.plusVacacional, c?.get("ingreso").texto() ?: f.ingreso, c?.get("refriVac").texto() ?: f.refriVac)
+                (c?.get("plus") as? JsonPrimitive)?.booleanOrNull ?: f.plusVacacional, c?.get("ingreso").texto() ?: f.ingreso, c?.get("refriVac").texto() ?: f.refriVac, c.n("refriDias", f.refriDias))
             return MiSueldo(
                 cfg = cfg,
                 dias = (s["dias"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->
@@ -235,7 +245,11 @@ data class MiSueldo(
                 pisados = (s["pisados"] as? JsonObject).orEmpty().mapValues { it.value.num() },
                 escalas = if (s["escalas"] == null) ESCALAS_FABRICA else s.lista("escalas").map { e ->
                     Escala(e["id"].num().toLong(), e["desde"].texto() ?: "", (e["filas"] as? JsonArray).orEmpty().map { it.num() },
-                        e["refri"].num(), e["fijo"].num(), e["fijoMes"].texto(), e["foto"].texto()) },
+                        e["refri"].num(), e["fijo"].num(), e["fijoMes"].texto(), e["foto"].texto()) }.let { guardadas ->
+                    /* escalas de fábrica nuevas (que todavía no viste): se suman una sola vez */
+                    val vistas = (s["fab"] as? JsonArray).orEmpty().map { it.num().toLong() }.toSet().ifEmpty { setOf(1L, 2L) }
+                    guardadas + ESCALAS_FABRICA.filter { f -> f.id !in vistas && guardadas.none { it.id == f.id || it.desde == f.desde } }
+                },
                 diagramas = (s["diagramas"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> v.texto()?.let { k to it } }.toMap(),
             )
         }
