@@ -52,11 +52,19 @@ class SueldoTest {
         assertEquals("junio 2027", s.aguinaldo("2027-03-01").semestre)
     }
 
+    @Test fun soloLaCifraSirveParaElAguinaldo() {
+        val s = MiSueldo(recibos = listOf(ReciboSueldo("2026-11", 0.0, 1_961_400.0)))
+        assertEquals(2_126_442.0, s.remunerativoDe(s.recibos[0]), 100.0)
+        val a = s.aguinaldo("2026-12-10")
+        assertEquals("2026-11", a.mejorMes); assertEquals(1_063_221.0, a.bruto, 100.0)
+    }
+
     @Test fun guardaYLeeIgual() {
         val s = MiSueldo(cfg = ConfigSueldo(basico = 2_000_000.0, plusVacacional = false))
             .domingoPorMedio("2026-12-13", 4.0).vacaciones("2026-12-21", "2026-12-28")
             .copy(recibos = listOf(ReciboSueldo("2026-11", 2_126_442.0, 1_960_000.0, "recibo_2026-11.jpg")),
-                deudas = listOf(DeudaMes(5, "Cubierta y cámara moto", 45_000.0, "2026-12-05")))
+                deudas = listOf(DeudaMes(5, "Cubierta y cámara moto", 45_000.0, "2026-12-05")),
+                diagramas = mapOf("2026-11" to "diagrama_2026-11.jpg"))
         val o = kotlinx.serialization.json.JsonObject(mapOf(MiSueldo.CLAVE to s.aJson()))
         assertEquals(s, MiSueldo.desde(o))
         assertEquals(MiSueldo(), MiSueldo.desde(null))

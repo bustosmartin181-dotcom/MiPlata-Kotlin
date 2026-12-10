@@ -111,6 +111,18 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
     val archivoCamara = remember { File(ctx.cacheDir, "recibo_camara.jpg") }
     val uriCamara = remember { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".archivos", archivoCamara) }
     val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) leerRecibo(uriCamara) }
+    var elegirRecibo by remember { mutableStateOf(false) }
+    var elegirDiagrama by remember { mutableStateOf(false) }
+    fun guardarDiagrama(uri: Uri) {
+        val m = mes
+        alcance.launch {
+            runCatching { withContext(Dispatchers.IO) { ConvertirJpg.aArchivo(ctx, uri, File(carpetaRecibos, "diagrama_$m.jpg")).name } }
+                .onSuccess { f -> guardar(s.copy(diagramas = s.diagramas + (m to f))); aviso("Diagrama de ${nombreMes(m)} guardado. Ahora marcá los días en el calendario") }
+                .onFailure { aviso("No pude abrir la foto: " + (it.message ?: "error").take(80)) }
+        }
+    }
+    val camaraDiag = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) guardarDiagrama(uriCamara) }
+    val galeriaDiag = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> if (u != null) guardarDiagrama(u) }
     val galeria = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> if (u != null) leerRecibo(u) }
     val aConvertir = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -138,6 +150,28 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                 Text("se cobra el ${Fechas.diaYMes(MiSueldo.diaDeCobro(mes))}", fontSize = 12.sp, color = k.suave)
             }
             TextButton(onClick = { mes = mesMas(mes, 1) }) { Text("▶", fontSize = 18.sp) }
+        }
+
+        /* ---------- Subir lo de este mes ---------- */
+        Tarjeta {
+            Text("📎 Subir lo de ${nombreMes(mes).substringBefore(' ')}", fontWeight = FontWeight.Bold, color = k.texto)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilledTonalButton(onClick = { elegirDiagrama = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text(if (s.diagramas[mes] != null) "🗓️ Diagrama ✓" else "🗓️ Diagrama", fontSize = 13.sp) }
+                FilledTonalButton(onClick = { elegirRecibo = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text(if (recibo?.foto != null) "📄 Recibo ✓" else "📄 Recibo", fontSize = 13.sp) }
+                FilledTonalButton(onClick = { confirmarRecibo = Triple(textoMonto(recibo?.remunerativo ?: 0.0), textoMonto(recibo?.neto ?: 0.0), recibo?.foto) },
+                    Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text(if (recibo != null) "💵 Cifra ✓" else "💵 Cifra", fontSize = 13.sp) }
+            }
+            if (leyendo) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("Leyendo el recibo…", fontSize = 13.sp, color = k.suave) }
+            Text("Diagrama: foto de tus horarios (después marcás los días). Recibo: foto del bono de sueldo. Cifra: si no tenés el recibo, solo lo que cobraste.",
+                fontSize = 12.sp, color = k.suave)
+            s.diagramas[mes]?.let { f -> Row {
+                TextButton(onClick = { verFoto = f }) { Text("Ver diagrama") }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { guardar(s.copy(diagramas = s.diagramas - mes)); File(carpetaRecibos, f).delete() }) { Text("Quitar foto", color = k.rojo) }
+            } }
         }
 
         /* ---------- Modo vacaciones ---------- */
@@ -193,27 +227,14 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
         }
 
         /* ---------- Recibo ---------- */
-        Tarjeta {
-            Titulo("📄 Recibo de lo trabajado en ${nombreMes(mes).substringBefore(' ')}")
-            if (recibo == null) Text("Escaneá el recibo cuando te lo den: leo el neto y el remunerativo, y lo guardo para calcular el aguinaldo. Si la foto es HEIF, la paso a JPG sola.",
-                fontSize = 13.sp, color = k.suave)
-            else {
-                Renglon("Remunerativo", dinero(recibo.remunerativo), negrita = false)
-                Renglon("Neto", dinero(recibo.neto))
-            }
-            if (leyendo) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("Leyendo el recibo…", fontSize = 13.sp, color = k.suave) }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilledTonalButton(onClick = { runCatching { camara.launch(uriCamara) }.onFailure { aviso("No pude abrir la cámara") } },
-                    Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("📷 Foto", fontSize = 13.sp) }
-                FilledTonalButton(onClick = { galeria.launch("image/*") }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("🖼️ Galería", fontSize = 13.sp) }
-                OutlinedButton(onClick = { confirmarRecibo = Triple(textoMonto(recibo?.remunerativo ?: 0.0), textoMonto(recibo?.neto ?: 0.0), recibo?.foto) },
-                    Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("✍️ A mano", fontSize = 13.sp) }
-            }
-            if (recibo != null) Row {
-                recibo.foto?.let { f -> TextButton(onClick = { verFoto = f }) { Text("Ver foto") } }
+        if (recibo != null) Tarjeta {
+            Titulo("📄 Cobraste por ${nombreMes(mes).substringBefore(' ')}")
+            if (recibo.remunerativo > 0) Renglon("Remunerativo", dinero(recibo.remunerativo), negrita = false)
+            Renglon("Neto", dinero(recibo.neto))
+            Row {
+                recibo.foto?.let { f -> TextButton(onClick = { verFoto = f }) { Text("Ver recibo") } }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { guardar(s.copy(recibos = s.recibos.filter { it.mes != mes })); aviso("Recibo borrado") }) { Text("Borrar", color = k.rojo) }
+                TextButton(onClick = { guardar(s.copy(recibos = s.recibos.filter { it.mes != mes })); aviso("Borrado") }) { Text("Borrar", color = k.rojo) }
             }
         }
 
@@ -265,9 +286,9 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
         AlertDialog(onDismissRequest = { confirmarRecibo = null },
             title = { Text("Recibo de lo trabajado en ${nombreMes(mes)}") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Revisá que los números estén bien:", fontSize = 14.sp)
-                CampoMonto(rem, { rem = it }, "Total remunerativo")
-                CampoMonto(neto, { neto = it }, "Neto (lo que cobrás)")
+                Text("Revisá que los números estén bien. Con solo la cifra que cobraste alcanza.", fontSize = 14.sp)
+                CampoMonto(neto, { neto = it }, "Lo que cobraste (neto)")
+                CampoMonto(rem, { rem = it }, "Total remunerativo (si no lo sabés, dejalo vacío)")
             } },
             confirmButton = { TextButton(enabled = aNumero(neto) > 0, onClick = {
                 val r = ReciboSueldo(mes, aNumero(rem), aNumero(neto), foto)
@@ -275,6 +296,14 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             }) { Text("Guardar") } },
             dismissButton = { TextButton(onClick = { confirmarRecibo = null }) { Text("Cancelar") } })
     }
+    if (elegirDiagrama) AlertDialog(onDismissRequest = { elegirDiagrama = false }, title = { Text("Diagrama de ${nombreMes(mes)}") },
+        text = { Text("Se guarda en el teléfono para que lo consultes. Los días los marcás vos en el calendario.") },
+        confirmButton = { TextButton(onClick = { elegirDiagrama = false; runCatching { camaraDiag.launch(uriCamara) }.onFailure { aviso("No pude abrir la cámara") } }) { Text("📷 Sacar foto") } },
+        dismissButton = { TextButton(onClick = { elegirDiagrama = false; galeriaDiag.launch("image/*") }) { Text("🖼️ De la galería") } })
+    if (elegirRecibo) AlertDialog(onDismissRequest = { elegirRecibo = false }, title = { Text("Recibo de lo trabajado en ${nombreMes(mes)}") },
+        text = { Text("Leo el neto y el remunerativo y vos los confirmás. Si la foto es HEIF, la paso a JPG sola.") },
+        confirmButton = { TextButton(onClick = { elegirRecibo = false; runCatching { camara.launch(uriCamara) }.onFailure { aviso("No pude abrir la cámara") } }) { Text("📷 Sacar foto") } },
+        dismissButton = { TextButton(onClick = { elegirRecibo = false; galeria.launch("image/*") }) { Text("🖼️ De la galería") } })
     verFoto?.let { f ->
         val bmp = remember(f) { runCatching { BitmapFactory.decodeFile(File(carpetaRecibos, f).path) }.getOrNull() }
         AlertDialog(onDismissRequest = { verFoto = null },

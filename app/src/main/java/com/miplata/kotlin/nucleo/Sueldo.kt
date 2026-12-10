@@ -50,6 +50,8 @@ data class MiSueldo(
     val deudas: List<DeudaMes> = emptyList(),
     /** Días donde había un domingo o feriado y después le pusiste vacaciones (para avisarte cuánto perdiste). */
     val pisados: Map<String, Double> = emptyMap(),
+    /** Foto del diagrama de cada mes ("2026-11" → nombre del archivo JPG guardado en el teléfono). */
+    val diagramas: Map<String, String> = emptyMap(),
 ) {
     val pendiente: Double get() = deudas.filter { !it.devuelto }.sumOf { it.amt }
 
@@ -110,6 +112,10 @@ data class MiSueldo(
 
     fun recibo(mes: String): ReciboSueldo? = recibos.firstOrNull { it.mes == mes }
 
+    /** Si cargaste solo la cifra que cobraste (sin el remunerativo), lo saca al revés: (neto − no remunerativo) ÷ (1 − descuentos). */
+    fun remunerativoDe(r: ReciboSueldo): Double = if (r.remunerativo > 0) r.remunerativo
+        else ((r.neto - cfg.noRemunerativo) / (1 - cfg.descuentos / 100)).coerceAtLeast(0.0)
+
     /** Aguinaldo: la mitad del mejor sueldo remunerativo del semestre (enero-junio o julio-diciembre).
         Usa el recibo si lo cargaste; si no, la cuenta del diagrama. */
     fun aguinaldo(hoy: String): EstimacionAguinaldo {
@@ -118,7 +124,7 @@ data class MiSueldo(
         val meses = (if (primero) 1..6 else 7..12).map { "%04d-%02d".format(anio, it) }
         val valores = meses.map { m ->
             val r = recibo(m)
-            Triple(m, r?.remunerativo ?: estimar(m).remunerativo, r != null)
+            Triple(m, r?.let { remunerativoDe(it) } ?: estimar(m).remunerativo, r != null)
         }
         val mejor = valores.maxByOrNull { it.second }
         val bruto = (mejor?.second ?: 0.0) / 2
@@ -134,6 +140,7 @@ data class MiSueldo(
             "plus" to JsonPrimitive(cfg.plusVacacional))),
         "dias" to JsonObject(dias.toSortedMap().mapValues { (_, d) -> JsonObject(mapOf("t" to JsonPrimitive(d.tipo), "h" to num(d.horas))) }),
         "pisados" to JsonObject(pisados.mapValues { num(it.value) }),
+        "diagramas" to JsonObject(diagramas.mapValues { JsonPrimitive(it.value) }),
         "recibos" to JsonArray(recibos.sortedBy { it.mes }.map { r -> JsonObject(buildMap {
             put("mes", JsonPrimitive(r.mes)); put("rem", num(r.remunerativo)); put("neto", num(r.neto))
             r.foto?.let { put("foto", JsonPrimitive(it)) }
@@ -162,6 +169,7 @@ data class MiSueldo(
                 deudas = s.lista("deudas").map { DeudaMes(it["id"].num().toLong(), it["n"].texto() ?: "", it["amt"].num(),
                     it["date"].texto() ?: "", (it["dev"] as? JsonPrimitive)?.booleanOrNull ?: false) },
                 pisados = (s["pisados"] as? JsonObject).orEmpty().mapValues { it.value.num() },
+                diagramas = (s["diagramas"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> v.texto()?.let { k to it } }.toMap(),
             )
         }
 
