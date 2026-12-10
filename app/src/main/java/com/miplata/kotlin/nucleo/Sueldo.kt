@@ -33,6 +33,8 @@ data class ConfigSueldo(
     val horasDomingo: Double = 4.0,          // horas que hacés cada domingo o feriado
     val plusVacacional: Boolean = true,      // días de vacaciones pagados ÷ 25 en vez de ÷ 30 (ley 20.744, art. 155)
     val ingreso: String = "2007-05",         // mes en que entraste (para la fila de antigüedad)
+    /** Refrigerio en vacaciones: "nose" (muestra los dos casos), "completo" o "prop" (se descuenta por los días de vacaciones). */
+    val refriVac: String = "nose",
 ) {
     val valorHora: Double get() = if (divisor > 0) basico / divisor else 0.0
     val remFijo: Double get() = basico + adicionales
@@ -47,6 +49,10 @@ data class Estimacion(
     val remunerativo: Double, val descuentos: Double, val noRemunerativo: Double, val neto: Double,
     /** Horas extra que se cayeron porque marcaste vacaciones encima. */
     val horasPerdidas: Double,
+    /** Lo que te quedaría si el refrigerio se descuenta por los días de vacaciones (el peor caso). */
+    val netoRefriProporcional: Double = neto,
+    /** El neto que conviene mostrar según lo que elegiste (con "no sé", el peor caso). */
+    val netoParaPlanear: Double = neto,
 )
 
 data class EstimacionAguinaldo(val semestre: String, val mejorMes: String?, val mejorRemunerativo: Double, val bruto: Double, val neto: Double, val conRecibo: Boolean)
@@ -137,8 +143,13 @@ data class MiSueldo(
         val rem = remFijo + extras + plus
         val desc = rem * cfg.descuentos / 100
         val noRem = noRemDe(mes)
+        val refri = escalaDe(mes)?.refrigerio?.takeIf { it > 0 } ?: cfg.noRemunerativo
+        val diasMes = LocalDate.parse("$mes-01").lengthOfMonth()
+        val descuentoRefri = if (vac > 0) refri * vac.coerceAtMost(diasMes) / diasMes else 0.0
+        val neto = rem - desc + noRem
+        val peor = neto - descuentoRefri
         return Estimacion(mes, basico, escalaDe(mes)?.desde, FILAS[fila(mes)], dom.size, fer.size, horas, extras, vac, plus, rem, desc, noRem,
-            rem - desc + noRem, pisados.filterKeys { it.startsWith(mes) }.values.sum())
+            neto, pisados.filterKeys { it.startsWith(mes) }.values.sum(), peor, if (cfg.refriVac == "completo") neto else peor)
     }
 
     /** Valor de la hora extra al 100 % en ese mes. */
@@ -171,7 +182,7 @@ data class MiSueldo(
     fun aJson(): JsonObject = JsonObject(mapOf(
         "cfg" to JsonObject(mapOf("basico" to num(cfg.basico), "divisor" to num(cfg.divisor), "adic" to num(cfg.adicionales),
             "noRem" to num(cfg.noRemunerativo), "desc" to JsonPrimitive(cfg.descuentos), "horas" to num(cfg.horasDomingo),
-            "plus" to JsonPrimitive(cfg.plusVacacional), "ingreso" to JsonPrimitive(cfg.ingreso))),
+            "plus" to JsonPrimitive(cfg.plusVacacional), "ingreso" to JsonPrimitive(cfg.ingreso), "refriVac" to JsonPrimitive(cfg.refriVac))),
         "escalas" to JsonArray(escalas.sortedBy { it.desde }.map { e -> JsonObject(buildMap {
             put("id", JsonPrimitive(e.id)); put("desde", JsonPrimitive(e.desde))
             put("filas", JsonArray(e.filas.map { num(it) })); put("refri", num(e.refrigerio)); put("fijo", num(e.fijo))
@@ -208,7 +219,7 @@ data class MiSueldo(
             fun JsonObject?.n(k: String, def: Double) = this?.get(k)?.takeIf { it !is JsonNull }?.num() ?: def
             val cfg = ConfigSueldo(c.n("basico", f.basico), c.n("divisor", f.divisor), c.n("adic", f.adicionales),
                 c.n("noRem", f.noRemunerativo), c.n("desc", f.descuentos), c.n("horas", f.horasDomingo),
-                (c?.get("plus") as? JsonPrimitive)?.booleanOrNull ?: f.plusVacacional, c?.get("ingreso").texto() ?: f.ingreso)
+                (c?.get("plus") as? JsonPrimitive)?.booleanOrNull ?: f.plusVacacional, c?.get("ingreso").texto() ?: f.ingreso, c?.get("refriVac").texto() ?: f.refriVac)
             return MiSueldo(
                 cfg = cfg,
                 dias = (s["dias"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->

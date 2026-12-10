@@ -63,7 +63,9 @@ fun TarjetaMiSueldo(S: Estado, alAbrir: () -> Unit) {
             Text("Abrir", color = k.verde, fontWeight = FontWeight.SemiBold)
         }
         val cobro = MiSueldo.diaDeCobro(mes)
-        Renglon("Cobrás el ${Fechas.diaYMes(cobro)}", "≈ " + dinero(e.neto))
+        Renglon("Cobrás el ${Fechas.diaYMes(cobro)}", "≈ " + dinero(e.netoParaPlanear))
+        if (e.netoRefriProporcional < e.neto - 1 && s.cfg.refriVac == "nose")
+            Text("Entre ${dinero(e.netoRefriProporcional)} y ${dinero(e.neto)} (depende del refrigerio en vacaciones)", fontSize = 13.sp, color = k.naranja)
         Text("Para vivir ${nombreMes(cobro.take(7)).substringBefore(' ')} · por lo trabajado en ${nombreMes(mes).substringBefore(' ')}" +
             (if (e.horasExtra > 0) " · ${fmtHoras(e.horasExtra)} h extra" else "") +
             (if (e.diasVacaciones > 0) " · ${e.diasVacaciones} días de vacaciones" else ""), fontSize = 13.sp, color = k.suave)
@@ -215,7 +217,12 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             Renglon("Descuentos (${s.cfg.descuentos.toString().replace('.', ',')} %)", "-" + dinero(e.descuentos), colorDer = k.rojo, negrita = false)
             if (e.noRemunerativo > 0) Renglon("No remunerativo", dinero(e.noRemunerativo), negrita = false)
             HorizontalDivider(color = k.linea)
-            Renglon("Te quedaría en mano", "≈ " + dinero(e.neto), colorDer = k.verde)
+            if (e.netoRefriProporcional < e.neto - 1 && s.cfg.refriVac != "completo") {
+                Renglon("Si te pagan el refrigerio completo", "≈ " + dinero(e.neto), negrita = false)
+                Renglon("Si lo descuentan por las vacaciones", "≈ " + dinero(e.netoRefriProporcional), colorDer = k.naranja, negrita = false)
+                Renglon(if (s.cfg.refriVac == "prop") "Te quedaría en mano" else "Para planear (el peor caso)", "≈ " + dinero(e.netoParaPlanear), colorDer = k.verde)
+                if (s.cfg.refriVac == "nose") Text("Cuando lo sepas (recibo de vacaciones o Personal), elegilo en ⚙️ Mis datos del sueldo.", fontSize = 12.sp, color = k.suave)
+            } else Renglon("Te quedaría en mano", "≈ " + dinero(e.neto), colorDer = k.verde)
             if (e.horasPerdidas > 0) Text("⚠️ Por las vacaciones se cayeron ${fmtHoras(e.horasPerdidas)} h extra (≈ ${dinero(e.horasPerdidas * s.hora100(mes) * (1 - s.cfg.descuentos / 100))} en mano)",
                 fontSize = 13.sp, color = k.naranja)
             if (e.diasVacaciones > 0) Text("Las vacaciones se pagan ÷ 25 (no ÷ 30) y, por ley, al empezarlas. Preguntá en Personal cuándo te las depositan: puede que no lleguen junto con este sueldo.",
@@ -223,7 +230,7 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             recibo?.let { r ->
                 HorizontalDivider(color = k.linea)
                 Renglon("Recibo real", dinero(r.neto), colorDer = k.texto)
-                val dif = r.neto - e.neto
+                val dif = r.neto - e.netoParaPlanear
                 Text(if (Math.abs(dif) < 1000) "✅ La cuenta dio casi justo" else "La cuenta le erró por ${dinero(Math.abs(dif))} " +
                     (if (dif > 0) "(cobraste más)" else "(cobraste menos)") + ". Si siempre pasa, ajustá tus datos abajo.",
                     fontSize = 13.sp, color = if (Math.abs(dif) < 1000) k.verde else k.naranja)
@@ -468,6 +475,7 @@ private fun DatosSueldo(cfg: ConfigSueldo, alGuardar: (ConfigSueldo) -> Unit) {
     var desc by remember { mutableStateOf(cfg.descuentos.toString().replace('.', ',')) }
     var horas by remember { mutableStateOf(fmtHoras(cfg.horasDomingo)) }
     var plus by remember { mutableStateOf(cfg.plusVacacional) }
+    var refriVac by remember { mutableStateOf(cfg.refriVac) }
     var ingreso by remember { mutableStateOf(cfg.ingreso.let { it.substring(5, 7) + "/" + it.take(4) }) }
     fun ingresoIso(): String = Regex("""(\d{1,2})\D+(\d{4})""").find(ingreso)?.let { m -> "%s-%02d".format(m.groupValues[2], m.groupValues[1].toInt().coerceIn(1, 12)) } ?: cfg.ingreso
     fun d(t: String, def: Double) = t.replace(',', '.').toDoubleOrNull() ?: def
@@ -483,7 +491,12 @@ private fun DatosSueldo(cfg: ConfigSueldo, alGuardar: (ConfigSueldo) -> Unit) {
         OutlinedTextField(desc, { desc = it }, Modifier.fillMaxWidth(), label = { Text("Descuentos (%)") }, singleLine = true, keyboardOptions = dec)
         OutlinedTextField(horas, { horas = it }, Modifier.fillMaxWidth(), label = { Text("Horas de cada domingo/feriado") }, singleLine = true, keyboardOptions = dec)
         Interruptor("Plus vacacional (÷ 25)", plus, { plus = it }, "Los días de vacaciones se pagan un poco más que un día común")
-        Button(onClick = { alGuardar(ConfigSueldo(aNumero(basico), d(divisor, 192.0), aNumero(adic), aNumero(noRem), d(desc, 18.88), d(horas, 4.0), plus, ingresoIso())) },
+        Text("Refrigerio cuando estás de vacaciones", fontWeight = FontWeight.SemiBold, color = k.texto)
+        listOf("nose" to "No sé (te muestro los dos casos)", "completo" to "Me lo pagan completo", "prop" to "Me lo descuentan por los días de vacaciones").forEach { (v, t) ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { refriVac = v }) {
+                RadioButton(refriVac == v, { refriVac = v }); Text(t, fontSize = 14.sp, color = k.texto) }
+        }
+        Button(onClick = { alGuardar(ConfigSueldo(aNumero(basico), d(divisor, 192.0), aNumero(adic), aNumero(noRem), d(desc, 18.88), d(horas, 4.0), plus, ingresoIso(), refriVac)) },
             Modifier.fillMaxWidth()) { Text("Guardar mis datos") }
     }
 }

@@ -67,7 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
-    "13.4" to listOf("📋 Escalas salariales en Mi sueldo: vienen cargadas agosto-octubre y noviembre-diciembre 2026 (5ª categoría). Cada mes usa su escala y tu fila de antigüedad (en mayo 2027 pasás a \"más de 20\" solo)",
+    "13.4" to listOf("🍽️ Refrigerio en vacaciones: si no sabés si te lo descuentan, Mi sueldo te muestra los dos casos y planea con el peor",
+        "📋 Escalas salariales en Mi sueldo: vienen cargadas agosto-octubre y noviembre-diciembre 2026 (5ª categoría). Cada mes usa su escala y tu fila de antigüedad (en mayo 2027 pasás a \"más de 20\" solo)",
         "🟣 Mi sueldo también en Accesos rápidos (Hoy). Con ✏️ Ordenar movés los botones con ◀ ▶ y queda guardado",
         "📎 Arriba de Mi sueldo: subí la foto del diagrama, el recibo o solo la cifra que cobraste",
         "🧾 Mi sueldo (en Plan): un calendario donde marcás tu diagrama: domingos al 100 %, feriados trabajados, vacaciones y francos. Con \"Repetir domingo por medio\" se pintan solos",

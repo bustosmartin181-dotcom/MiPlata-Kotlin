@@ -28,6 +28,10 @@ class SueldoTest {
         assertEquals(1, dic.domingos)                                    // el 27 se cayó
         assertEquals(4.0, dic.horasPerdidas, 1e-9)
         assertTrue(dic.plusVacaciones > 0)
+        assertEquals(dic.neto - 236_430.0 * 11 / 31, dic.netoRefriProporcional, 1e-6)
+        assertEquals(dic.netoRefriProporcional, dic.netoParaPlanear, 1e-6)           // "no sé": planea con el peor caso
+        val completo = s.copy(cfg = s.cfg.copy(refriVac = "completo")).estimar("2026-12")
+        assertEquals(completo.neto, completo.netoParaPlanear, 1e-6)
         // al revés también funciona
         assertEquals(s.dias, MiSueldo().domingoPorMedio("2026-12-13", 4.0).vacaciones("2027-01-18", "2026-12-21").dias)
     }
