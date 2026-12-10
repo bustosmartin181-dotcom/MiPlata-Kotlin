@@ -75,6 +75,17 @@ class SueldoTest {
         assertEquals(s.dias, MiSueldo().domingoPorMedio("2026-12-13", 4.0).vacaciones("2027-01-18", "2026-12-21").dias)
     }
 
+    @Test fun enfermoSePagaIgualPeroElRefrigerioPuedeBajar() {
+        // jueves 10, viernes 11 y sábado 12 de diciembre
+        val sano = MiSueldo().estimar("2026-12")
+        val s = MiSueldo().marcar("2026-12-10", DiaMarcado("enf")).marcar("2026-12-11", DiaMarcado("enf")).marcar("2026-12-12", DiaMarcado("enf"))
+        val e = s.estimar("2026-12")
+        assertEquals(2.5, e.diasEnfermo, 0.0)
+        assertEquals(sano.neto, e.neto, 1e-6)                            // el sueldo no cambia
+        assertEquals(236_430.0 / 24 * 2.5, e.refriEnfermo, 1e-6)
+        assertEquals(sano.neto - 236_430.0 / 24 * 2.5, e.netoParaPlanear, 1e-6)
+    }
+
     @Test fun desmarcarYLimpiar() {
         var s = MiSueldo().marcar("2026-12-13", DiaMarcado("dom", 4.0)).marcar("2026-12-13", DiaMarcado("vac"))
         assertEquals(4.0, s.pisados["2026-12-13"]!!, 1e-9)

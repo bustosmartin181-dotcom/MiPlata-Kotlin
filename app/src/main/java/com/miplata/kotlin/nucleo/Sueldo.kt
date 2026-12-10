@@ -8,7 +8,8 @@ import java.time.LocalDate
    (gastos que sacaste de la plata del mes y devolvés cuando cobrás el aguinaldo).
    Todo queda en el teléfono. No toca tu día: es para saber, no mueve tu plata. */
 
-/** Cómo marcaste un día. tipo: "dom" (domingo al 100 %), "fer" (feriado trabajado), "vac" (vacaciones), "fra" (franco/no trabajo). */
+/** Cómo marcaste un día. tipo: "dom" (domingo al 100 %), "fer" (feriado trabajado), "vac" (vacaciones), "fra" (franco/no trabajo),
+    "enf" (enfermo con certificado: se paga como trabajado; el refrigerio puede bajar). */
 data class DiaMarcado(val tipo: String, val horas: Double = 0.0)
 
 /** Un recibo de sueldo. mes = el mes TRABAJADO ("2026-11"), aunque se cobre en diciembre. */
@@ -57,6 +58,9 @@ data class Estimacion(
     val netoParaPlanear: Double = neto,
     val adicional: Double = 0.0,
     val dia31: Double = 0.0,
+    /** Días de enfermo (el sábado cuenta medio) y cuánto podría bajar el refrigerio por eso. */
+    val diasEnfermo: Double = 0.0,
+    val refriEnfermo: Double = 0.0,
 )
 
 data class EstimacionAguinaldo(val semestre: String, val mejorMes: String?, val mejorRemunerativo: Double, val bruto: Double, val neto: Double, val conRecibo: Boolean)
@@ -159,9 +163,14 @@ data class MiSueldo(
         val refri = refrigerioDe(mes)
         val descuentoRefri = if (vac > 0) refri * vac.coerceAtMost(diasDelMes) / diasDelMes else 0.0
         val neto = rem - desc + noRem
-        val peor = neto - descuentoRefri
+        /* Enfermo con certificado: el sueldo no cambia (ley 20.744, art. 208); el refrigerio (reintegro de gastos
+           "por los 24 días trabajados") puede venir con esos días descontados: sábado medio día, domingo nada. */
+        val diasEnf = delMes.filterValues { it.tipo == "enf" }.keys.sumOf {
+            when (LocalDate.parse(it).dayOfWeek.value) { 6 -> 0.5; 7 -> 0.0; else -> 1.0 } }
+        val refriEnf = (escalaDe(mes)?.refrigerio?.takeIf { it > 0 } ?: cfg.noRemunerativo) / 24 * diasEnf
+        val peor = neto - descuentoRefri - refriEnf
         return Estimacion(mes, basico, escalaDe(mes)?.desde, FILAS[fila(mes)], dom.size, fer.size, horas, extras, vac, plus, rem, desc, noRem,
-            neto, pisados.filterKeys { it.startsWith(mes) }.values.sum(), peor, if (cfg.refriVac == "completo") neto else peor, adicional, dia31)
+            neto, pisados.filterKeys { it.startsWith(mes) }.values.sum(), peor, if (cfg.refriVac == "completo") neto - refriEnf else peor, adicional, dia31, diasEnf, refriEnf)
     }
 
     /** Valor de la hora extra al 100 % en ese mes. */

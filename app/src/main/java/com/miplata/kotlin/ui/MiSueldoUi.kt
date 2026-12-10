@@ -39,6 +39,7 @@ import java.util.Locale
 
 private val AZUL_VAC = Color(0xFF2F7DE1)
 private val GRIS_FRANCO = Color(0xFF9AA0A6)
+private val VERDE_ENFERMO = Color(0xFF16A085)
 
 private fun nombreMes(mes: String): String =
     LocalDate.parse("$mes-01").month.getDisplayName(TextStyle.FULL, Locale("es", "AR")) + " " + mes.take(4)
@@ -46,7 +47,7 @@ private fun nombreMes(mes: String): String =
 private fun mesMas(mes: String, n: Long) = LocalDate.parse("$mes-01").plusMonths(n).toString().take(7)
 
 private fun colorTipo(t: String?, k: Colores): Color? = when (t) {
-    "dom" -> k.naranja; "fer" -> k.rojo; "vac" -> AZUL_VAC; "fra" -> GRIS_FRANCO; else -> null
+    "dom" -> k.naranja; "fer" -> k.rojo; "vac" -> AZUL_VAC; "fra" -> GRIS_FRANCO; "enf" -> VERDE_ENFERMO; else -> null
 }
 
 @Composable
@@ -219,9 +220,14 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             Renglon("Descuentos (${s.cfg.descuentos.toString().replace('.', ',')} %)", "-" + dinero(e.descuentos), colorDer = k.rojo, negrita = false)
             if (e.noRemunerativo > 0) Renglon("No remunerativo", dinero(e.noRemunerativo), negrita = false)
             HorizontalDivider(color = k.linea)
+            if (e.diasEnfermo > 0) {
+                Renglon("🤒 ${fmtHoras(e.diasEnfermo)} días de enfermo", "se pagan igual", colorDer = k.verde, negrita = false)
+                Renglon("El refrigerio podría bajar", "-" + dinero(e.refriEnfermo), colorDer = k.naranja, negrita = false)
+                Text("Con certificado y aviso a tiempo, el sueldo no cambia (ley 20.744, art. 208). El refrigerio es por días trabajados: puede venir con esos días menos.", fontSize = 12.sp, color = k.suave)
+            }
             if (e.netoRefriProporcional < e.neto - 1 && s.cfg.refriVac != "completo") {
                 Renglon("Si te pagan el refrigerio completo", "≈ " + dinero(e.neto), negrita = false)
-                Renglon("Si lo descuentan por las vacaciones", "≈ " + dinero(e.netoRefriProporcional), colorDer = k.naranja, negrita = false)
+                Renglon(if (e.diasVacaciones > 0) "Si lo descuentan por las vacaciones" else "Si te descuentan el refrigerio", "≈ " + dinero(e.netoRefriProporcional), colorDer = k.naranja, negrita = false)
                 Renglon(if (s.cfg.refriVac == "prop") "Te quedaría en mano" else "Para planear (el peor caso)", "≈ " + dinero(e.netoParaPlanear), colorDer = k.verde)
                 if (s.cfg.refriVac == "nose") Text("Cuando lo sepas (recibo de vacaciones o Personal), elegilo en ⚙️ Mis datos del sueldo.", fontSize = 12.sp, color = k.suave)
             } else Renglon("Te quedaría en mano", "≈ " + dinero(e.neto), colorDer = k.verde)
@@ -369,7 +375,7 @@ private fun CalendarioMes(mes: String, s: MiSueldo, alTocar: (String) -> Unit) {
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             Text("$d", fontSize = 15.sp, fontWeight = if (domingo || feriado) FontWeight.Bold else FontWeight.Normal,
                                 color = if (color != null) Color.White else if (domingo || feriado) k.rojo else k.texto)
-                            val chico = when (marca?.tipo) { "dom", "fer" -> "${fmtHoras(marca.horas)}h"; "vac" -> "vac"; "fra" -> "franco"; else -> if (feriado) "fer." else "" }
+                            val chico = when (marca?.tipo) { "dom", "fer" -> "${fmtHoras(marca.horas)}h"; "vac" -> "vac"; "fra" -> "franco"; "enf" -> "enfermo"; else -> if (feriado) "fer." else "" }
                             if (chico.isNotEmpty()) Text(chico, fontSize = 9.sp, color = if (color != null) Color.White else k.suave)
                         }
                     }
@@ -387,6 +393,7 @@ private fun Leyenda() {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         punto(k.naranja, "Domingo 100 %"); punto(k.rojo, "Feriado"); punto(AZUL_VAC, "Vacaciones"); punto(GRIS_FRANCO, "Franco")
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { punto(VERDE_ENFERMO, "Enfermo (con certificado)") }
     Text("Los días sin color son trabajo normal (ya van en el básico). Tocá un día para marcarlo.", fontSize = 11.sp, color = k.suave)
 }
 
@@ -413,6 +420,7 @@ private fun DialogoDia(iso: String, actual: DiaMarcado?, horasDef: Double, alCer
             opcion(k.rojo, "🔴 Feriado trabajado") { alElegir(DiaMarcado("fer", h()), false) }
             opcion(AZUL_VAC, "🔵 Vacaciones (solo este día)") { alElegir(DiaMarcado("vac"), false) }
             opcion(GRIS_FRANCO, "⚪ Franco / no trabajo") { alElegir(DiaMarcado("fra"), false) }
+            opcion(VERDE_ENFERMO, "🤒 Enfermo (con certificado)") { alElegir(DiaMarcado("enf"), false) }
             OutlinedButton(onClick = { alElegir(null, false) }, Modifier.fillMaxWidth()) { Text("Día normal (sin marcar)") }
         } },
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } })
