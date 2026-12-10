@@ -442,7 +442,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         alAnotar = { abrirAnotar() },
                         alDictar = { abrirAnotar(dictar = true) },
                         taller = taller, alAnotarTaller = { abrirTaller() }, alGuardarTaller = { almacen.guardarTaller(it); vuelta++ },
-                        alPlanes = { pestana = Pestana.PLAN }, alCobrarSeccion = { hojaHoy = "cobrar" }, alSuper = { hojaHoy = "super" },
+                        alPlanes = { pestana = Pestana.PLAN }, alCobrarSeccion = { hojaHoy = "cobrar" }, alSuper = { hojaHoy = "super" }, alSueldo = { hojaHoy = "sueldo" },
                         editandoBloques = ordenandoBloques && !Demo.corriendo,
                         alEditarBloques = { ordenandoBloques = !ordenandoBloques },
                         alTerminarEdicion = { ordenandoBloques = false },
@@ -588,6 +588,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
             "resumen" -> HojaResumen(com.miplata.kotlin.exportar.Exportar.resumenTexto(estado, Fechas.hoy()), { hojaHoy = "" },
                 alCompartir = { compartirTexto(it) }, alWhatsApp = { compartirTexto(it, "com.whatsapp") },
                 alCopiar = { MercadoPago.copiar(ctx, "Resumen", it); aviso("Copiado") })
+            "sueldo" -> com.miplata.kotlin.ui.HojaMiSueldo(estado, almacen, { vuelta++ }, ::aviso) { hojaHoy = "" }
             "super" -> HojaSuper(almacen, { hojaHoy = "" },
                 alAnotarGasto = { total ->
                     hojaHoy = ""; editando = null; conDictado = false; tallerAlAbrir = false

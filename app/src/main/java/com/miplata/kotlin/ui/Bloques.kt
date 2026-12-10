@@ -138,26 +138,59 @@ private fun BotonChico(icono: ImageVector, texto: String, activo: Boolean, color
     }
 }
 
-/** Fila de botones redondos, como los atajos del panel de Samsung. */
+/** Fila de botones redondos, como los atajos del panel de Samsung. Con "Ordenar" los movés con ◀ ▶ (la app recuerda el orden). */
+object OrdenAccesos {
+    val DE_FABRICA = listOf("anotar", "dictar", "sueldo", "planes", "ia", "compartir", "cobrar", "super", "mp")
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("accesos", Context.MODE_PRIVATE)
+    fun leer(ctx: Context): List<String> {
+        val g = prefs(ctx).getString("orden", null)?.split(",")?.filter { it in DE_FABRICA } ?: return DE_FABRICA
+        return g + DE_FABRICA.filter { it !in g }          // los atajos nuevos aparecen al final
+    }
+    fun guardar(ctx: Context, orden: List<String>) = prefs(ctx).edit().putString("orden", orden.joinToString(",")).apply()
+}
+
 @Composable
 fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit, alPlanes: () -> Unit, alIA: () -> Unit, alCompartir: () -> Unit,
-                   alCobrar: () -> Unit = {}, alSuper: () -> Unit = {}) {
+                   alCobrar: () -> Unit = {}, alSuper: () -> Unit = {}, alSueldo: () -> Unit = {}) {
     val k = LocalColores.current
+    val ctx = LocalContext.current
+    var orden by remember { mutableStateOf(OrdenAccesos.leer(ctx)) }
+    var ordenando by remember { mutableStateOf(false) }
+    fun mover(i: Int, d: Int) {
+        val j = i + d; if (j !in orden.indices) return
+        val l = orden.toMutableList(); val x = l[i]; l[i] = l[j]; l[j] = x
+        orden = l; OrdenAccesos.guardar(ctx, l)
+    }
     Tarjeta {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Atajo("Anotar", Icons.Outlined.Add, k.verde, k.sobreVerde, alAnotar)
-            Atajo("Dictar", Icons.Outlined.Mic, k.verdeClaro, k.verde, alDictar)
-            Atajo("Mercado\nPago", Icons.Outlined.AccountBalanceWallet, Color(0xFF00A6E8), Color.White, alMP)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (ordenando) Text("Tocá ◀ ▶ para moverlos", Modifier.weight(1f), fontSize = 13.sp, color = k.suave) else Spacer(Modifier.weight(1f))
+            TextButton(onClick = { ordenando = !ordenando }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(if (ordenando) "Listo" else "✏️ Ordenar", fontSize = 13.sp, color = if (ordenando) k.verde else k.suave) }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Atajo("Mis\nplanes", Icons.Outlined.Flag, k.verdeClaro, k.verde, alPlanes)
-            Atajo("Preguntale\na tu plata", Icons.Outlined.AutoAwesome, k.verdeClaro, k.verde, alIA)
-            Atajo("Compartir\nresumen", Icons.Outlined.Share, k.verdeClaro, k.verde, alCompartir)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Atajo("Cobrar", Icons.Outlined.Paid, Color(0xFF25D366), Color.White, alCobrar)
-            Atajo("Súper\nde casa", Icons.Outlined.ShoppingCart, Color(0xFFFFB300), Color.White, alSuper)
-            Spacer(Modifier.width(92.dp))
+        orden.chunked(3).forEachIndexed { fila, grupo ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                grupo.forEachIndexed { col, id ->
+                    val i = fila * 3 + col
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        when (id) {
+                            "anotar" -> Atajo("Anotar", Icons.Outlined.Add, k.verde, k.sobreVerde, alAnotar)
+                            "dictar" -> Atajo("Dictar", Icons.Outlined.Mic, k.verdeClaro, k.verde, alDictar)
+                            "mp" -> Atajo("Mercado\nPago", Icons.Outlined.AccountBalanceWallet, Color(0xFF00A6E8), Color.White, alMP)
+                            "sueldo" -> Atajo("Mi\nsueldo", Icons.Outlined.ReceiptLong, Color(0xFF6D3FC0), Color.White, alSueldo)
+                            "planes" -> Atajo("Mis\nplanes", Icons.Outlined.Flag, k.verdeClaro, k.verde, alPlanes)
+                            "ia" -> Atajo("Preguntale\na tu plata", Icons.Outlined.AutoAwesome, k.verdeClaro, k.verde, alIA)
+                            "compartir" -> Atajo("Compartir\nresumen", Icons.Outlined.Share, k.verdeClaro, k.verde, alCompartir)
+                            "cobrar" -> Atajo("Cobrar", Icons.Outlined.Paid, Color(0xFF25D366), Color.White, alCobrar)
+                            "super" -> Atajo("Súper\nde casa", Icons.Outlined.ShoppingCart, Color(0xFFFFB300), Color.White, alSuper)
+                        }
+                        if (ordenando) Row {
+                            TextButton(onClick = { mover(i, -1) }, enabled = i > 0, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(44.dp)) { Text("◀") }
+                            TextButton(onClick = { mover(i, 1) }, enabled = i < orden.size - 1, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(44.dp)) { Text("▶") }
+                        }
+                    }
+                }
+                repeat(3 - grupo.size) { Spacer(Modifier.width(92.dp)) }
+            }
         }
     }
 }
