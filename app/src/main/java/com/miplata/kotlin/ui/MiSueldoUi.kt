@@ -209,7 +209,9 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             val cobro = MiSueldo.diaDeCobro(mes)
             Titulo("💵 Cobrás el ${Fechas.diaYMes(cobro)}")
             Text("Plata para vivir ${nombreMes(cobro.take(7)).substringBefore(' ')}, por lo que trabajás en ${nombreMes(mes).substringBefore(' ')} (cobrás mes vencido, el 4º día hábil)", fontSize = 13.sp, color = k.suave)
-            Renglon("Básico (${e.fila.lowercase()} años) + adicionales", dinero(e.basico + s.cfg.adicionales), negrita = false)
+            Renglon("Básico (${e.fila.lowercase()} años)", dinero(e.basico), negrita = false)
+            Renglon("Adic. art. 45", dinero(e.adicional), negrita = false)
+            if (e.dia31 > 0) Renglon("Día 31 al 50 %", dinero(e.dia31), negrita = false)
             Text(e.escalaDesde?.let { "Escala desde ${nombreMes(it)}" + (if (s.escalas.none { x -> x.desde > it } && mes > it.take(7)) " (la última que cargaste)" else "") }
                 ?: "Sin escala cargada para este mes: uso el básico de Mis datos", fontSize = 12.sp, color = k.suave)
             if (e.horasExtra > 0) Renglon("${e.domingos} dom. + ${e.feriados} fer. · ${fmtHoras(e.horasExtra)} h al 100 %", dinero(e.extras), negrita = false)
@@ -470,7 +472,7 @@ private fun DatosSueldo(cfg: ConfigSueldo, alGuardar: (ConfigSueldo) -> Unit) {
     val k = LocalColores.current
     var basico by remember { mutableStateOf(textoMonto(cfg.basico)) }
     var divisor by remember { mutableStateOf(fmtHoras(cfg.divisor)) }
-    var adic by remember { mutableStateOf(textoMonto(cfg.adicionales)) }
+    var adic by remember { mutableStateOf("%.2f".format(cfg.adicPct).replace('.', ',')) }
     var noRem by remember { mutableStateOf(textoMonto(cfg.noRemunerativo)) }
     var desc by remember { mutableStateOf(cfg.descuentos.toString().replace('.', ',')) }
     var horas by remember { mutableStateOf(fmtHoras(cfg.horasDomingo)) }
@@ -486,7 +488,7 @@ private fun DatosSueldo(cfg: ConfigSueldo, alGuardar: (ConfigSueldo) -> Unit) {
         CampoMonto(basico, { basico = it }, "Básico (solo si un mes no tiene escala)")
         OutlinedTextField(divisor, { divisor = it }, Modifier.fillMaxWidth(), label = { Text("Horas del mes (para el valor hora)") }, singleLine = true, keyboardOptions = dec)
         Text("Valor hora = básico de la escala ÷ estas horas. La hora extra al 100 % vale el doble.", fontSize = 12.sp, color = k.suave)
-        CampoMonto(adic, { adic = it }, "Adicionales remunerativos fijos")
+        OutlinedTextField(adic, { adic = it }, Modifier.fillMaxWidth(), label = { Text("Adic. art. 45 (% del básico)") }, singleLine = true, keyboardOptions = dec)
         CampoMonto(noRem, { noRem = it }, "Refrigerio (solo si un mes no tiene escala)")
         OutlinedTextField(desc, { desc = it }, Modifier.fillMaxWidth(), label = { Text("Descuentos (%)") }, singleLine = true, keyboardOptions = dec)
         OutlinedTextField(horas, { horas = it }, Modifier.fillMaxWidth(), label = { Text("Horas de cada domingo/feriado") }, singleLine = true, keyboardOptions = dec)
@@ -496,7 +498,7 @@ private fun DatosSueldo(cfg: ConfigSueldo, alGuardar: (ConfigSueldo) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { refriVac = v }) {
                 RadioButton(refriVac == v, { refriVac = v }); Text(t, fontSize = 14.sp, color = k.texto) }
         }
-        Button(onClick = { alGuardar(ConfigSueldo(aNumero(basico), d(divisor, 192.0), aNumero(adic), aNumero(noRem), d(desc, 18.88), d(horas, 4.0), plus, ingresoIso(), refriVac)) },
+        Button(onClick = { alGuardar(ConfigSueldo(aNumero(basico), d(divisor, 192.0), d(adic, 700.0 / 120).let { if (Math.abs(it - 5.83) < 0.006) 700.0 / 120 else it }, aNumero(noRem), d(desc, 18.88), d(horas, 4.0), plus, ingresoIso(), refriVac)) },
             Modifier.fillMaxWidth()) { Text("Guardar mis datos") }
     }
 }

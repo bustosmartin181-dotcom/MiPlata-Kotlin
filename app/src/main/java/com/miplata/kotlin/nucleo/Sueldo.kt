@@ -27,7 +27,7 @@ data class Escala(val id: Long, val desde: String, val filas: List<Double>, val 
 data class ConfigSueldo(
     val basico: Double = 1_735_871.0,        // básico de tu categoría
     val divisor: Double = 192.0,             // horas para sacar el valor de la hora (básico ÷ divisor)
-    val adicionales: Double = 101_259.0,     // adicionales remunerativos fijos (art. 45, antigüedad…)
+    val adicPct: Double = 700.0 / 120,       // % del básico del Adic. art. 45 (en tus recibos: básico × 7/120 = 5,83 %)
     val noRemunerativo: Double = 236_430.0,  // lo que no tiene descuentos (refrigerio…)
     val descuentos: Double = 18.88,          // % de descuentos (jubilación, obra social, sindicato…)
     val horasDomingo: Double = 4.0,          // horas que hacés cada domingo o feriado
@@ -37,7 +37,7 @@ data class ConfigSueldo(
     val refriVac: String = "nose",
 ) {
     val valorHora: Double get() = if (divisor > 0) basico / divisor else 0.0
-    val remFijo: Double get() = basico + adicionales
+    val remFijo: Double get() = basico * (1 + adicPct / 100)
 }
 
 /** La cuenta de un mes. */
@@ -53,6 +53,8 @@ data class Estimacion(
     val netoRefriProporcional: Double = neto,
     /** El neto que conviene mostrar según lo que elegiste (con "no sé", el peor caso). */
     val netoParaPlanear: Double = neto,
+    val adicional: Double = 0.0,
+    val dia31: Double = 0.0,
 )
 
 data class EstimacionAguinaldo(val semestre: String, val mejorMes: String?, val mejorRemunerativo: Double, val bruto: Double, val neto: Double, val conRecibo: Boolean)
@@ -135,21 +137,24 @@ data class MiSueldo(
         val fer = delMes.values.filter { it.tipo == "fer" }
         val basico = basicoDe(mes)
         val valorHora = if (cfg.divisor > 0) basico / cfg.divisor else 0.0
-        val remFijo = basico + cfg.adicionales
+        val adicional = basico * cfg.adicPct / 100
+        val remFijo = basico + adicional
+        /* Meses de 31 días: "Día 31 al 50 %" = básico ÷ 32 (si el 31 no estás de vacaciones ni de franco) */
+        val diasDelMes = LocalDate.parse("$mes-01").lengthOfMonth()
+        val dia31 = if (diasDelMes == 31 && delMes["$mes-31"]?.tipo !in setOf("vac", "fra")) basico / 32 else 0.0
         val horas = (dom + fer).sumOf { it.horas }
         val extras = horas * valorHora * 2          // al 100 % (domingo) y doble (feriado): la hora vale el doble
         val vac = delMes.values.count { it.tipo == "vac" }
         val plus = if (cfg.plusVacacional) remFijo * vac * (1.0 / 25 - 1.0 / 30) else 0.0
-        val rem = remFijo + extras + plus
+        val rem = remFijo + dia31 + extras + plus
         val desc = rem * cfg.descuentos / 100
         val noRem = noRemDe(mes)
         val refri = escalaDe(mes)?.refrigerio?.takeIf { it > 0 } ?: cfg.noRemunerativo
-        val diasMes = LocalDate.parse("$mes-01").lengthOfMonth()
-        val descuentoRefri = if (vac > 0) refri * vac.coerceAtMost(diasMes) / diasMes else 0.0
+        val descuentoRefri = if (vac > 0) refri * vac.coerceAtMost(diasDelMes) / diasDelMes else 0.0
         val neto = rem - desc + noRem
         val peor = neto - descuentoRefri
         return Estimacion(mes, basico, escalaDe(mes)?.desde, FILAS[fila(mes)], dom.size, fer.size, horas, extras, vac, plus, rem, desc, noRem,
-            neto, pisados.filterKeys { it.startsWith(mes) }.values.sum(), peor, if (cfg.refriVac == "completo") neto else peor)
+            neto, pisados.filterKeys { it.startsWith(mes) }.values.sum(), peor, if (cfg.refriVac == "completo") neto else peor, adicional, dia31)
     }
 
     /** Valor de la hora extra al 100 % en ese mes. */
@@ -180,7 +185,7 @@ data class MiSueldo(
     /* ---------- Guardar ---------- */
 
     fun aJson(): JsonObject = JsonObject(mapOf(
-        "cfg" to JsonObject(mapOf("basico" to num(cfg.basico), "divisor" to num(cfg.divisor), "adic" to num(cfg.adicionales),
+        "cfg" to JsonObject(mapOf("basico" to num(cfg.basico), "divisor" to num(cfg.divisor), "adicPct" to JsonPrimitive(cfg.adicPct),
             "noRem" to num(cfg.noRemunerativo), "desc" to JsonPrimitive(cfg.descuentos), "horas" to num(cfg.horasDomingo),
             "plus" to JsonPrimitive(cfg.plusVacacional), "ingreso" to JsonPrimitive(cfg.ingreso), "refriVac" to JsonPrimitive(cfg.refriVac))),
         "escalas" to JsonArray(escalas.sortedBy { it.desde }.map { e -> JsonObject(buildMap {
@@ -217,7 +222,7 @@ data class MiSueldo(
             val c = s["cfg"] as? JsonObject
             val f = ConfigSueldo()
             fun JsonObject?.n(k: String, def: Double) = this?.get(k)?.takeIf { it !is JsonNull }?.num() ?: def
-            val cfg = ConfigSueldo(c.n("basico", f.basico), c.n("divisor", f.divisor), c.n("adic", f.adicionales),
+            val cfg = ConfigSueldo(c.n("basico", f.basico), c.n("divisor", f.divisor), c.n("adicPct", f.adicPct),
                 c.n("noRem", f.noRemunerativo), c.n("desc", f.descuentos), c.n("horas", f.horasDomingo),
                 (c?.get("plus") as? JsonPrimitive)?.booleanOrNull ?: f.plusVacacional, c?.get("ingreso").texto() ?: f.ingreso, c?.get("refriVac").texto() ?: f.refriVac)
             return MiSueldo(

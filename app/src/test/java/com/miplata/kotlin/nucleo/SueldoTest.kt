@@ -19,6 +19,20 @@ class SueldoTest {
         assertEquals(1_961_400.0, e.neto, 100.0)
     }
 
+    /** El recibo real de octubre 2026: remunerativo $2.032.383,13 y neto $1.871.828,41. */
+    @Test fun reproduceElReciboDeOctubre() {
+        val s = MiSueldo().marcar("2026-10-04", DiaMarcado("dom", 4.0)).marcar("2026-10-18", DiaMarcado("dom", 4.0))
+            .marcar("2026-10-12", DiaMarcado("fer", 4.0))
+        val e = s.estimar("2026-10")
+        assertEquals(97_610.17, e.adicional, 0.01)
+        assertEquals(52_291.16, e.dia31, 0.01)
+        assertEquals(2_032_383.13, e.remunerativo, 0.05)
+        assertEquals(383_716.60, e.descuentos, 5.0)          // el recibo redondea cada descuento por separado
+        assertEquals(1_871_828.41, e.neto, 5_000.0)          // el refrigerio real vino por 23,5 de 24 días
+        assertEquals(0.0, s.estimar("2026-11").dia31, 0.0)   // noviembre tiene 30 días
+        assertEquals(0.0, MiSueldo().vacaciones("2026-12-21", "2026-12-31").estimar("2026-12").dia31, 0.0)   // el 31 de vacaciones
+    }
+
     @Test fun vacacionesPisanDomingosYPasanDeMes() {
         var s = MiSueldo().domingoPorMedio("2026-12-13", 4.0)          // 13 y 27 de diciembre
         assertEquals(setOf("2026-12-13", "2026-12-27"), s.dias.keys)
