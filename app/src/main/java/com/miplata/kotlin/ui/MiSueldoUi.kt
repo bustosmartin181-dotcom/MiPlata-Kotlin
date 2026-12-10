@@ -61,8 +61,9 @@ fun TarjetaMiSueldo(S: Estado, alAbrir: () -> Unit) {
             Titulo("🧾 Mi sueldo"); Spacer(Modifier.weight(1f))
             Text("Abrir", color = k.verde, fontWeight = FontWeight.SemiBold)
         }
-        Renglon("Sueldo de ${nombreMes(mes).substringBefore(' ')}", "≈ " + dinero(e.neto))
-        Text("Lo cobrás el ${Fechas.diaYMes(MiSueldo.diaDeCobro(mes))}" +
+        val cobro = MiSueldo.diaDeCobro(mes)
+        Renglon("Cobrás el ${Fechas.diaYMes(cobro)}", "≈ " + dinero(e.neto))
+        Text("Para vivir ${nombreMes(cobro.take(7)).substringBefore(' ')} · por lo trabajado en ${nombreMes(mes).substringBefore(' ')}" +
             (if (e.horasExtra > 0) " · ${fmtHoras(e.horasExtra)} h extra" else "") +
             (if (e.diasVacaciones > 0) " · ${e.diasVacaciones} días de vacaciones" else ""), fontSize = 13.sp, color = k.suave)
         Renglon("Aguinaldo de ${ag.semestre.substringBefore(' ')}", "≈ " + dinero(ag.neto), negrita = false)
@@ -132,8 +133,10 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
         /* ---------- Mes ---------- */
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { mes = mesMas(mes, -1) }) { Text("◀", fontSize = 18.sp) }
-            Text(nombreMes(mes).replaceFirstChar { it.uppercase() }, Modifier.weight(1f), textAlign = TextAlign.Center,
-                fontWeight = FontWeight.Bold, fontSize = 17.sp, color = k.texto)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Diagrama de " + nombreMes(mes), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = k.texto)
+                Text("se cobra el ${Fechas.diaYMes(MiSueldo.diaDeCobro(mes))}", fontSize = 12.sp, color = k.suave)
+            }
             TextButton(onClick = { mes = mesMas(mes, 1) }) { Text("▶", fontSize = 18.sp) }
         }
 
@@ -165,8 +168,9 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
 
         /* ---------- Cuánto vas a cobrar ---------- */
         Tarjeta {
-            Titulo("💵 Sueldo de ${nombreMes(mes).substringBefore(' ')}")
-            Text("Lo cobrás el ${Fechas.diaYMes(MiSueldo.diaDeCobro(mes))} (4º día hábil)", fontSize = 13.sp, color = k.suave)
+            val cobro = MiSueldo.diaDeCobro(mes)
+            Titulo("💵 Cobrás el ${Fechas.diaYMes(cobro)}")
+            Text("Plata para vivir ${nombreMes(cobro.take(7)).substringBefore(' ')}, por lo que trabajás en ${nombreMes(mes).substringBefore(' ')} (cobrás mes vencido, el 4º día hábil)", fontSize = 13.sp, color = k.suave)
             Renglon("Básico + adicionales", dinero(s.cfg.remFijo), negrita = false)
             if (e.horasExtra > 0) Renglon("${e.domingos} dom. + ${e.feriados} fer. · ${fmtHoras(e.horasExtra)} h al 100 %", dinero(e.extras), negrita = false)
             if (e.diasVacaciones > 0) Renglon("Plus vacaciones (${e.diasVacaciones} días)", dinero(e.plusVacaciones), negrita = false)
@@ -190,7 +194,7 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
 
         /* ---------- Recibo ---------- */
         Tarjeta {
-            Titulo("📄 Recibo de ${nombreMes(mes).substringBefore(' ')}")
+            Titulo("📄 Recibo de lo trabajado en ${nombreMes(mes).substringBefore(' ')}")
             if (recibo == null) Text("Escaneá el recibo cuando te lo den: leo el neto y el remunerativo, y lo guardo para calcular el aguinaldo. Si la foto es HEIF, la paso a JPG sola.",
                 fontSize = 13.sp, color = k.suave)
             else {
@@ -259,7 +263,7 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
         var rem by remember(r0) { mutableStateOf(r0) }
         var neto by remember(n0) { mutableStateOf(n0) }
         AlertDialog(onDismissRequest = { confirmarRecibo = null },
-            title = { Text("Recibo de ${nombreMes(mes)}") },
+            title = { Text("Recibo de lo trabajado en ${nombreMes(mes)}") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Revisá que los números estén bien:", fontSize = 14.sp)
                 CampoMonto(rem, { rem = it }, "Total remunerativo")
