@@ -49,13 +49,13 @@ class SueldoTest {
 
     @Test fun escalaNuevaDeFabricaSeSumaUnaVez() {
         // copia guardada antes de que existiera la escala de julio (sin "fab"), con una escala propia
-        val vieja = MiSueldo(escalas = MiSueldo.ESCALAS_FABRICA.filter { it.id != 3L } + Escala(50, "2027-01", List(6) { 2.0e6 })).aJson()
+        val vieja = MiSueldo(escalas = MiSueldo.ESCALAS_FABRICA.filter { it.id <= 2L } + Escala(3, "2026-07", List(6) { 1.0 }) + Escala(50, "2027-01", List(6) { 2.0e6 })).aJson()
         val sinFab = kotlinx.serialization.json.JsonObject(vieja - "fab")
         val leida = MiSueldo.desde(kotlinx.serialization.json.JsonObject(mapOf(MiSueldo.CLAVE to sinFab)))
-        assertEquals(setOf(1L, 2L, 3L, 50L), leida.escalas.map { it.id }.toSet())
+        assertEquals(setOf(1L, 2L, 4L, 5L, 50L), leida.escalas.map { it.id }.toSet())     // la 3 (a medias) se va
         // si después la borrás, no vuelve
-        val borrada = leida.copy(escalas = leida.escalas.filter { it.id != 3L }).aJson()
-        assertEquals(setOf(1L, 2L, 50L), MiSueldo.desde(kotlinx.serialization.json.JsonObject(mapOf(MiSueldo.CLAVE to borrada))).escalas.map { it.id }.toSet())
+        val borrada = leida.copy(escalas = leida.escalas.filter { it.id != 4L }).aJson()
+        assertEquals(setOf(1L, 2L, 5L, 50L), MiSueldo.desde(kotlinx.serialization.json.JsonObject(mapOf(MiSueldo.CLAVE to borrada))).escalas.map { it.id }.toSet())
     }
 
     @Test fun vacacionesPisanDomingosYPasanDeMes() {
@@ -99,6 +99,8 @@ class SueldoTest {
         val s = MiSueldo()
         assertEquals(19, s.anios("2027-04")); assertEquals(20, s.anios("2027-05"))
         assertEquals(4, s.fila("2026-12")); assertEquals(5, s.fila("2027-05"))
+        assertEquals(1_521_197.43, s.basicoDe("2026-04"), 1e-6)          // escala marzo-abril
+        assertEquals(1_563_847.82, s.basicoDe("2026-07"), 1e-6)          // mayo-junio sigue en julio
         assertEquals(1_673_317.16, s.basicoDe("2026-10"), 1e-6)          // escala agosto-octubre
         assertEquals(1_735_871.08, s.basicoDe("2026-11"), 1e-6)          // escala noviembre-diciembre
         assertEquals(1_735_871.08, s.basicoDe("2027-03"), 1e-6)          // todavía no hay otra: sigue la última

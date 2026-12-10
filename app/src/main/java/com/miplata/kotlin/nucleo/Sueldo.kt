@@ -219,8 +219,10 @@ data class MiSueldo(
 
         /** Escalas de corta y media distancia (Si.Pe.M.O.M.), personal de mantenimiento, 5ª categoría. */
         val ESCALAS_FABRICA = listOf(
-            /* julio 2026: solo se conoce tu fila (sale de tu recibo de julio) */
-            Escala(3, "2026-07", listOf(0.0, 0.0, 0.0, 0.0, 1_563_847.82, 0.0), refrigerio = 213_000.0),
+            Escala(5, "2026-03", listOf(1_267_664.52, 1_299_356.14, 1_343_724.39, 1_445_137.56, 1_521_197.43, 1_584_580.65),
+                refrigerio = 185_040.0),
+            Escala(4, "2026-05", listOf(1_303_206.52, 1_335_786.68, 1_381_398.91, 1_485_655.43, 1_563_847.82, 1_629_008.15),
+                refrigerio = 213_000.0),
             Escala(1, "2026-08", listOf(1_394_430.97, 1_429_291.74, 1_478_096.83, 1_589_651.31, 1_673_317.16, 1_743_038.71),
                 refrigerio = 227_910.0, fijo = 70_000.0, fijoMes = "2026-08"),
             Escala(2, "2026-11", listOf(1_446_559.23, 1_482_723.21, 1_533_352.79, 1_649_077.52, 1_735_871.08, 1_808_199.04),
@@ -245,7 +247,9 @@ data class MiSueldo(
                 pisados = (s["pisados"] as? JsonObject).orEmpty().mapValues { it.value.num() },
                 escalas = if (s["escalas"] == null) ESCALAS_FABRICA else s.lista("escalas").map { e ->
                     Escala(e["id"].num().toLong(), e["desde"].texto() ?: "", (e["filas"] as? JsonArray).orEmpty().map { it.num() },
-                        e["refri"].num(), e["fijo"].num(), e["fijoMes"].texto(), e["foto"].texto()) }.let { guardadas ->
+                        e["refri"].num(), e["fijo"].num(), e["fijoMes"].texto(), e["foto"].texto()) }
+                    .filter { it.id != 3L }   /* la de julio a medias (10.0.169) la reemplaza la de mayo-junio completa */
+                    .let { guardadas ->
                     /* escalas de fábrica nuevas (que todavía no viste): se suman una sola vez */
                     val vistas = (s["fab"] as? JsonArray).orEmpty().map { it.num().toLong() }.toSet().ifEmpty { setOf(1L, 2L) }
                     guardadas + ESCALAS_FABRICA.filter { f -> f.id !in vistas && guardadas.none { it.id == f.id || it.desde == f.desde } }
