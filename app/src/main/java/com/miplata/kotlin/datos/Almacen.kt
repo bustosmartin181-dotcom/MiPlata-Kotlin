@@ -715,6 +715,35 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         return total
     }
 
+    /* ---------- 📸 Reajuste con capturas de Mercado Pago ---------- */
+
+    /** Anota los movimientos que elegiste y deja Mis cuentas igual que Mercado Pago:
+        Mercado Pago = el saldo de la captura, Efectivo = lo que tenés en la mano (null = no tocar),
+        y las reservas leídas en las cuentas que se llamen igual. Devuelve cuántos movimientos anotó. */
+    fun reajustarConMP(movs: List<com.miplata.kotlin.nucleo.MovMP>, saldoMP: Double?, efectivo: Double?,
+                       reservas: List<Pair<String, Double>>): Int {
+        movs.forEach { m ->
+            anotar(Math.abs(m.monto), m.nombre, null, m.entrada, false, m.fecha ?: Fechas.hoy())
+        }
+        val s = estado ?: return movs.size
+        val n = com.miplata.kotlin.nucleo.LeerMP::normal
+        val l = s.cuentas.map { CuentaEditable(it.n, it.m, !it.excluida) }.toMutableList()
+        if (saldoMP != null) {
+            val i = l.indexOfFirst { n(it.n).contains("mercado") }
+            if (i >= 0) l[i] = l[i].copy(m = saldoMP) else l.add(0, CuentaEditable("Mercado Pago", saldoMP, true))
+        }
+        if (efectivo != null) {
+            val i = l.indexOfFirst { n(it.n).contains("efectivo") }
+            if (i >= 0) l[i] = l[i].copy(m = efectivo) else if (efectivo > 0) l.add(CuentaEditable("Efectivo", efectivo, true))
+        }
+        reservas.forEach { (nombre, monto) ->
+            val i = l.indexOfFirst { n(it.n) == n(nombre) }
+            if (i >= 0) l[i] = l[i].copy(m = monto)
+        }
+        if (saldoMP != null || efectivo != null || reservas.isNotEmpty()) guardarCuentas(l)
+        return movs.size
+    }
+
     /** Aguinaldo "Todavía no depositaron": mañana vuelve a preguntar. */
     fun aguiTodaviaNo() = cambiarCampo("aguiNo", JsonPrimitive(Fechas.hoy()))
 

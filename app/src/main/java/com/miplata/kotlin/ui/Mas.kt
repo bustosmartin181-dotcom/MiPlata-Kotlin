@@ -67,7 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
-    "13.4" to listOf("🤒 Marca \"Enfermo (con certificado)\" en el calendario de Mi sueldo: el sueldo se cuenta igual y te muestra cuánto podría bajar el refrigerio",
+    "13.4" to listOf("📸 Reajustar con MP (Accesos rápidos): elegís hasta 10 capturas de Mercado Pago (saldo, reservas, actividad), te muestra lo que no anotaste, te pregunta si tenés efectivo y deja tus cuentas igual que MP",
+        "🤒 Marca \"Enfermo (con certificado)\" en el calendario de Mi sueldo: el sueldo se cuenta igual y te muestra cuánto podría bajar el refrigerio",
         "🎯 Calibrado con tus recibos de julio y octubre: día 31 según las horas de ese día, refrigerio por 23,5 de 24 días y las escalas de marzo-abril y mayo-junio 2026",
         "🎯 Calibrado con tu recibo de octubre: Adic. art. 45 = 5,83 % del básico y \"Día 31 al 50 %\" en los meses de 31 días. La cuenta de octubre da igual al recibo",
         "🍽️ Refrigerio en vacaciones: si no sabés si te lo descuentan, Mi sueldo te muestra los dos casos y planea con el peor",

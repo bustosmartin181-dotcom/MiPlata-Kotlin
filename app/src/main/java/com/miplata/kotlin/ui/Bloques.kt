@@ -140,7 +140,7 @@ private fun BotonChico(icono: ImageVector, texto: String, activo: Boolean, color
 
 /** Fila de botones redondos, como los atajos del panel de Samsung. Con "Ordenar" los movés con ◀ ▶ (la app recuerda el orden). */
 object OrdenAccesos {
-    val DE_FABRICA = listOf("anotar", "dictar", "sueldo", "planes", "ia", "compartir", "cobrar", "super", "mp")
+    val DE_FABRICA = listOf("anotar", "dictar", "sueldo", "planes", "ia", "compartir", "cobrar", "super", "mp", "reajuste")
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("accesos", Context.MODE_PRIVATE)
     fun leer(ctx: Context): List<String> {
         val g = prefs(ctx).getString("orden", null)?.split(",")?.filter { it in DE_FABRICA } ?: return DE_FABRICA
@@ -151,7 +151,7 @@ object OrdenAccesos {
 
 @Composable
 fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit, alPlanes: () -> Unit, alIA: () -> Unit, alCompartir: () -> Unit,
-                   alCobrar: () -> Unit = {}, alSuper: () -> Unit = {}, alSueldo: () -> Unit = {}) {
+                   alCobrar: () -> Unit = {}, alSuper: () -> Unit = {}, alSueldo: () -> Unit = {}, alReajuste: () -> Unit = {}) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     var orden by remember { mutableStateOf(OrdenAccesos.leer(ctx)) }
@@ -182,6 +182,7 @@ fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit,
                             "compartir" -> Atajo("Compartir\nresumen", Icons.Outlined.Share, k.verdeClaro, k.verde, alCompartir)
                             "cobrar" -> Atajo("Cobrar", Icons.Outlined.Paid, Color(0xFF25D366), Color.White, alCobrar)
                             "super" -> Atajo("Súper\nde casa", Icons.Outlined.ShoppingCart, Color(0xFFFFB300), Color.White, alSuper)
+                            "reajuste" -> Atajo("Reajustar\ncon MP", Icons.Outlined.Sync, Color(0xFF00A6E8), Color.White, alReajuste)
                         }
                         if (ordenando) Row {
                             TextButton(onClick = { mover(i, -1) }, enabled = i > 0, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(44.dp)) { Text("◀") }
