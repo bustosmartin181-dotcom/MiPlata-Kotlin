@@ -165,6 +165,55 @@ object LeerMP {
         Movimiento(it.id, it.date ?: it.desde ?: S.start, -it.amt, it.note)
     }
 
+    /** Un gasto importante o un plan activo de este período, para reconocerlo en la captura. */
+    data class Fijo(val nombre: String, val monto: Double, val pagado: Boolean, val variable: Boolean,
+                    val indice: Int = -1, val planId: Long? = null)
+
+    /** Coincidencia de un movimiento de la captura con un gasto importante / plan. */
+    data class Reconocido(val mov: MovMP, val fijo: Fijo)
+
+    /** Gastos importantes (con su índice) y planes activos sin terminar. */
+    fun fijos(S: Estado): List<Fijo> =
+        S.items.mapIndexed { i, it -> Fijo(it.n, it.a, it.p, it.v == true || it.a < 1, indice = i) }.filter { it.nombre.isNotBlank() } +
+            S.planes.filter { it.activo && !it.fin }.map { Fijo(it.n, it.cuota, it.p, false, planId = it.id) }
+
+    private val GENERICAS = setOf("pago", "pagos", "servicio", "servicios", "cuota", "reserva", "transferencia", "mercado", "de", "del", "la", "el", "los")
+    private fun palabras(t: String) = normal(t).split(Regex("[^a-z0-9]+")).filter { it.length >= 3 && it !in GENERICAS }
+
+    /** ¿El movimiento de la captura es este gasto importante?
+        Mismo monto (±$1) y alguna palabra en común; o todas las palabras del gasto en el nombre
+        (ej. "Alejandro Bustos" → "Alejandro Agustin Bustos"); o, si el monto cambia cada mes, alguna palabra en común. */
+    fun esElFijo(m: MovMP, f: Fijo): Boolean {
+        if (m.entrada || m.esReserva) return false
+        val pf = palabras(f.nombre); if (pf.isEmpty()) return false
+        val pm = palabras(m.nombre + " " + m.tipo)
+        /* "radiador" ↔ "radiadores": vale si una empieza con la otra (palabras de 4 letras o más) */
+        fun esta(p: String) = pm.any { it == p || (p.length >= 4 && it.length >= 4 && (it.startsWith(p) || p.startsWith(it))) }
+        val alguna = pf.any { esta(it) }
+        val todas = pf.all { esta(it) }
+        val mismoMonto = f.monto >= 1 && Math.abs(f.monto - Math.abs(m.monto)) < 1.0
+        return (mismoMonto && alguna) || todas || (f.variable && alguna)
+    }
+
+    /** De los movimientos que no estaban anotados, separa los que son gastos importantes o planes.
+        Devuelve (siguen nuevos, ya pagados en Mi plata, pendientes de marcar como pagados). Cada gasto se usa una sola vez. */
+    fun separarFijos(nuevos: List<MovMP>, fijos: List<Fijo>, tuNombre: String = ""): Triple<List<MovMP>, List<Reconocido>, List<Reconocido>> {
+        val libres = fijos.toMutableList()
+        val quedan = mutableListOf<MovMP>(); val pagados = mutableListOf<Reconocido>(); val pendientes = mutableListOf<Reconocido>()
+        val yo = normal(tuNombre).split(' ').filter { it.length > 2 }
+        for (m in nuevos) {
+            /* lo que te mandás a vos mismo nunca es el pago de un gasto importante (ej.: mismo apellido que tu hermano) */
+            if (yo.isNotEmpty() && yo.all { normal(m.nombre).contains(it) }) { quedan += m; continue }
+            /* primero los que coinciden en monto, después los que solo coinciden en nombre */
+            val j = libres.indexOfFirst { esElFijo(m, it) && it.monto >= 1 && Math.abs(it.monto - Math.abs(m.monto)) < 1.0 }
+                .takeIf { it >= 0 } ?: libres.indexOfFirst { esElFijo(m, it) }
+            if (j < 0) { quedan += m; continue }
+            val f = libres.removeAt(j)
+            if (f.pagado) pagados += Reconocido(m, f) else pendientes += Reconocido(m, f)
+        }
+        return Triple(quedan, pagados, pendientes)
+    }
+
     /** ¿El nombre de la captura es de alguna de estas personas? ("Mariela Villegas" → "Mariela Carina Villegas") */
     fun esDeAlguno(nombre: String, personas: List<String>): Boolean {
         val quien = normal(nombre).split(Regex("\\s+"))

@@ -21,10 +21,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/* 📸 Reajustar con capturas de Mercado Pago: elegís hasta 10 capturas (inicio, reservas, actividad),
+/* 📸 Reajustar con capturas de Mercado Pago: elegís hasta 15 capturas (inicio, reservas, actividad),
    la app las lee en el teléfono, te muestra lo que falta anotar, te pregunta si tenés efectivo y deja todo igual que MP. */
 
-private const val MAX_CAPTURAS = 10
+private const val MAX_CAPTURAS = 15
 
 @Composable
 fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () -> Unit, aviso: (String) -> Unit, alCerrar: () -> Unit) {
@@ -38,6 +38,10 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
     var lectura by remember { mutableStateOf<LecturaMP?>(null) }
     var nuevos by remember { mutableStateOf<List<MovMP>>(emptyList()) }
     var yaAnotados by remember { mutableStateOf(0) }
+    /* gastos importantes / planes reconocidos en la captura */
+    var fijosPagados by remember { mutableStateOf<List<LeerMP.Reconocido>>(emptyList()) }
+    var fijosPendientes by remember { mutableStateOf<List<LeerMP.Reconocido>>(emptyList()) }
+    val marcarFijo = remember { mutableStateMapOf<String, Boolean>() }
     val tildes = remember { mutableStateMapOf<String, Boolean>() }
     var saldoTxt by remember { mutableStateOf("") }
     var tieneEfectivo by remember { mutableStateOf<Boolean?>(null) }
@@ -65,8 +69,11 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
             }
             errores = mal
             val j = LeerMP.juntar(lecturas)
-            val (n, ya) = LeerMP.nuevos(j.movimientos, LeerMP.anotados(S), hoy)
-            lectura = j; nuevos = n; yaAnotados = ya.size
+            val (sinAnotar, ya) = LeerMP.nuevos(j.movimientos, LeerMP.anotados(S), hoy)
+            val (n, pagados, pendientes) = LeerMP.separarFijos(sinAnotar, LeerMP.fijos(S), nombre)
+            lectura = j; nuevos = n; yaAnotados = ya.size + pagados.size
+            fijosPagados = pagados; fijosPendientes = pendientes
+            marcarFijo.clear(); pendientes.forEach { marcarFijo[it.mov.clave] = true }
             tildes.clear(); alAguinaldo.clear(); n.forEach { tildes[it.clave] = LeerMP.tildarDeEntrada(it, nombre) }
             saldoTxt = j.saldo?.let { textoMonto(Math.round(it * 100) / 100.0) } ?: ""
             leyendo = 0 to 0
@@ -126,6 +133,25 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                     if (nuevos.isNotEmpty()) Text("Destildé los pasos a reserva y las transferencias a vos mismo: no son gastos. Tildalos si querés anotarlos igual.",
                         fontSize = 12.sp, color = k.suave)
                 }
+                if (fijosPagados.isNotEmpty() || fijosPendientes.isNotEmpty()) Tarjeta {
+                    Titulo("📌 Gastos importantes que vi en Mercado Pago")
+                    fijosPagados.forEach { r ->
+                        Renglon("✅ ${r.fijo.nombre} · ya estaba pagado", dinero(Math.abs(r.mov.monto)), negrita = false)
+                    }
+                    if (fijosPendientes.isNotEmpty()) Text("Estos los pagaste pero en Mi plata siguen pendientes. Tildados se marcan como pagados (no se anotan como gasto nuevo, así no se descuentan dos veces):",
+                        fontSize = 13.sp, color = k.suave)
+                    fijosPendientes.forEach { r ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { marcarFijo[r.mov.clave] = !(marcarFijo[r.mov.clave] ?: false) }) {
+                            Checkbox(marcarFijo[r.mov.clave] ?: false, { marcarFijo[r.mov.clave] = it })
+                            Column(Modifier.weight(1f)) {
+                                Text("Marcar pagado: ${r.fijo.nombre}", fontWeight = FontWeight.SemiBold, color = k.texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("En MP: ${r.mov.nombre}" + (r.mov.fecha?.let { " · " + Fechas.diaYMes(it) } ?: ""), fontSize = 12.sp, color = k.suave,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text("-" + dinero(Math.abs(r.mov.monto)), fontWeight = FontWeight.SemiBold, color = k.texto)
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { paso = 0 }, Modifier.weight(1f)) { Text("Otras capturas") }
                     Button(onClick = { paso = 2 }, Modifier.weight(1f)) { Text("Siguiente") }
@@ -142,11 +168,12 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                 }
                 if (tieneEfectivo == true) CampoMonto(efectivoTxt, { efectivoTxt = it }, "¿Cuánto efectivo tenés?")
                 val elegidos = nuevos.filter { tildes[it.clave] == true }
+                val aPagar = fijosPendientes.filter { marcarFijo[it.mov.clave] == true }
                 /* lo que no cierra: lo que va a quedar en cada cuenta menos lo que quedaría solo con lo anotado */
                 val nn = LeerMP::normal
                 val mpAntes = S.cuentas.firstOrNull { nn(it.n).contains("mercado") }?.m
                 val efAntes = S.cuentas.firstOrNull { nn(it.n).contains("efectivo") }?.m ?: 0.0
-                val difMP = if (aNumero(saldoTxt) > 0 && mpAntes != null) redondear2(aNumero(saldoTxt) - (mpAntes + elegidos.sumOf { it.monto })) else 0.0
+                val difMP = if (aNumero(saldoTxt) > 0 && mpAntes != null) redondear2(aNumero(saldoTxt) - (mpAntes + elegidos.sumOf { it.monto } + aPagar.sumOf { it.mov.monto })) else 0.0
                 val difEf = if (tieneEfectivo != null) redondear2((if (tieneEfectivo == true) aNumero(efectivoTxt) else 0.0) - efAntes) else 0.0
                 if (Math.abs(difMP) >= 1 || Math.abs(difEf) >= 1) Tarjeta {
                     Titulo("🧩 Lo que no cierra")
@@ -166,6 +193,8 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                     Titulo("Lo que voy a hacer")
                     if (elegidos.isNotEmpty()) Renglon("Anotar ${elegidos.size} movimiento${if (elegidos.size == 1) "" else "s"}",
                         dinero(elegidos.sumOf { -it.monto }), negrita = false)
+                    if (aPagar.isNotEmpty()) Renglon("Marcar pagado${if (aPagar.size == 1) "" else "s"} ${aPagar.size} gasto${if (aPagar.size == 1) "" else "s"} importante${if (aPagar.size == 1) "" else "s"}",
+                        dinero(aPagar.sumOf { -it.mov.monto }), negrita = false)
                     val conAgui = elegidos.filter { alAguinaldo[it.clave] == true }.sumOf { -it.monto } +
                         (if (anotarDif && difAlAguinaldo && difMP < 0) -difMP else 0.0)
                     if (conAgui >= 1) Renglon("A \"Se lo debo al mes\" (aguinaldo)", dinero(conAgui), negrita = false)
@@ -177,13 +206,19 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { paso = 1 }, Modifier.weight(1f)) { Text("Atrás") }
                     Button(enabled = tieneEfectivo != null, onClick = {
+                        /* primero se marcan pagados (baja Mercado Pago), después se reajusta contra la captura */
+                        aPagar.forEach { r ->
+                            val monto = Math.abs(r.mov.monto)
+                            if (r.fijo.planId != null) almacen.marcarPlanPagado(r.fijo.planId, true, "mp", monto)
+                            else almacen.marcarPagado(r.fijo.indice, true, "mp", monto)
+                        }
                         val n = almacen.reajustarConMP(elegidos, aNumero(saldoTxt).takeIf { it > 0 },
                             if (tieneEfectivo == true) aNumero(efectivoTxt) else 0.0, lectura?.reservas ?: emptyList(),
                             repartirA = repartirA, anotarDiferencia = anotarDif,
                             aguinaldo = elegidos.filter { alAguinaldo[it.clave] == true }.map { it.clave }.toSet(),
                             diferenciaAlAguinaldo = anotarDif && difAlAguinaldo)
                         alCambiar(); paso = 3
-                        aviso("Listo: " + (if (n > 0) "$n anotados y " else "") + "cuentas reajustadas")
+                        aviso("Listo: " + (if (n > 0) "$n anotados, " else "") + (if (aPagar.isNotEmpty()) "${aPagar.size} pagados y " else "") + "cuentas reajustadas")
                     }, modifier = Modifier.weight(1f)) { Text("Reajustar") }
                 }
             }
