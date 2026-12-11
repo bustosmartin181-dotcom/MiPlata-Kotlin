@@ -56,4 +56,28 @@ class FijosMPTest {
         val s = estado.copy(planes = listOf(Plan(1, "Radiador", 100_000.0, activo = false), Plan(2, "Cubiertas", 80_000.0, activo = true, fin = true)))
         assertTrue(LeerMP.fijos(s).none { it.planId != null })
     }
+
+    @Test fun candidatosParaYaLoAnote() {
+        val s = estado.copy(spent = listOf(
+            Movimiento(1, "2026-12-10", 13_000.0, "Peluquería"),
+            Movimiento(2, "2026-12-09", 2_500.0, "Pan"),
+            Movimiento(3, "2026-11-20", 12_900.0, "Viejo"),           // muy lejos en fecha
+        ))
+        val m = mov("Brian Martin Uloa", "Transferencia enviada", -12_900.0)
+        val c = LeerMP.candidatos(m, s, "2026-12-11")
+        assertEquals("Peluquería", c.first().texto)
+        assertTrue(c.none { it.texto == "Viejo" })
+        /* el gasto importante pendiente se ofrece y elegirlo lo marca pagado; uno ya usado no se ofrece */
+        val luz = c.first { it.texto == "Luz" }
+        assertTrue(luz.marcaPagado)
+        val sinLuz = LeerMP.candidatos(m, s, "2026-12-11", gastosUsados = setOf(1L), fijosUsados = setOf(LeerMP.fijoId(luz.fijo!!)))
+        assertTrue(sinLuz.none { it.texto == "Luz" || it.texto == "Peluquería" })
+        assertTrue(c.first { it.texto.startsWith("Alejandro") }.let { !it.marcaPagado })
+    }
+
+    @Test fun aliasRecordado() {
+        val rec = mapOf(LeerMP.normal("Brian Martín Uloa") to "Peluquería")
+        assertEquals("Peluquería", LeerMP.alias("BRIAN MARTIN ULOA", rec))
+        assertNull(LeerMP.alias("Otro", rec))
+    }
 }

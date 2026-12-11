@@ -214,6 +214,33 @@ object LeerMP {
         return Triple(quedan, pagados, pendientes)
     }
 
+    /** Algo ya cargado en Mi plata que puede ser este movimiento con otro nombre
+        (ej.: "Brian Martin Uloa" en MP = "Peluquería" en Mi plata). */
+    data class Candidato(val texto: String, val monto: Double, val fecha: String?, val gastoId: Long? = null,
+                         val fijo: Fijo? = null) {
+        /** Gasto importante o plan pendiente: elegirlo lo marca como pagado. */
+        val marcaPagado get() = fijo != null && !fijo.pagado
+        val id get() = gastoId?.toString() ?: fijo?.let { fijoId(it) } ?: ""
+    }
+
+    fun fijoId(f: Fijo) = "f" + (f.planId?.let { "p$it" } ?: f.indice.toString())
+
+    /** Lo que se puede vincular a un movimiento: gastos anotados de ±5 días que no se usaron, y gastos importantes / planes
+        que no se reconocieron solos. Primero los de monto más parecido. */
+    fun candidatos(m: MovMP, S: Estado, hoy: String, gastosUsados: Set<Long> = emptySet(), fijosUsados: Set<String> = emptySet()): List<Candidato> {
+        val dia = Fechas.dia(m.fecha ?: hoy)
+        val monto = Math.abs(m.monto)
+        val gastos = S.spent.filter { it.amt > 0 && it.cuentaEnSaldo && it.id !in gastosUsados &&
+            Math.abs(runCatching { Fechas.dia(it.date) }.getOrDefault(dia) - dia) <= 5 }
+            .map { Candidato(it.note.ifBlank { "Gasto sin nombre" }, it.amt, it.date, gastoId = it.id) }
+        val fijos = fijos(S).map { f -> Candidato(f.nombre + if (f.pagado) " (ya pagado)" else "", f.monto, null, fijo = f) }
+            .filter { it.id !in fijosUsados }
+        return (gastos + fijos).sortedBy { Math.abs(it.monto - monto) / Math.max(monto, 1.0) }.take(8)
+    }
+
+    /** "Brian Martin Uloa" → "Peluquería" si lo recordaste (los nombres se comparan sin tildes ni mayúsculas). */
+    fun alias(nombre: String, recordados: Map<String, String>): String? = recordados[normal(nombre)]
+
     /** ¿El nombre de la captura es de alguna de estas personas? ("Mariela Villegas" → "Mariela Carina Villegas") */
     fun esDeAlguno(nombre: String, personas: List<String>): Boolean {
         val quien = normal(nombre).split(Regex("\\s+"))

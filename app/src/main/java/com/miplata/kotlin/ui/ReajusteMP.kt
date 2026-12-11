@@ -42,6 +42,13 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
     var fijosPagados by remember { mutableStateOf<List<LeerMP.Reconocido>>(emptyList()) }
     var fijosPendientes by remember { mutableStateOf<List<LeerMP.Reconocido>>(emptyList()) }
     val marcarFijo = remember { mutableStateMapOf<String, Boolean>() }
+    /* ¿Qué es cada movimiento? "nuevo" = se anota (con el nombre que elijas) · "ya" = ya lo anotaste con otro nombre */
+    val modo = remember { mutableStateMapOf<String, String>() }
+    val nombreNuevo = remember { mutableStateMapOf<String, String>() }
+    val recordar = remember { mutableStateMapOf<String, Boolean>() }
+    val vinculo = remember { mutableStateMapOf<String, LeerMP.Candidato>() }
+    val prefsAlias = remember { ctx.getSharedPreferences("alias_mp", android.content.Context.MODE_PRIVATE) }
+    val recordados = remember { mutableStateMapOf<String, String>().apply { prefsAlias.all.forEach { (k2, v) -> if (v is String) put(k2, v) } } }
     val tildes = remember { mutableStateMapOf<String, Boolean>() }
     var saldoTxt by remember { mutableStateOf("") }
     var tieneEfectivo by remember { mutableStateOf<Boolean?>(null) }
@@ -74,6 +81,8 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
             lectura = j; nuevos = n; yaAnotados = ya.size + pagados.size
             fijosPagados = pagados; fijosPendientes = pendientes
             marcarFijo.clear(); pendientes.forEach { marcarFijo[it.mov.clave] = true }
+            modo.clear(); nombreNuevo.clear(); recordar.clear(); vinculo.clear()
+            n.forEach { m -> LeerMP.alias(m.nombre, recordados)?.let { nombreNuevo[m.clave] = it } }
             tildes.clear(); alAguinaldo.clear(); n.forEach { tildes[it.clave] = LeerMP.tildarDeEntrada(it, nombre) }
             saldoTxt = j.saldo?.let { textoMonto(Math.round(it * 100) / 100.0) } ?: ""
             leyendo = 0 to 0
@@ -127,7 +136,16 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                         if (tildes[m.clave] == true && m.entrada && LeerMP.esDeAlguno(m.nombre, repartirA))
                             Text("💙 Se reparte en los días que quedan (como cuando te llega el aviso)", fontSize = 12.sp, color = k.verde,
                                 modifier = Modifier.padding(start = 48.dp))
-                        if (tildes[m.clave] == true && !m.entrada && esGrande(Math.abs(m.monto)))
+                        if (tildes[m.clave] == true && !m.entrada && !m.esReserva) {
+                            val usadosG = vinculo.filterKeys { it != m.clave }.values.mapNotNull { it.gastoId }.toSet()
+                            val usadosF = (fijosPagados + fijosPendientes).map { LeerMP.fijoId(it.fijo) }.toSet() +
+                                vinculo.filterKeys { it != m.clave }.values.mapNotNull { c -> c.fijo?.let { LeerMP.fijoId(it) } }
+                            QueEs(m, modo[m.clave] ?: "nuevo", { modo[m.clave] = it },
+                                nombreNuevo[m.clave] ?: m.nombre, { nombreNuevo[m.clave] = it },
+                                recordar[m.clave] ?: true, { recordar[m.clave] = it },
+                                LeerMP.candidatos(m, S, hoy, usadosG, usadosF), vinculo[m.clave]) { vinculo[m.clave] = it }
+                        }
+                        if (tildes[m.clave] == true && !m.entrada && modo[m.clave] != "ya" && esGrande(Math.abs(m.monto)))
                             EleccionAguinaldo(alAguinaldo[m.clave] == true) { alAguinaldo[m.clave] = it }
                     }
                     if (nuevos.isNotEmpty()) Text("Destildé los pasos a reserva y las transferencias a vos mismo: no son gastos. Tildalos si querés anotarlos igual.",
@@ -167,8 +185,14 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                      else OutlinedButton(onClick = { tieneEfectivo = false; efectivoTxt = "" }, Modifier.weight(1f)) { Text("No") })
                 }
                 if (tieneEfectivo == true) CampoMonto(efectivoTxt, { efectivoTxt = it }, "¿Cuánto efectivo tenés?")
-                val elegidos = nuevos.filter { tildes[it.clave] == true }
-                val aPagar = fijosPendientes.filter { marcarFijo[it.mov.clave] == true }
+                /* "ya lo anoté con otro nombre": no se anota; si elegiste un gasto importante pendiente, se marca pagado */
+                val vinculados = nuevos.filter { tildes[it.clave] == true && modo[it.clave] == "ya" && vinculo[it.clave] != null }
+                val elegidosOrig = nuevos.filter { tildes[it.clave] == true && modo[it.clave] != "ya" }
+                fun nombreFinal(m: MovMP) = if (m.entrada) m.nombre else (nombreNuevo[m.clave]?.trim()?.takeIf { it.isNotEmpty() } ?: m.nombre)
+                val elegidos = elegidosOrig.map { it.copy(nombre = nombreFinal(it)) }
+                val claveFinal = elegidosOrig.associate { it.clave to it.copy(nombre = nombreFinal(it)).clave }
+                val aPagar = fijosPendientes.filter { marcarFijo[it.mov.clave] == true } +
+                    vinculados.mapNotNull { m -> vinculo[m.clave]?.takeIf { it.marcaPagado }?.let { LeerMP.Reconocido(m, it.fijo!!) } }
                 /* lo que no cierra: lo que va a quedar en cada cuenta menos lo que quedaría solo con lo anotado */
                 val nn = LeerMP::normal
                 val mpAntes = S.cuentas.firstOrNull { nn(it.n).contains("mercado") }?.m
@@ -195,7 +219,9 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                         dinero(elegidos.sumOf { -it.monto }), negrita = false)
                     if (aPagar.isNotEmpty()) Renglon("Marcar pagado${if (aPagar.size == 1) "" else "s"} ${aPagar.size} gasto${if (aPagar.size == 1) "" else "s"} importante${if (aPagar.size == 1) "" else "s"}",
                         dinero(aPagar.sumOf { -it.mov.monto }), negrita = false)
-                    val conAgui = elegidos.filter { alAguinaldo[it.clave] == true }.sumOf { -it.monto } +
+                    val yaAnot = vinculados.count { vinculo[it.clave]?.marcaPagado == false }
+                    if (yaAnot > 0) Renglon("Ya anotado${if (yaAnot == 1) "" else "s"} con otro nombre (no se toca${if (yaAnot == 1) "" else "n"})", "$yaAnot", negrita = false)
+                    val conAgui = elegidosOrig.filter { alAguinaldo[it.clave] == true }.sumOf { -it.monto } +
                         (if (anotarDif && difAlAguinaldo && difMP < 0) -difMP else 0.0)
                     if (conAgui >= 1) Renglon("A \"Se lo debo al mes\" (aguinaldo)", dinero(conAgui), negrita = false)
                     if (aNumero(saldoTxt) > 0) Renglon("Mercado Pago queda en", dinero(aNumero(saldoTxt)), negrita = false)
@@ -215,8 +241,15 @@ fun HojaReajusteMP(S: Estado, nombre: String, almacen: Almacen, alCambiar: () ->
                         val n = almacen.reajustarConMP(elegidos, aNumero(saldoTxt).takeIf { it > 0 },
                             if (tieneEfectivo == true) aNumero(efectivoTxt) else 0.0, lectura?.reservas ?: emptyList(),
                             repartirA = repartirA, anotarDiferencia = anotarDif,
-                            aguinaldo = elegidos.filter { alAguinaldo[it.clave] == true }.map { it.clave }.toSet(),
+                            aguinaldo = elegidosOrig.filter { alAguinaldo[it.clave] == true }.mapNotNull { claveFinal[it.clave] }.toSet(),
                             diferenciaAlAguinaldo = anotarDif && difAlAguinaldo)
+                        /* recordar los nombres: la próxima vez "Brian Martin Uloa" ya viene como "Peluquería" */
+                        elegidosOrig.forEach { m ->
+                            val nf = nombreFinal(m)
+                            if (!m.entrada && nf != m.nombre && recordar[m.clave] != false) {
+                                prefsAlias.edit().putString(LeerMP.normal(m.nombre), nf).apply(); recordados[LeerMP.normal(m.nombre)] = nf
+                            }
+                        }
                         alCambiar(); paso = 3
                         aviso("Listo: " + (if (n > 0) "$n anotados, " else "") + (if (aPagar.isNotEmpty()) "${aPagar.size} pagados y " else "") + "cuentas reajustadas")
                     }, modifier = Modifier.weight(1f)) { Text("Reajustar") }
@@ -243,5 +276,45 @@ private fun EleccionAguinaldo(conAguinaldo: Boolean, alCambiar: (Boolean) -> Uni
         }
         if (conAguinaldo) Text("Queda en \"Se lo debo al mes\" (Mi sueldo): cuando cobres el aguinaldo, lo devolvés y la plata vuelve a tus días.",
             fontSize = 11.sp, color = k.suave)
+    }
+}
+
+/** Debajo de cada gasto de la captura: ¿lo anoto como nuevo (y con qué nombre) o ya lo anotaste con otro nombre? */
+@Composable
+private fun QueEs(m: MovMP, modo: String, alModo: (String) -> Unit, nombre: String, alNombre: (String) -> Unit,
+                  recordar: Boolean, alRecordar: (Boolean) -> Unit,
+                  candidatos: List<LeerMP.Candidato>, elegido: LeerMP.Candidato?, alElegir: (LeerMP.Candidato) -> Unit) {
+    val k = LocalColores.current
+    Column(Modifier.padding(start = 48.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("¿Qué es esto?", fontSize = 12.sp, color = k.suave, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(modo != "ya", { alModo("nuevo") }, label = { Text("Anotar nuevo", fontSize = 13.sp) })
+            FilterChip(modo == "ya", { alModo("ya") }, label = { Text("Ya lo anoté", fontSize = 13.sp) })
+        }
+        if (modo != "ya") {
+            OutlinedTextField(nombre, alNombre, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Nombre en Mi plata (ej.: Peluquería)") })
+            if (nombre.trim() != m.nombre) Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { alRecordar(!recordar) }) {
+                Checkbox(recordar, alRecordar)
+                Text("Recordar: \"${m.nombre}\" es \"${nombre.trim()}\"", fontSize = 12.sp, color = k.texto)
+            }
+        } else {
+            if (candidatos.isEmpty()) Text("No encontré nada parecido anotado cerca de esa fecha. Si no está, elegí \"Anotar nuevo\".",
+                fontSize = 12.sp, color = k.naranja)
+            else Text("¿Con cuál lo anotaste?", fontSize = 12.sp, color = k.suave)
+            candidatos.forEach { c ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { alElegir(c) }) {
+                    RadioButton(elegido?.id == c.id, { alElegir(c) })
+                    Column(Modifier.weight(1f)) {
+                        Text(c.texto, fontSize = 14.sp, color = k.texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text((if (c.fijo != null) "Gasto importante" + (if (c.fijo.planId != null) " (plan)" else "") else c.fecha?.let { Fechas.diaYMes(it) } ?: "") +
+                            (if (c.marcaPagado) " · se marca pagado" else ""), fontSize = 11.sp, color = k.suave)
+                    }
+                    Text(dinero(c.monto), fontSize = 13.sp, color = k.texto)
+                }
+            }
+            if (elegido == null && candidatos.isNotEmpty()) Text("Elegí uno; si no, este movimiento no se toca.", fontSize = 11.sp, color = k.suave)
+        }
     }
 }
