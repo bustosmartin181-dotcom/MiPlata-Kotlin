@@ -104,28 +104,33 @@ fun TarjetaPagarAlCobrar(S: Estado, alPagado: (Int, Boolean) -> Unit, alDetalles
     }
 }
 
-/** Resumen de cuotas: cuántas te quedan y cuánto falta pagar. */
+/** Mis cuotas: en qué cuota va cada compra, si la de este mes ya está pagada y cuánto falta pagar. */
 @Composable
 fun TarjetaCuotas(S: Estado) {
     val k = LocalColores.current
     val cuotas = S.items.filter { it.q != null && it.q.total > 1 }
     if (cuotas.isEmpty()) return
+    fun falta(it: Item) = CuentaCuotas.falta(it.a, it.q!!.actual, it.q.total, it.p)
     Tarjeta {
-        Titulo("🧾 Cuotas")
+        Titulo("🧾 Mis cuotas")
         cuotas.forEach { it ->
             val q = it.q!!; val restan = maxOf(0, q.total - q.actual)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(it.n.ifBlank { "Gasto en cuotas" }, color = k.texto, fontWeight = FontWeight.SemiBold)
-                    Text("Cuota ${q.actual} de ${q.total} · " + (if (restan == 0) "es la última 🎉" else "te quedan $restan"), fontSize = 12.sp, color = k.suave)
+                    Text("Cuota ${q.actual} de ${q.total} · " + (if (it.p) "✅ pagada este mes" else "⏳ falta pagar la de este mes") +
+                        (if (restan == 0) " · es la última 🎉" else " · después te quedan $restan"), fontSize = 12.sp,
+                        color = if (it.p) k.suave else k.naranja)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(dinero(it.a) + " por mes", fontSize = 13.sp, color = k.texto)
-                    if (restan > 0) Text("Falta ${dinero(it.a * restan)}", fontSize = 12.sp, color = k.suave)
+                    if (falta(it) > 0) Text("Falta ${dinero(falta(it))}", fontSize = 12.sp, color = k.suave)
                 }
             }
         }
-        Renglon("Total que falta en cuotas", dinero(cuotas.sumOf { it.a * maxOf(0, it.q!!.total - it.q.actual) }))
+        val pendientes = cuotas.filter { !it.p }
+        if (pendientes.isNotEmpty()) Renglon("Cuotas de este mes sin pagar (${pendientes.size})", dinero(pendientes.sumOf { it.a }), k.naranja, negrita = false)
+        Renglon("Total que falta en cuotas", dinero(cuotas.sumOf { falta(it) }))
     }
 }
 
