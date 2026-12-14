@@ -90,9 +90,20 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
             SelectorColor(S.color, a.color)
             Interruptor("Línea de color en el borde de los bloques", Bordes.activos, { Bordes.guardar(ctxB, it) },
                 "Para ver bien dónde empieza y termina cada bloque")
+            Interruptor("Modo compacto", Estilo.compacto, { Estilo.guardarCompacto(ctxB, it) },
+                "Todo un poco más chico y con menos espacio entre bloques: entra más en la pantalla")
         }
 
         Tarjeta {
+            val ctxS = androidx.compose.ui.platform.LocalContext.current
+            Titulo("Secciones de la app")
+            Subtitulo("Apagá lo que no usás y desaparece de Hoy, de Plan y de los Accesos rápidos. No se borra nada: si la volvés a prender, está todo como lo dejaste.")
+            Secciones.TODAS.forEach { s ->
+                Interruptor(s.nombre, Secciones.prendida(s.id), { Secciones.poner(ctxS, s.id, it) }, s.detalle)
+            }
+        }
+
+        if (Secciones.prendida("taller")) Tarjeta {
             Titulo("🔧 Compras del taller")
             Subtitulo("Los muchachos, los precios y tu horario. A la hora del desayuno o la merienda la app se pone en modo Taller sola.")
             Button(onClick = a.abrirTaller, Modifier.fillMaxWidth()) { Text("Abrir Compras del taller") }

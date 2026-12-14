@@ -67,6 +67,11 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.6" to listOf("🏷️ La app ahora se llama \"Mis cosas\" en el teléfono. La parte de la plata sigue siendo Mi plata",
+        "🗜️ Modo compacto (Ajustes → Apariencia): todo un poco más chico y con menos espacio, entra más en la pantalla",
+        "🧩 Secciones de la app (Ajustes): apagá lo que no usás (Mi sueldo, Vacaciones, Taller, Mercado Pago…) y desaparece de Hoy, Plan y Accesos rápidos. No se borra nada",
+        "📊 Resumen del período: al empezar el período nuevo te muestra cuánto gastaste, cuánto te quedó, en qué se fue y tus días sin gastar. Queda en Plan → Período anterior",
+        "🛟 Si la app se cierra sola, al volver a abrirla te ofrece compartir el detalle del error"),
     "13.5" to listOf("🗂️ Copias diarias en el teléfono (Ajustes → Copias de seguridad): cada día se guarda cómo estaban tus datos, los últimos 7 días, y con \"Volver\" regresás a ese día",
         "🔎 Buscador en Gastos y entradas: tocá la lupa y buscá por nombre, categoría, persona o monto (nafta, Juan, 1500). Te muestra cuántos son y cuánto suman",
         "🔐 La clave de Gemini ahora se guarda cifrada y ya no viaja en la copia de Google del teléfono (si cambiás de teléfono, la volvés a pegar)"),

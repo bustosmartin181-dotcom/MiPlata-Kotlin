@@ -96,8 +96,14 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             FilledTonalButton(onClick = { hoja = HojaPlan.Nuevo }) { Text("Período nuevo") }
         }
 
+        val resumenAnterior = remember(S) { com.miplata.kotlin.nucleo.ResumenPeriodo.desdeJson(S.crudo[com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE]) }
+        var viendoResumen by remember { mutableStateOf(false) }
+        if (viendoResumen) resumenAnterior?.let { DialogoResumenPeriodo(it) { viendoResumen = false } }
         BloquesPantalla(Bloques.PLAN, ordenando && !Demo.corriendo, alTerminar = { ordenando = false },
-            hay = { id -> id != "aguinaldo" || Aguinaldo.seMuestra(S.crudo, Fechas.hoy()) }) { id ->
+            hay = { id -> when (id) {
+                "aguinaldo" -> Aguinaldo.seMuestra(S.crudo, Fechas.hoy())
+                "anterior" -> resumenAnterior != null
+                else -> true } }) { id ->
             when (id) {
                 "resumen" -> {
                 Tarjeta(Modifier.clickable { hoja = HojaPlan.Actual }) {
@@ -178,6 +184,7 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                     }
                 }
                 }
+                "anterior" -> resumenAnterior?.let { r -> TarjetaPeriodoAnterior(r) { viendoResumen = true } }
                 "cobraste" -> {
                 Tarjeta {
                     Titulo("¿Cobraste?")

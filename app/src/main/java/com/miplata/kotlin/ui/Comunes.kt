@@ -33,7 +33,16 @@ object Bordes {
 object Estilo {
     val OPCIONES = listOf("original" to "Original", "moderno" to "Moderno", "oneui" to "One UI", "neobanco" to "Neobanco")
     var actual by mutableStateOf("moderno")
-    fun cargar(ctx: android.content.Context) { actual = ctx.getSharedPreferences("apariencia", 0).getString("estilo", "moderno") ?: "moderno" }
+    fun cargar(ctx: android.content.Context) {
+        val p = ctx.getSharedPreferences("apariencia", 0)
+        actual = p.getString("estilo", "moderno") ?: "moderno"
+        compacto = p.getBoolean("compacto", false)
+    }
+    /** Modo compacto: todo un poco más chico y con menos aire entre bloques, así entra más en la pantalla. */
+    var compacto by mutableStateOf(false)
+    fun guardarCompacto(ctx: android.content.Context, on: Boolean) { compacto = on; ctx.getSharedPreferences("apariencia", 0).edit().putBoolean("compacto", on).apply() }
+    /** Cuánto se achica todo en modo compacto (letras, íconos y espacios). */
+    const val ESCALA_COMPACTO = 0.88f
     fun guardar(ctx: android.content.Context, e: String) { actual = e; ctx.getSharedPreferences("apariencia", 0).edit().putString("estilo", e).apply() }
     val original get() = actual == "original"
     val oneUi get() = actual == "oneui"
@@ -42,12 +51,15 @@ object Estilo {
     /** Título de cada pantalla ("Ajustes", "Plan del período"…) */
     val tituloPantalla get() = when (actual) { "original" -> 22.sp; "oneui" -> 30.sp; "neobanco" -> 28.sp; else -> 24.sp }
     /** Espacio entre bloques */
-    val separacion get() = when (actual) { "original" -> 14.dp; "oneui" -> 18.dp; else -> 16.dp }
-    val separacionDias get() = when (actual) { "original" -> 8.dp; "oneui", "neobanco" -> 12.dp; else -> 14.dp }
+    val separacion get() = (when (actual) { "original" -> 14.dp; "oneui" -> 18.dp; else -> 16.dp }).compacto()
+    val separacionDias get() = (when (actual) { "original" -> 8.dp; "oneui", "neobanco" -> 12.dp; else -> 14.dp }).compacto()
     /** El cuadro grande de "Te queda para hoy" */
     val radioHero get() = when (actual) { "original" -> 26.dp; "oneui" -> 30.dp; else -> 28.dp }
-    val rellenoHero get() = when (actual) { "original" -> 20.dp; else -> 24.dp }
+    val rellenoHero get() = (when (actual) { "original" -> 20.dp; else -> 24.dp }).compacto()
 }
+
+/** En modo compacto los espacios se reducen a la mitad. */
+fun androidx.compose.ui.unit.Dp.compacto(): androidx.compose.ui.unit.Dp = if (Estilo.compacto) this * 0.5f else this
 
 /** El título grande de cada pantalla, según el estilo. */
 @Composable
@@ -68,15 +80,15 @@ fun Tarjeta(
 ) {
     val k = LocalColores.current
     when (Estilo.actual) {
-        "original" -> Column(modifier.fillMaxWidth().bordeBloque(22).background(color, RoundedCornerShape(22.dp)).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), content = contenido)
+        "original" -> Column(modifier.fillMaxWidth().bordeBloque(22).background(color, RoundedCornerShape(22.dp)).padding(18.dp.compacto()),
+            verticalArrangement = Arrangement.spacedBy(8.dp.compacto()), content = contenido)
         "oneui" -> {
             val forma = RoundedCornerShape(26.dp)
             Column(modifier.fillMaxWidth().shadow(4.dp, forma, clip = false, ambientColor = Color(0x33192819), spotColor = Color(0x22192819))
                 .clip(forma).background(color)
                 .then(if (Bordes.activos) Modifier.border(1.dp, k.verde.copy(alpha = 0.30f), forma) else Modifier)
-                .padding(horizontal = 22.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp), content = contenido)
+                .padding(horizontal = 22.dp.compacto(), vertical = 20.dp.compacto()),
+                verticalArrangement = Arrangement.spacedBy(12.dp.compacto()), content = contenido)
         }
         /* Neobanco: tarjeta con borde finito siempre visible; sombra apenas en claro, nada en oscuro */
         "neobanco" -> {
@@ -85,8 +97,8 @@ fun Tarjeta(
                 .then(if (k.oscuro) Modifier else Modifier.shadow(1.dp, forma, clip = false, ambientColor = Color(0x140F172A), spotColor = Color(0x140F172A)))
                 .clip(forma).background(color)
                 .border(1.dp, if (Bordes.activos) k.verde.copy(alpha = 0.45f) else k.linea, forma)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp), content = contenido)
+                .padding(horizontal = 20.dp.compacto(), vertical = 18.dp.compacto()),
+                verticalArrangement = Arrangement.spacedBy(12.dp.compacto()), content = contenido)
         }
         else -> {
     val forma = RoundedCornerShape(24.dp)
@@ -97,8 +109,8 @@ fun Tarjeta(
         .background(color)
     Column(
         base.then(if (Bordes.activos) Modifier.border(1.5.dp, LocalColores.current.verde.copy(alpha = 0.45f), forma) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 19.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 20.dp.compacto(), vertical = 19.dp.compacto()),
+        verticalArrangement = Arrangement.spacedBy(12.dp.compacto()),
         content = contenido
     )
         }

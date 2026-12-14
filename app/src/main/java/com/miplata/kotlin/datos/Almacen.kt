@@ -90,6 +90,14 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     fun exportar(): String = crudo?.toString() ?: "{}"
 
+    /** El resumen del último período cerrado (null si todavía no cerraste ninguno con esta versión). */
+    fun resumenAnterior(): com.miplata.kotlin.nucleo.ResumenPeriodo? =
+        com.miplata.kotlin.nucleo.ResumenPeriodo.desdeJson(crudo?.get(com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE))
+    fun marcarResumenVisto() {
+        val r = resumenAnterior() ?: return
+        if (!r.visto) cambiarCampo(com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE, r.copy(visto = true).aJson())
+    }
+
     /** Días con copia diaria guardada en el teléfono (del más nuevo al más viejo). */
     fun diasHistorial(): List<String> = Historial.dias(carpeta)
 

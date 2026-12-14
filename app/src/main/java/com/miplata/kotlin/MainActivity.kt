@@ -65,11 +65,19 @@ class MainActivity : ComponentActivity() {
         almacen = Almacen(applicationContext)
         com.miplata.kotlin.ui.Bordes.cargar(applicationContext)
         com.miplata.kotlin.ui.Estilo.cargar(applicationContext)
+        com.miplata.kotlin.ui.Secciones.cargar(applicationContext)
         bloqueada.value = pidePin()
         almacen.estado?.let { apariencia.value = it.color to it.tema }
         val version = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         if (intent?.getBooleanExtra(com.miplata.kotlin.aviso.AvisoTaller.EXTRA_ABRIR, false) == true) pedidoTaller.value = true
-        setContent { TemaMiPlata(apariencia.value.first, apariencia.value.second) { App(almacen, version, bloqueada, pedidoTaller) { apariencia.value = it } } }
+        setContent { TemaMiPlata(apariencia.value.first, apariencia.value.second) {
+            /* Modo compacto: todo (letras, íconos y espacios) un poco más chico, así entra más en la pantalla */
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            val densidad = if (com.miplata.kotlin.ui.Estilo.compacto) androidx.compose.ui.unit.Density(d.density * com.miplata.kotlin.ui.Estilo.ESCALA_COMPACTO, d.fontScale) else d
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides densidad) {
+                App(almacen, version, bloqueada, pedidoTaller) { apariencia.value = it }
+            }
+        } }
     }
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -612,6 +620,10 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         }
     }
 
+    /* 📊 Al empezar el período nuevo: el resumen del que se cerró, una sola vez */
+    val resumenNuevo = estado?.let { com.miplata.kotlin.nucleo.ResumenPeriodo.desdeJson(it.crudo[com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE]) }?.takeIf { !it.visto }
+    if (resumenNuevo != null && !bloqueada.value && estado?.demo != true)
+        com.miplata.kotlin.ui.DialogoResumenPeriodo(resumenNuevo) { almacen.marcarResumenVisto(); vuelta++ }
     if (pidiendoPinOjo) {
         var pin by remember { mutableStateOf("") }
         var err by remember { mutableStateOf<String?>(null) }
