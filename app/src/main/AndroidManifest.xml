@@ -28,7 +28,7 @@
         android:fullBackupContent="@xml/respaldo_viejo"
         android:dataExtractionRules="@xml/respaldo"
         android:networkSecurityConfig="@xml/red_segura"
-        android:label="Mi plata"
+        android:label="Mis cosas"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
@@ -68,7 +68,7 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/archivos" />
         </provider>
         <!-- Lee SOLO las notificaciones de Mercado Pago, para anotar la plata que te entra -->
-        <service android:name=".aviso.EscuchaMP" android:exported="true" android:label="Mi plata · plata que te entra"
+        <service android:name=".aviso.EscuchaMP" android:exported="true" android:label="Mis cosas · plata que te entra"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

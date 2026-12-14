@@ -47,9 +47,9 @@ object Bloques {
             "frase" to "Frase del día"),
         chicos = setOf("saldo", "dias", "cuentas"), fijos = setOf("hoy"))
     val PLAN = ConfigBloques("plan",
-        listOf("resumen", "ingresos", "pagar", "planes", "sueldo", "aguinaldo", "vacaciones", "cuotas", "metas", "proximos", "cobraste"),
+        listOf("resumen", "ingresos", "pagar", "planes", "sueldo", "aguinaldo", "vacaciones", "cuotas", "metas", "proximos", "cobraste", "anterior"),
         mapOf("resumen" to "Resumen del período", "ingresos" to "Ingresos", "pagar" to "Pagar al cobrar", "planes" to "Mis planes", "sueldo" to "Mi sueldo", "aguinaldo" to "Mi aguinaldo", "vacaciones" to "Vacaciones",
-            "cuotas" to "Cuotas", "metas" to "Metas de ahorro", "proximos" to "Para el próximo período", "cobraste" to "¿Cobraste?"),
+            "cuotas" to "Cuotas", "metas" to "Metas de ahorro", "proximos" to "Para el próximo período", "cobraste" to "¿Cobraste?", "anterior" to "Período anterior"),
         fijos = setOf("resumen"))
     val DIAS = ConfigBloques("dias", listOf("objetivo", "lista"),
         mapOf("objetivo" to "Mi objetivo por día", "lista" to "Días del período"), fijos = setOf("lista"))
@@ -70,7 +70,7 @@ fun BloquesPantalla(cfg: ConfigBloques, editando: Boolean, alTerminar: () -> Uni
     /* En la demo automática siempre el orden de fábrica, con todo a la vista */
     val ordenUsado = if (Demo.corriendo) cfg.todos else orden
     val ocultosUsados = if (Demo.corriendo) emptySet() else ocultos
-    val visibles = ordenUsado.filter { it !in ocultosUsados && hay(it) }
+    val visibles = ordenUsado.filter { it !in ocultosUsados && hay(it) && !Secciones.bloqueApagado(cfg.clave, it) }
 
     fun mover(id: String, haciaArriba: Boolean) {
         val i = visibles.indexOf(id); val otro = visibles.getOrNull(if (haciaArriba) i - 1 else i + 1) ?: return
@@ -112,7 +112,7 @@ fun BloquesPantalla(cfg: ConfigBloques, editando: Boolean, alTerminar: () -> Uni
             } else { Envoltura(a, Modifier.fillMaxWidth()); n += 1 }
         }
         if (editando) {
-            val escondidos = orden.filter { it in ocultos }
+            val escondidos = orden.filter { it in ocultos && !Secciones.bloqueApagado(cfg.clave, it) }
             Tarjeta {
                 Titulo("Bloques ocultos")
                 if (escondidos.isEmpty()) Subtitulo("No ocultaste ninguno.")
@@ -167,10 +167,12 @@ fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit,
             TextButton(onClick = { ordenando = !ordenando }, contentPadding = PaddingValues(horizontal = 8.dp)) {
                 Text(if (ordenando) "Listo" else "✏️ Ordenar", fontSize = 13.sp, color = if (ordenando) k.verde else k.suave) }
         }
-        orden.chunked(3).forEachIndexed { fila, grupo ->
+        /* Los de secciones apagadas en Ajustes no se muestran (el orden guardado no cambia) */
+        val visibles = orden.filter { !Secciones.accesoApagado(it) }
+        visibles.chunked(3).forEachIndexed { fila, grupo ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 grupo.forEachIndexed { col, id ->
-                    val i = fila * 3 + col
+                    val i = orden.indexOf(id)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         when (id) {
                             "anotar" -> Atajo("Anotar", Icons.Outlined.Add, k.verde, k.sobreVerde, alAnotar)

@@ -63,7 +63,17 @@ internal object AccionesSueldo {
 
     fun periodoNuevo(a: Almacen, previo: Double, inicio: String, fin: String): List<String> { with(a) {
         var terminadas = emptyList<String>()
-        cambiarTodo { o -> val r = com.miplata.kotlin.nucleo.Periodo.iniciar(o, Fechas.hoy(), previo, inicio, fin); terminadas = r.terminadas; r.estado }
+        cambiarTodo { o ->
+            /* Resumen del período que se cierra (se muestra una vez al empezar el nuevo y queda en Plan) */
+            val hoy = Fechas.hoy()
+            val resumen = runCatching {
+                val est = com.miplata.kotlin.nucleo.Estado.desdeJson(o)
+                com.miplata.kotlin.nucleo.ResumenPeriodo.de(est, com.miplata.kotlin.nucleo.Nucleo.calcular(est, hoy), hoy,
+                    o[com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE] as? JsonObject)
+            }.getOrNull()
+            val r = com.miplata.kotlin.nucleo.Periodo.iniciar(o, hoy, previo, inicio, fin); terminadas = r.terminadas
+            if (resumen != null) JsonObject(r.estado + (com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE to resumen.aJson())) else r.estado
+        }
         return terminadas
     } }
 
