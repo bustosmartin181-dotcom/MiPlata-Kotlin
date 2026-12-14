@@ -129,29 +129,12 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     fun marcarDevuelto(id: Long) = AccionesMovimientos.marcarDevuelto(this, id)
 
     /* ---------- Compras del taller ---------- */
-    fun guardarTaller(t: com.miplata.kotlin.nucleo.Taller) = cambiar(moverCuenta = false) { this["taller"] = t.aJson() }
+    fun guardarTaller(t: com.miplata.kotlin.nucleo.Taller) = AccionesTaller.guardarTaller(this, t)
 
     /** Una compra para los muchachos: tu parte como gasto común y la de cada uno en "Me deben".
         En total baja de Mercado Pago lo que pagaste (miParte + la de todos). */
     fun anotarTaller(fecha: String, miParte: Double, detalle: String, partes: List<Pair<com.miplata.kotlin.nucleo.Muchacho, Double>>,
-                     queLlevo: Map<String, String> = emptyMap(), suelto: Boolean = false, efectivo: Boolean = false) = cambiar {
-        val lista = spent()
-        var id = nuevoId(crudo)
-        /* "suelto": algo que le compraste a un compañero fuera del desayuno (no cuenta como la compra del desayuno) */
-        val marca = "taller" to JsonPrimitive(if (suelto) 2 else 1)
-        /* pagado en efectivo: sale de la cuenta Efectivo y no de Mercado Pago */
-        val medio = if (efectivo) mapOf("med" to JsonPrimitive(MEDIO_EFECTIVO)) else emptyMap()
-        if (miParte > 0) lista += JsonObject(mapOf("id" to JsonPrimitive(id++), "date" to JsonPrimitive(fecha), "amt" to num(miParte),
-            "note" to JsonPrimitive(("Taller · mi parte " + detalle).trim()), "cat" to JsonPrimitive("Comida"), marca) + medio)
-        partes.filter { it.second > 0 }.forEach { (m, monto) ->
-            lista += JsonObject(mapOf("id" to JsonPrimitive(id++), "date" to JsonPrimitive(fecha), "amt" to num(monto),
-                "note" to JsonPrimitive("Taller · ${m.mostrar}" + (queLlevo[m.id]?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")), "cat" to JsonPrimitive("Comida"), "dev" to JsonPrimitive(1),
-                "tp" to JsonPrimitive(m.id), marca) + medio)
-        }
-        /* si alguno tenía plata a favor (te la dio antes o le debías vuelto), se le descuenta sola */
-        partes.map { it.first.id }.distinct().forEach { saldarConFavor(lista, it) }
-        this["spent"] = JsonArray(lista)
-    }
+                     queLlevo: Map<String, String> = emptyMap(), suelto: Boolean = false, efectivo: Boolean = false) = AccionesTaller.anotarTaller(this, fecha, miParte, detalle, partes, queLlevo, suelto, efectivo)
 
     /* ---------- Plata a favor de un compañero ----------
        Cuando un compañero te da plata (antes de comprar, o más de lo que debía y no tenías vuelto),
