@@ -98,7 +98,7 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     /** Cambia los datos. Si cambiaron los gastos/entradas, el saldo de "Mis cuentas" se mueve igual:
         un gasto lo baja, una entrada lo sube (moverCuenta = false para no tocarlo).
         Lo pagado o cobrado en efectivo mueve la cuenta "Efectivo"; lo demás, Mercado Pago. */
-    private fun cambiar(moverCuenta: Boolean = true, f: MutableMap<String, JsonElement>.() -> Unit) {
+    internal fun cambiar(moverCuenta: Boolean = true, f: MutableMap<String, JsonElement>.() -> Unit) {
         val antes = crudo ?: return
         val m = antes.toMutableMap()
         m.f()
@@ -115,52 +115,18 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         guardar(nuevo)
     }
 
-    private fun MutableMap<String, JsonElement>.spent(): MutableList<JsonElement> =
+    internal fun MutableMap<String, JsonElement>.spent(): MutableList<JsonElement> =
         ((this["spent"] as? JsonArray)?.toMutableList() ?: mutableListOf())
 
     /** Anota un gasto (o una entrada si `entrada`). Igual que la app original. */
     /** Anota un gasto o entrada. Devuelve el id (el nuevo, o el que se editó). */
     fun anotar(monto: Double, nota: String, categoria: String?, entrada: Boolean, meLoDevuelven: Boolean,
-               fecha: String = Fechas.hoy(), editarId: Long? = null, moverCuenta: Boolean = true, efectivo: Boolean = false): Long {
-        var idNuevo = editarId ?: 0L
-        cambiar(moverCuenta) {
-            val lista = spent()
-            val datos = buildMap<String, JsonElement> {
-                put("date", JsonPrimitive(fecha))
-                put("amt", JsonPrimitive(if (entrada) -Math.abs(monto) else Math.abs(monto)))
-                put("note", JsonPrimitive(nota))
-                if (!entrada && !categoria.isNullOrEmpty()) put("cat", JsonPrimitive(categoria))
-                if (!entrada && meLoDevuelven) put("dev", JsonPrimitive(1))
-                if (efectivo) put("med", JsonPrimitive(MEDIO_EFECTIVO))
-            }
-            val i = if (editarId != null) lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == editarId } else -1
-            if (i >= 0) {
-                val viejo = lista[i].jsonObject.toMutableMap()
-                val yaCobrado = viejo["dev"]?.jsonPrimitive?.intOrNull == 2
-                viejo.remove("cat"); viejo.remove("dev"); viejo.remove("med")
-                viejo.putAll(datos)
-                if (datos.containsKey("dev") && yaCobrado) viejo["dev"] = JsonPrimitive(2)
-                lista[i] = JsonObject(viejo)
-            } else {
-                idNuevo = nuevoId(crudo)
-                lista += JsonObject(mapOf("id" to JsonPrimitive(idNuevo)) + datos)
-            }
-            this["spent"] = JsonArray(lista)
-        }
-        return idNuevo
-    }
+               fecha: String = Fechas.hoy(), editarId: Long? = null, moverCuenta: Boolean = true, efectivo: Boolean = false): Long = AccionesMovimientos.anotar(this, monto, nota, categoria, entrada, meLoDevuelven, fecha, editarId, moverCuenta, efectivo)
 
-    fun borrarMovimiento(id: Long) = cambiar {
-        this["spent"] = JsonArray(spent().filter { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull != id })
-    }
+    fun borrarMovimiento(id: Long) = AccionesMovimientos.borrarMovimiento(this, id)
 
     /** "Me lo devolvieron": el gasto deja de contar en el saldo (dev = 2). */
-    fun marcarDevuelto(id: Long) = cambiar {
-        this["spent"] = JsonArray(spent().map { e ->
-            val o = e as? JsonObject ?: return@map e
-            if (o["id"]?.jsonPrimitive?.longOrNull == id) JsonObject(o + mapOf("dev" to JsonPrimitive(2), "cob" to JsonPrimitive(Fechas.hoy()))) else o
-        })
-    }
+    fun marcarDevuelto(id: Long) = AccionesMovimientos.marcarDevuelto(this, id)
 
     /* ---------- Compras del taller ---------- */
     fun guardarTaller(t: com.miplata.kotlin.nucleo.Taller) = cambiar(moverCuenta = false) { this["taller"] = t.aJson() }
@@ -195,146 +161,37 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     /** Te dio `dado` (en efectivo o por transferencia). Paga sus deudas (primero `primero`, si se indica) y lo que sobra:
         si `dejarAFavor`, queda a su favor para la próxima; si no, es porque le diste el vuelto. */
     fun cobrarPersona(tp: String, nombre: String, dado: Double, efectivo: Boolean, dejarAFavor: Boolean, primero: Long? = null,
-                      medioVuelto: String? = null) = cambiar {
-        if (dado <= 0) return@cambiar
-        val lista = spent()
-        val id = nuevoId(crudo)
-        lista += JsonObject(mapOf("id" to JsonPrimitive(id), "date" to JsonPrimitive(Fechas.hoy()),
-            "amt" to num(-com.miplata.kotlin.nucleo.redondear2(dado)), "note" to JsonPrimitive("Taller · a favor de $nombre"),
-            "dev" to JsonPrimitive(1), "tp" to JsonPrimitive(tp), "taller" to JsonPrimitive(2), "favor" to JsonPrimitive(true)) +
-            (if (efectivo) mapOf("med" to JsonPrimitive(MEDIO_EFECTIVO)) else emptyMap()))
-        saldarConFavor(lista, tp, primero)
-        /* le diste el vuelto: lo que sobró de esta plata vuelve a él (se anula) */
-        if (!dejarAFavor) {
-            val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == id }
-            val x = lista.getOrNull(i) as? JsonObject
-            if (x != null && x["dev"].num().toInt() == 1) lista[i] = JsonObject(x + mapOf("dev" to JsonPrimitive(2),
-                "cob" to JsonPrimitive(Fechas.hoy()), "cobMed" to JsonPrimitive(medioVuelto ?: x["med"].texto() ?: MEDIO_MP), "vuelto" to JsonPrimitive(true)))
-        }
-        this["spent"] = JsonArray(lista)
-    }
+                      medioVuelto: String? = null) = AccionesMovimientos.cobrarPersona(this, tp, nombre, dado, efectivo, dejarAFavor, primero, medioVuelto)
 
     /** Plata que te pasó un compañero por Mercado Pago SIN tener pedido anotado: es un adelanto.
         Queda a su favor (no suma a tu día) y cuando anotes su pedido se descuenta solo. Devuelve el id. */
-    fun favorPorMP(tp: String, nombre: String, monto: Double): Long {
-        var id = 0L
-        cambiar {
-            val lista = spent(); id = nuevoId(crudo)
-            lista += JsonObject(mapOf("id" to JsonPrimitive(id), "date" to JsonPrimitive(Fechas.hoy()),
-                "amt" to num(-com.miplata.kotlin.nucleo.redondear2(monto)), "note" to JsonPrimitive("Taller · a favor de $nombre (MP)"),
-                "dev" to JsonPrimitive(1), "tp" to JsonPrimitive(tp), "taller" to JsonPrimitive(2), "favor" to JsonPrimitive(true),
-                "auto" to JsonPrimitive("mp")))
-            saldarConFavor(lista, tp)
-            this["spent"] = JsonArray(lista)
-        }
-        return id
-    }
+    fun favorPorMP(tp: String, nombre: String, monto: Double): Long = AccionesMovimientos.favorPorMP(this, tp, nombre, monto)
     /** "No, es para mí": el adelanto pasa a ser una entrada común (suma a tu día). false = ya se usó para un pedido. */
-    fun favorAEntrada(id: Long, nombre: String): Boolean {
-        var ok = false
-        cambiar {
-            val lista = spent()
-            val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == id }
-            val x = lista.getOrNull(i) as? JsonObject ?: return@cambiar
-            if (x["dev"].num().toInt() != 1) return@cambiar
-            lista[i] = JsonObject(x.filterKeys { it !in setOf("dev", "tp", "taller", "favor") } +
-                ("note" to JsonPrimitive(if (nombre.isNotBlank()) "Entrada MP · $nombre" else "Entrada MP")))
-            this["spent"] = JsonArray(lista); ok = true
-        }
-        return ok
-    }
+    fun favorAEntrada(id: Long, nombre: String): Boolean = AccionesMovimientos.favorAEntrada(this, id, nombre)
 
     /** Una entrada de Mercado Pago que la app anotó sola (de los últimos 3 días) y que todavía no se usó como pago.
         `esDe` decide si el nombre de quien la mandó es la persona que buscás. */
     data class EntradaSuelta(val id: Long, val nombre: String, val monto: Double, val fecha: String)
-    fun entradaMPSuelta(esDe: (String) -> Boolean): EntradaSuelta? {
-        val S = estado ?: return null
-        val desde = Fechas.iso(Fechas.dia(Fechas.hoy()) - 3)
-        return S.spent.filter { it.extra["auto"].texto() == "mp" && it.dev == 0 && it.amt < 0 && it.date >= desde && it.note.startsWith("Entrada MP · ") }
-            .map { EntradaSuelta(it.id, it.note.removePrefix("Entrada MP · ").removeSuffix(" (lo que sobró)").trim(), -it.amt, it.date) }
-            .filter { it.nombre.isNotBlank() && esDe(it.nombre) }
-            .maxByOrNull { it.fecha + it.id }
-    }
+    fun entradaMPSuelta(esDe: (String) -> Boolean): EntradaSuelta? = AccionesMovimientos.entradaMPSuelta(this, esDe)
     /** "Sí, es este pago" de un compañero del taller: la entrada pasa a ser plata a su favor y paga sus deudas (`primero` antes). */
-    fun entradaAFavor(id: Long, tp: String, nombre: String, primero: Long? = null) = cambiar {
-        val lista = spent()
-        val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == id }
-        val x = lista.getOrNull(i) as? JsonObject ?: return@cambiar
-        lista[i] = JsonObject(x + mapOf("note" to JsonPrimitive("Taller · a favor de $nombre (MP)"), "dev" to JsonPrimitive(1),
-            "tp" to JsonPrimitive(tp), "taller" to JsonPrimitive(2), "favor" to JsonPrimitive(true)))
-        saldarConFavor(lista, tp, primero)
-        this["spent"] = JsonArray(lista)
-    }
+    fun entradaAFavor(id: Long, tp: String, nombre: String, primero: Long? = null) = AccionesMovimientos.entradaAFavor(this, id, tp, nombre, primero)
     /** "Sí, es este pago" de una deuda anotada a mano: la entrada paga la deuda (entera o a cuenta) y deja de sumar a tu día.
         Lo que sobre de la entrada sigue como entrada. */
-    fun entradaPagaDeuda(entrada: Long, deuda: Long) {
-        val S = estado ?: return
-        val e = S.spent.firstOrNull { it.id == entrada } ?: return
-        val d = S.spent.firstOrNull { it.id == deuda && it.dev == 1 } ?: return
-        val plata = -e.amt
-        if (plata >= d.amt - 0.005) cobrarPorMP(listOf(deuda)) else cobrarParcialMP(deuda, plata)
-        val sobra = com.miplata.kotlin.nucleo.redondear2(plata - Math.min(plata, d.amt))
-        cambiar(moverCuenta = false) {
-            val lista = spent()
-            val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == entrada }
-            if (i >= 0) { if (sobra >= 0.01) lista[i] = JsonObject((lista[i] as JsonObject) + ("amt" to num(-sobra))) else lista.removeAt(i) }
-            this["spent"] = JsonArray(lista)
-        }
-        /* la cuenta: el cobro ya sumó la deuda a Mercado Pago; la entrada que se fue lo resta para que quede una sola vez */
-        cambiarTodo { o -> sumarAMercadoPago(o, -(plata - sobra)) }
-    }
+    fun entradaPagaDeuda(entrada: Long, deuda: Long) = AccionesMovimientos.entradaPagaDeuda(this, entrada, deuda)
 
     /** El vuelto salió por otro lado del que la app lo descontó: la app sacó `monto` del vuelto de un medio
         y en realidad lo diste con el otro. Se anota un movimiento interno (no cuenta en el límite del día)
         que pasa esa plata de una cuenta a la otra. `vueltoEnEfectivo` = cómo diste el vuelto de verdad. */
-    fun corregirVuelto(tp: String?, nombre: String, monto: Double, vueltoEnEfectivo: Boolean) = cambiar {
-        val m = com.miplata.kotlin.nucleo.redondear2(monto)
-        if (m < 0.005) return@cambiar
-        val lista = spent()
-        /* vuelto por MP: el efectivo que te dio queda entero (+) y sale de MP (−); vuelto en efectivo: al revés */
-        val campos = mutableMapOf<String, JsonElement>("id" to JsonPrimitive(nuevoId(crudo)), "date" to JsonPrimitive(Fechas.hoy()),
-            "amt" to num(-m), "note" to JsonPrimitive((if (tp != null) "Taller · " else "") + "vuelto" +
-                (if (nombre.isNotBlank()) " a $nombre" else "") + (if (vueltoEnEfectivo) " en efectivo" else " por MP")),
-            "dev" to JsonPrimitive(2), "cob" to JsonPrimitive(Fechas.hoy()),
-            "cobMed" to JsonPrimitive(if (vueltoEnEfectivo) MEDIO_EFECTIVO else MEDIO_MP), "vuelto" to JsonPrimitive(true))
-        if (!vueltoEnEfectivo) campos["med"] = JsonPrimitive(MEDIO_EFECTIVO)
-        if (tp != null) { campos["tp"] = JsonPrimitive(tp); campos["taller"] = JsonPrimitive(2); campos["favor"] = JsonPrimitive(true) }
-        lista += JsonObject(campos)
-        this["spent"] = JsonArray(lista)
-    }
+    fun corregirVuelto(tp: String?, nombre: String, monto: Double, vueltoEnEfectivo: Boolean) = AccionesMovimientos.corregirVuelto(this, tp, nombre, monto, vueltoEnEfectivo)
 
     /** Corrige cómo te pagaron algo ya cobrado. `total` = lo que te entregó para esto; `enEfectivo` = cuánto de eso fue en efectivo
         (el resto, por transferencia; se cuenta primero la transferencia). Si te dio menos, lo que falta vuelve a "Me deben".
         Devuelve lo que sobró (transferencia, efectivo) para dejarlo a su favor si corresponde. Las cuentas se acomodan solas. */
-    fun cambiarCobro(id: Long, total: Double, enEfectivo: Double): Pair<Double, Double> {
-        var sobra = 0.0 to 0.0
-        cambiar {
-            val lista = spent()
-            val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == id }
-            val x = lista.getOrNull(i) as? JsonObject ?: return@cambiar
-            if (x["dev"].num().toInt() != 2) return@cambiar
-            fun r2(v: Double) = com.miplata.kotlin.nucleo.redondear2(v)
-            val amt = x["amt"].num()
-            val ef = r2(enEfectivo.coerceIn(0.0, total)); val tr = r2(total - ef)
-            val trUsa = Math.min(tr, amt); val efUsa = Math.min(ef, amt - trUsa); val resto = r2(amt - trUsa - efUsa)
-            sobra = r2(tr - trUsa) to r2(ef - efUsa)
-            val base = x - "cob" - "cobMed"
-            val piezas = listOfNotNull(
-                trUsa.takeIf { it >= 0.005 }?.let { JsonObject(base + mapOf("amt" to num(r2(it)), "dev" to JsonPrimitive(2), "cob" to (x["cob"] ?: JsonPrimitive(Fechas.hoy())), "cobMed" to JsonPrimitive(MEDIO_MP))) },
-                efUsa.takeIf { it >= 0.005 }?.let { JsonObject(base + mapOf("amt" to num(r2(it)), "dev" to JsonPrimitive(2), "cob" to (x["cob"] ?: JsonPrimitive(Fechas.hoy())), "cobMed" to JsonPrimitive(MEDIO_EFECTIVO))) },
-                resto.takeIf { it >= 0.005 }?.let { JsonObject(base + mapOf("amt" to num(it), "dev" to JsonPrimitive(1))) })
-            if (piezas.isEmpty()) return@cambiar
-            var nid = nuevoId(crudo)
-            lista[i] = piezas[0]
-            piezas.drop(1).forEachIndexed { k, p -> lista.add(i + 1 + k, JsonObject(p + ("id" to JsonPrimitive(nid++)))) }
-            this["spent"] = JsonArray(lista)
-        }
-        return sobra
-    }
+    fun cambiarCobro(id: Long, total: Double, enEfectivo: Double): Pair<Double, Double> = AccionesMovimientos.cambiarCobro(this, id, total, enEfectivo)
 
     /** Usa la plata a favor de `tp` para pagar sus deudas. Lo que se usa queda cobrado; lo que sobra sigue a favor
         (o la deuda que no alcanza, sigue debiéndose). Trabaja sobre la lista de movimientos que recibe. */
-    private fun saldarConFavor(lista: MutableList<JsonElement>, tp: String, primero: Long? = null) {
+    internal fun saldarConFavor(lista: MutableList<JsonElement>, tp: String, primero: Long? = null) {
         fun obj(i: Int) = lista[i] as JsonObject
         fun idDe(i: Int) = obj(i)["id"].num().toLong()
         fun suyos(neg: Boolean) = lista.indices.filter { i ->
@@ -902,63 +759,13 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     /** Cobrado. `previo` = viene del período anterior: la plata entra hoy como una entrada.
         `efectivo` = te pagó en mano: la plata va a la cuenta Efectivo, no a Mercado Pago.
         `monto` = lo que te dio, si es menos que la deuda (pagó una parte): lo demás sigue en "Me deben". null = todo. */
-    fun cobrado(id: Long, previo: Boolean, efectivo: Boolean = false, monto: Double? = null) {
-        val hoy = Fechas.hoy()
-        val medio = if (efectivo) MEDIO_EFECTIVO else MEDIO_MP
-        if (!previo) cambiar {
-            val lista = spent()
-            val i = lista.indexOfFirst { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == id }
-            val x = lista.getOrNull(i) as? JsonObject ?: return@cambiar
-            val deuda = x["amt"].num()
-            val pago = monto?.takeIf { it > 0 }?.let { com.miplata.kotlin.nucleo.redondear2(it) } ?: deuda
-            val marcas = mapOf("dev" to JsonPrimitive(2), "cob" to JsonPrimitive(hoy), "cobMed" to JsonPrimitive(medio))
-            if (pago >= deuda - 0.005) lista[i] = JsonObject(x + marcas)
-            else {
-                /* pagó una parte: la deuda baja y lo pagado queda como un renglón aparte, ya cobrado */
-                lista[i] = JsonObject(x + ("amt" to num(com.miplata.kotlin.nucleo.redondear2(deuda - pago))))
-                lista.add(i + 1, JsonObject(x + mapOf("id" to JsonPrimitive(nuevoId(crudo)), "amt" to num(pago)) + marcas))
-            }
-            this["spent"] = JsonArray(lista)
-        } else cambiar {
-            val deben = lista(JsonObject(this), "meDeben")
-            val j = deben.indexOfFirst { (it as? JsonObject)?.get("id").num().toLong() == id }
-            val x = deben.getOrNull(j) as? JsonObject ?: return@cambiar
-            val deuda = Math.abs(x["amt"].num())
-            val pago = monto?.takeIf { it > 0 && it < deuda - 0.005 }?.let { com.miplata.kotlin.nucleo.redondear2(it) } ?: deuda
-            val sp = spent()
-            sp += JsonObject(mapOf("id" to JsonPrimitive(nuevoId(crudo)), "date" to JsonPrimitive(hoy),
-                "amt" to num(-pago), "note" to JsonPrimitive("Me devolvieron: " + (x["note"].texto() ?: ""))) +
-                (if (efectivo) mapOf("med" to JsonPrimitive(MEDIO_EFECTIVO)) else emptyMap()))
-            if (pago >= deuda - 0.005) deben.removeAt(j)
-            else deben[j] = JsonObject(x + ("amt" to num(com.miplata.kotlin.nucleo.redondear2(deuda - pago))))
-            this["spent"] = JsonArray(sp)
-            this["meDeben"] = JsonArray(deben)
-        }
-    }
+    fun cobrado(id: Long, previo: Boolean, efectivo: Boolean = false, monto: Double? = null) = AccionesMovimientos.cobrado(this, id, previo, efectivo, monto)
     /** "Me lo dejo yo": la plata que un compañero tenía a su favor pasa a ser tuya.
         Las cuentas no se mueven (esa plata ya estaba en tu efectivo o en Mercado Pago);
         queda como una entrada de hoy, así te suma a lo que tenés para gastar. */
-    fun meLoDejo(ids: Collection<Long>) = cambiar {
-        val hoy = Fechas.hoy()
-        val lista = spent()
-        for (i in lista.indices) {
-            val x = lista[i] as? JsonObject ?: continue
-            if (x["id"].num().toLong() !in ids || x["dev"].num().toInt() != 1 || x["amt"].num() >= 0) continue
-            val nombre = x["note"].texto().orEmpty().substringAfter("a favor de ", "").trim()
-            lista[i] = JsonObject(x - "dev" - "tp" - "taller" - "favor" - "cob" - "cobMed" + mapOf(
-                "date" to JsonPrimitive(hoy),
-                "note" to JsonPrimitive("Me quedé con lo de a favor" + (if (nombre.isNotEmpty()) " de $nombre" else ""))))
-        }
-        this["spent"] = JsonArray(lista)
-    }
+    fun meLoDejo(ids: Collection<Long>) = AccionesMovimientos.meLoDejo(this, ids)
     /** No me lo van a pagar: pasa a ser un gasto propio. */
-    fun noPagaron(id: Long, previo: Boolean) = cambiarTodo { o ->
-        if (previo) JsonObject(o + ("meDeben" to JsonArray(lista(o, "meDeben").filter { (it as? JsonObject)?.get("id").num().toLong() != id })))
-        else JsonObject(o + ("spent" to JsonArray(lista(o, "spent").map { e ->
-            val x = e as? JsonObject ?: return@map e
-            if (x["id"].num().toLong() == id) JsonObject(x - "dev" - "cob" - "cobMed") else x
-        })))
-    }
+    fun noPagaron(id: Long, previo: Boolean) = AccionesMovimientos.noPagaron(this, id, previo)
 
     /* ---- PIN ---- */
     fun pinCorrecto(pin: String): Boolean { val e = estado ?: return false; return e.pin.isNotEmpty() && Seguridad.hashPin(pin, e.salt) == e.pin }
