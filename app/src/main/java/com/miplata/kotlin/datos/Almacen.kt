@@ -64,6 +64,8 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         if (archivo.exists()) runCatching { Json.parseToJsonElement(archivo.readText()).jsonObject }.getOrNull() else null
 
     private fun guardar(nuevo: JsonObject) {
+        /* copia del día (aparte), salvo en el modo demo: ahí los datos reales ya están guardados aparte */
+        if (!real.exists()) runCatching { Historial.anotar(carpeta, archivo) }
         if (archivo.exists()) archivo.copyTo(respaldo, overwrite = true)
         val tmp = File(archivo.parent, "estado.tmp")
         tmp.writeText(nuevo.toString())
@@ -86,6 +88,15 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     }
 
     fun exportar(): String = crudo?.toString() ?: "{}"
+
+    /** Días con copia diaria guardada en el teléfono (del más nuevo al más viejo). */
+    fun diasHistorial(): List<String> = Historial.dias(carpeta)
+
+    /** Vuelve a cómo estaban los datos ese día. Devuelve un mensaje de error o null si salió bien. */
+    fun restaurarDia(dia: String): String? {
+        val texto = Historial.leer(carpeta, dia) ?: return "No encontré la copia de ese día."
+        return importar(texto)
+    }
 
     /** Id nuevo y único: la hora en milisegundos, o uno más que el mayor que ya exista (si dos se guardan en el mismo milisegundo). */
     internal fun nuevoId(o: JsonObject?): Long {
@@ -485,6 +496,7 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     /** Borra todos los datos de la app (deja una copia de respaldo interna por si fue sin querer). */
     fun borrarTodo() {
+        if (!real.exists()) runCatching { Historial.anotar(carpeta, archivo) }
         if (archivo.exists()) archivo.copyTo(respaldo, overwrite = true)
         archivo.delete(); crudo = null
     }

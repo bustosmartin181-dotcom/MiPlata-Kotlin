@@ -67,6 +67,9 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.5" to listOf("🗂️ Copias diarias en el teléfono (Ajustes → Copias de seguridad): cada día se guarda cómo estaban tus datos, los últimos 7 días, y con \"Volver\" regresás a ese día",
+        "🔎 Buscador en Gastos y entradas: tocá la lupa y buscá por nombre, categoría, persona o monto (nafta, Juan, 1500). Te muestra cuántos son y cuánto suman",
+        "🔐 La clave de Gemini ahora se guarda cifrada y ya no viaja en la copia de Google del teléfono (si cambiás de teléfono, la volvés a pegar)"),
     "13.4" to listOf("📸 Reajustar con MP (Accesos rápidos): elegís hasta 10 capturas de Mercado Pago (saldo, reservas, actividad), te muestra lo que no anotaste, te pregunta si tenés efectivo y deja tus cuentas igual que MP",
         "🤒 Marca \"Enfermo (con certificado)\" en el calendario de Mi sueldo: el sueldo se cuenta igual y te muestra cuánto podría bajar el refrigerio",
         "🎯 Calibrado con tus recibos de julio y octubre: día 31 según las horas de ese día, refrigerio por 23,5 de 24 días y las escalas de marzo-abril y mayo-junio 2026",

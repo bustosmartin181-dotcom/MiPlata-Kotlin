@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia de Google del teléfono (Android 12 o más nuevo): va todo menos la clave de Gemini -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="ia.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="ia.xml" />
+    </device-transfer>
+</data-extraction-rules>
