@@ -228,18 +228,10 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     /** Marca o desmarca un gasto importante como pagado. */
     /** Gasto importante pagado / pendiente. Con `medio` ("mp" o "ef") baja `monto` de esa cuenta;
         al volverlo a pendiente, esa plata vuelve a la misma cuenta. Sin medio: solo la marca. */
-    fun marcarPagado(indice: Int, pagado: Boolean, medio: String? = null, monto: Double = 0.0) = cambiar(moverCuenta = false) {
-        val items = (this["items"] as? JsonArray)?.toMutableList() ?: return@cambiar
-        val o = items.getOrNull(indice) as? JsonObject ?: return@cambiar
-        val m = o.toMutableMap()
-        val mover = marcaDePago(m, pagado, medio, monto)
-        items[indice] = JsonObject(m)
-        this["items"] = JsonArray(items)
-        moverPago(this, mover)
-    }
+    fun marcarPagado(indice: Int, pagado: Boolean, medio: String? = null, monto: Double = 0.0) = AccionesGastosFijos.marcarPagado(this, indice, pagado, medio, monto)
 
     /** Pone la marca de pagado/pendiente y devuelve (medio, monto) a mover en las cuentas (monto negativo = sale). */
-    private fun marcaDePago(m: MutableMap<String, JsonElement>, pagado: Boolean, medio: String?, monto: Double): Pair<String, Double>? {
+    internal fun marcaDePago(m: MutableMap<String, JsonElement>, pagado: Boolean, medio: String?, monto: Double): Pair<String, Double>? {
         if (pagado) {
             if (m["p"].verdadero()) return null                 // ya estaba pagado: no se descuenta dos veces
             m["p"] = JsonPrimitive(true)
@@ -253,7 +245,7 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         m.remove("pMed"); m.remove("pMonto")
         return if (antes != null && cuanto > 0.005) antes to cuanto else null
     }
-    private fun moverPago(datos: MutableMap<String, JsonElement>, mover: Pair<String, Double>?) {
+    internal fun moverPago(datos: MutableMap<String, JsonElement>, mover: Pair<String, Double>?) {
         val (medio, monto) = mover ?: return
         val o = when {
             medio == MEDIO_EFECTIVO -> sumarAEfectivo(JsonObject(datos), monto)
@@ -272,116 +264,41 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     }
 
     /** Cambia campos de un gasto importante (null = borrar el campo). */
-    fun cambiarItem(k: Int, campos: Map<String, JsonElement?>) = cambiarTodo { o ->
-        val items = (o["items"] as? JsonArray)?.toMutableList() ?: return@cambiarTodo o
-        val it = (items.getOrNull(k) as? JsonObject)?.toMutableMap() ?: return@cambiarTodo o
-        campos.forEach { (c, v) -> if (v == null) it.remove(c) else it[c] = v }
-        items[k] = JsonObject(it)
-        JsonObject(o + ("items" to JsonArray(items)))
-    }
+    fun cambiarItem(k: Int, campos: Map<String, JsonElement?>) = AccionesGastosFijos.cambiarItem(this, k, campos)
 
-    fun cambiarMontoItem(k: Int, monto: Double) = cambiarTodo { sincronizarAparte(com.miplata.kotlin.nucleo.Periodo.cambiarMonto(it, k, monto, Fechas.hoy())) }
+    fun cambiarMontoItem(k: Int, monto: Double) = AccionesGastosFijos.cambiarMontoItem(this, k, monto)
 
     /** Gasto importante nuevo: con el período empezado se descuenta desde hoy (como la app original). */
     /* ---------- Mis planes ---------- */
-    private fun cambiarPlanes(f: (MutableList<JsonObject>) -> Unit) = cambiar(moverCuenta = false) {
+    internal fun cambiarPlanes(f: (MutableList<JsonObject>) -> Unit) = cambiar(moverCuenta = false) {
         val l = (this["planes"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.toMutableList() ?: mutableListOf()
         f(l); this["planes"] = JsonArray(l)
     }
-    private fun cambiarPlan(id: Long, f: (MutableMap<String, JsonElement>) -> Unit) = cambiarPlanes { l ->
+    internal fun cambiarPlan(id: Long, f: (MutableMap<String, JsonElement>) -> Unit) = cambiarPlanes { l ->
         val i = l.indexOfFirst { it["id"].num().toLong() == id }
         if (i >= 0) { val m = l[i].toMutableMap(); f(m); l[i] = JsonObject(m) }
     }
-    fun guardarPlan(id: Long?, nombre: String, total: Double, meses: Int) = if (id == null) cambiarPlanes { l ->
-        l += JsonObject(mapOf("id" to JsonPrimitive(System.currentTimeMillis()), "n" to JsonPrimitive(nombre), "total" to num(total),
-            "meses" to JsonPrimitive(meses.coerceIn(1, 24)), "activo" to JsonPrimitive(false), "hechas" to JsonPrimitive(0), "p" to JsonPrimitive(false)))
-    } else cambiarPlan(id) {
-        it["n"] = JsonPrimitive(nombre); it["total"] = num(total); it["meses"] = JsonPrimitive(meses.coerceIn(1, 24))
-        if (total <= 0) { it["activo"] = JsonPrimitive(false); it.remove("desde"); it.remove("prox") }     // sin monto no se puede descontar
-    }
+    fun guardarPlan(id: Long?, nombre: String, total: Double, meses: Int) = AccionesGastosFijos.guardarPlan(this, id, nombre, total, meses)
 
     /** 💰 Dónde guardás la plata del plan: `cuenta` (ej. "Radiador") o null = Mercado Pago.
         Con `mover`, la cuota pasa en Mis cuentas del lugar viejo al nuevo (la cuenta nueva se crea destildada:
         no es plata del día a día). La transferencia de verdad la hacés vos en Mercado Pago. */
-    fun apartarPlan(id: Long, cuenta: String?, mover: Boolean) {
-        val o = crudo ?: return
-        val p = Estado.desdeJson(o).planes.firstOrNull { it.id == id } ?: return
-        val nueva = cuenta?.trim()?.takeIf { it.isNotEmpty() }
-        cambiarTodo { x ->
-            val l = (x["planes"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.toMutableList() ?: return@cambiarTodo x
-            val i = l.indexOfFirst { it["id"].num().toLong() == id }
-            if (i < 0) return@cambiarTodo x
-            l[i] = JsonObject(if (nueva != null) l[i] + ("cta" to JsonPrimitive(nueva)) else l[i] - "cta")
-            var y = JsonObject(x + ("planes" to JsonArray(l)))
-            if (nueva != null) y = asegurarCuenta(y, nueva)
-            if (mover && p.activo && !p.fin && !p.p && !p.cta.equals(nueva, ignoreCase = true)) y = moverEntre(y, p.cta, nueva, p.cuota)
-            y
-        }
-    }
+    fun apartarPlan(id: Long, cuenta: String?, mover: Boolean) = AccionesGastosFijos.apartarPlan(this, id, cuenta, mover)
 
     /** Devolver (o volver a apartar) la plata de un plan con cuenta propia: `aMercadoPago` = de la cuenta a Mercado Pago. */
-    fun moverPlataPlan(id: Long, aMercadoPago: Boolean) {
-        val p = estado?.planes?.firstOrNull { it.id == id } ?: return
-        val cta = p.cta ?: return
-        cambiarTodo { x -> if (aMercadoPago) moverEntre(x, cta, null, p.cuota) else moverEntre(asegurarCuenta(x, cta), null, cta, p.cuota) }
-    }
-    fun borrarPlan(id: Long) = cambiarPlanes { l -> l.removeAll { it["id"].num().toLong() == id } }
+    fun moverPlataPlan(id: Long, aMercadoPago: Boolean) = AccionesGastosFijos.moverPlataPlan(this, id, aMercadoPago)
+    fun borrarPlan(id: Long) = AccionesGastosFijos.borrarPlan(this, id)
     /** Activar: se descuenta desde hoy (o desde el cobro si el período todavía no empezó). Desactivar: la plata vuelve. */
-    fun activarPlan(id: Long, on: Boolean) {
-        val o = crudo ?: return
-        val hoy = Fechas.hoy(); val start = o["start"].texto() ?: hoy; val end = o["end"].texto() ?: hoy
-        val desde = if (Fechas.dia(hoy) > Fechas.dia(start)) Fechas.iso(minOf(Fechas.dia(hoy), Fechas.dia(end) - 1)) else null
-        cambiarPlan(id) { m ->
-            m["activo"] = JsonPrimitive(on); m["p"] = JsonPrimitive(false); m.remove("pMed"); m.remove("pMonto"); m.remove("prox")
-            if (on && desde != null) m["desde"] = JsonPrimitive(desde) else m.remove("desde")
-        }
-    }
+    fun activarPlan(id: Long, on: Boolean) = AccionesGastosFijos.activarPlan(this, id, on)
     /** Dejar un plan para el mes que viene: no toca este período; al cobrar se activa solo. */
-    fun planParaProximo(id: Long, on: Boolean) = cambiarPlan(id) { m ->
-        if (on) { m["prox"] = JsonPrimitive(true); m["activo"] = JsonPrimitive(false); m.remove("desde") } else m.remove("prox")
-    }
+    fun planParaProximo(id: Long, on: Boolean) = AccionesGastosFijos.planParaProximo(this, id, on)
     /** Pagado / pendiente. Si decís con qué lo pagaste (`medio`), baja `monto` de esa cuenta;
         al volverlo a pendiente, esa plata vuelve a la misma cuenta. */
-    fun marcarPlanPagado(id: Long, pagado: Boolean, medio: String? = null, monto: Double = 0.0) = cambiar(moverCuenta = false) {
-        val l = (this["planes"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.toMutableList() ?: return@cambiar
-        val i = l.indexOfFirst { it["id"].num().toLong() == id }
-        if (i < 0) return@cambiar
-        val m = l[i].toMutableMap()
-        /* 💰 Plan con la plata guardada aparte: si lo pagás por transferencia, sale de esa cuenta (no de Mercado Pago) */
-        val cta = m["cta"].texto()?.takeIf { it.isNotBlank() }
-        val medioReal = if (pagado && cta != null && medio == MEDIO_MP) MEDIO_CUENTA + cta else medio
-        val mover = marcaDePago(m, pagado, medioReal, monto)
-        l[i] = JsonObject(m)
-        this["planes"] = JsonArray(l)
-        moverPago(this, mover)
-    }
+    fun marcarPlanPagado(id: Long, pagado: Boolean, medio: String? = null, monto: Double = 0.0) = AccionesGastosFijos.marcarPlanPagado(this, id, pagado, medio, monto)
 
-    fun agregarItem(): Int {
-        var indice = 0
-        cambiarTodo { o ->
-            val items = (o["items"] as? JsonArray)?.toMutableList() ?: mutableListOf()
-            val hoy = Fechas.hoy(); val start = o["start"]?.jsonPrimitive?.content ?: hoy; val end = o["end"]?.jsonPrimitive?.content ?: hoy
-            val empezado = Fechas.dia(hoy) >= Fechas.dia(start)
-            items += JsonObject(mapOf("n" to JsonPrimitive(""), "a" to JsonPrimitive(0), "p" to JsonPrimitive(false),
-                "f" to JsonPrimitive(false), "v" to JsonPrimitive(false),
-                "d" to JsonPrimitive(if (empezado) Fechas.iso(minOf(Fechas.dia(hoy), Fechas.dia(end) - 1)) else "")))
-            indice = items.size - 1
-            JsonObject(o + ("items" to JsonArray(items)))
-        }
-        return indice
-    }
+    fun agregarItem(): Int = AccionesGastosFijos.agregarItem(this)
 
-    fun quitarItem(k: Int) = cambiarTodo { o ->
-        val items = (o["items"] as? JsonArray)?.toMutableList() ?: return@cambiarTodo o
-        val vac = (items.getOrNull(k) as? JsonObject)?.get("vac")?.num()?.toLong()
-        if (k in items.indices) items.removeAt(k)
-        var o2 = JsonObject(o + ("items" to JsonArray(items)))
-        if (vac != null && o[com.miplata.kotlin.nucleo.Aguinaldo.CLAVE] != null) {   // borraste el gasto: la plata vuelve a su parte del aguinaldo
-            val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
-            o2 = JsonObject(o2 + (com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to a.copy(usos = a.usos.filter { it.vac != vac }).aJson()))
-        }
-        sincronizarAparte(o2)
-    }
+    fun quitarItem(k: Int) = AccionesGastosFijos.quitarItem(this, k)
 
     /* ---------- Vacaciones y Mi aguinaldo (ventanitas dentro de Mi plata) ---------- */
 
@@ -464,7 +381,7 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     /** La plata aparte sigue siempre a su gasto, pedazo por pedazo (mismo monto y mismo día desde el que cuenta):
         si cambia el monto, cambia igual; si se borra el gasto, se va (y vuelve a su parte del aguinaldo). Así tu día no se mueve. */
-    private fun sincronizarAparte(o: JsonObject): JsonObject {
+    internal fun sincronizarAparte(o: JsonObject): JsonObject {
         val sinVac = lista(o, "ajustes").filter { (it as? JsonObject)?.get("vac") == null }.toMutableList()
         val conVac = (o["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it["vac"] != null }
         conVac.forEach { item ->
