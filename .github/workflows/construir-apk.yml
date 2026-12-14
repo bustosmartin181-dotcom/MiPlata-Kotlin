@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  # En cada pull request se corren las pruebas y se arma el APK para revisar antes de mezclar (no se publica)
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: write
@@ -53,6 +56,7 @@ jobs:
           path: MiPlata-*.apk
 
       - name: Publicar el APK como versión descargable
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v10.0.${{ github.run_number }}
