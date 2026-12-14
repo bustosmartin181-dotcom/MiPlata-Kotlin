@@ -23,6 +23,7 @@
         </intent>
     </queries>
     <application
+        android:name=".MiPlataApp"
         android:allowBackup="true"
         android:fullBackupContent="@xml/respaldo_viejo"
         android:dataExtractionRules="@xml/respaldo"
