@@ -37,6 +37,7 @@ class AccionesAjustes(
     val repartirGastosDesde29: (Boolean) -> Unit = {},
     val cobroOn: (Boolean) -> Unit = {}, val cobroDia: (Int) -> Unit = {}, val cobroHora: (String) -> Unit = {},
     val finMesModo: (String) -> Unit = {}, val finMesNumero: (String, Int) -> Unit = { _, _ -> }, val finMesAviso: (String) -> Unit = {},
+    val historial: List<String> = emptyList(), val restaurarDia: (String) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -258,6 +259,7 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
             Button(onClick = a.exportar, Modifier.fillMaxWidth()) { Text("Guardar copia (.json)") }
             OutlinedButton(onClick = a.importar, Modifier.fillMaxWidth()) { Text("Recuperar desde una copia") }
             Text("Las copias son compatibles con tu Mi plata de siempre: podés pasar datos de una a otra.", fontSize = 12.sp, color = k.suave)
+            if (!S.demo) CopiasDiarias(a.historial, a.restaurarDia)
         }
         Tarjeta {
             Titulo("Exportar")
@@ -350,4 +352,27 @@ fun SelectorColor(actual: String, alElegir: (String) -> Unit) {
             }
         }
     }
+}
+
+/** Copias diarias guardadas en el teléfono (últimos 7 días), con botón para volver a ese día. */
+@Composable
+private fun CopiasDiarias(dias: List<String>, alRestaurar: (String) -> Unit) {
+    val k = LocalColores.current
+    var confirmar by remember { mutableStateOf<String?>(null) }
+    val F = com.miplata.kotlin.nucleo.Fechas
+    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = k.linea)
+    Text("Copias diarias en el teléfono", fontWeight = FontWeight.SemiBold, color = k.texto)
+    Text("Cada día, antes del primer cambio, la app guarda cómo estaban tus datos (los últimos ${com.miplata.kotlin.datos.Historial.DIAS} días). " +
+        "Si algo salió mal, volvé a como estaba ese día.", fontSize = 12.sp, color = k.suave)
+    if (dias.isEmpty()) Text("Todavía no hay copias diarias: se arman solas a partir de mañana.", fontSize = 14.sp, color = k.suave)
+    dias.forEach { d ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Al empezar el ${F.nombreDia(F.dia(d))} ${F.diaYMes(d)}", Modifier.weight(1f), color = k.texto)
+            TextButton(onClick = { confirmar = d }) { Text("Volver") }
+        }
+    }
+    confirmar?.let { d -> AlertDialog(onDismissRequest = { confirmar = null }, title = { Text("¿Volver a ese día?") },
+        text = { Text("Tus datos vuelven a como estaban al empezar el ${F.diaYMes(d)}. Lo que anotaste después se pierde (salvo que tengas otra copia).") },
+        confirmButton = { TextButton(onClick = { confirmar = null; alRestaurar(d) }) { Text("Volver") } },
+        dismissButton = { TextButton(onClick = { confirmar = null }) { Text("Cancelar") } }) }
 }

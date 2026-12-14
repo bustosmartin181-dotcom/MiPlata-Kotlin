@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia de Google del teléfono (Android 11 o anterior): va todo menos la clave de Gemini -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="ia.xml" />
+</full-backup-content>

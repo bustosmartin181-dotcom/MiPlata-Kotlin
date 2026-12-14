@@ -11,8 +11,24 @@ import java.net.URL
    La clave queda solo en el teléfono. Se manda un resumen de los datos del período como contexto. */
 object Gemini {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("ia", Context.MODE_PRIVATE)
-    fun clave(ctx: Context): String = limpiar(prefs(ctx).getString("clave", "") ?: "")
-    fun guardarClave(ctx: Context, c: String) = prefs(ctx).edit().putString("clave", limpiar(c)).apply()
+    /* La clave se guarda cifrada ("clave_c"). Si quedó una vieja sin cifrar ("clave"), se cifra la primera vez que se lee. */
+    fun clave(ctx: Context): String {
+        val p = prefs(ctx)
+        p.getString("clave_c", null)?.let { return ClaveSegura.descifrar(it)?.let(::limpiar) ?: "" }
+        val vieja = limpiar(p.getString("clave", "") ?: "")
+        if (vieja.isNotEmpty()) guardarClave(ctx, vieja)
+        return vieja
+    }
+    fun guardarClave(ctx: Context, c: String) {
+        val limpia = limpiar(c)
+        val e = prefs(ctx).edit().remove("clave_c")
+        if (limpia.isNotEmpty()) {
+            val cifrada = ClaveSegura.cifrar(limpia)
+            if (cifrada != null) e.putString("clave_c", cifrada).remove("clave")
+            else e.putString("clave", limpia)   // teléfono sin Keystore que funcione: queda como antes
+        } else e.remove("clave")
+        e.apply()
+    }
     /* Al copiar y pegar a veces se cuelan espacios, saltos de línea o comillas: se sacan. */
     private fun limpiar(c: String) = c.filter { !it.isWhitespace() && it != '"' && it != '\'' && it.code in 33..126 }
 

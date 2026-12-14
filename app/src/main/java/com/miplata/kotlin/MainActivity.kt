@@ -514,6 +514,8 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         },
                         tema = { campo("tema", JsonPrimitive(it)) },
                         color = { campo("color", JsonPrimitive(it)) },
+                        historial = almacen.diasHistorial(),
+                        restaurarDia = { d -> val error = almacen.restaurarDia(d); vuelta++; aviso(error ?: "Listo: volviste a como estaba el ${Fechas.diaYMes(d)}") },
                         copiaElegir = { elegirCopia.launch("mi-plata-copia-automatica.json") },
                         copiaDesactivar = { com.miplata.kotlin.datos.CopiaAutomatica.desactivar(ctx); vuelta++; aviso("Copia automática desactivada") },
                         copiaEstado = {
