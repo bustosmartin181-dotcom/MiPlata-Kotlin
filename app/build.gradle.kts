@@ -9,7 +9,12 @@ val numero = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
     namespace = "com.miplata.kotlin"
-    compileSdk = 37
+    // Las librerías nuevas de Compose piden compilar contra Android 17 "37.1" (no cambia cómo se comporta la app: eso es targetSdk)
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.miplata.kotlin"
