@@ -89,12 +89,25 @@ class CharlaVivo(private val ctx: Context, private val sistema: String, private 
         val clave = Gemini.clave(ctx)
         if (clave.isEmpty()) { alEvento(Evento.Error("Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial.")); return }
         activo = true
+        buscoEnGoogle = false
         val recordado = prefs.getString("modeloVivo", null)
         conectar(clave, listOfNotNull(recordado) + MODELOS.filter { it != recordado }, 0)
     }
 
+    private var buscoEnGoogle = false
+
     private fun conectar(clave: String, modelos: List<String>, i: Int) {
         if (!activo) return
+        if (i >= modelos.size && !buscoEnGoogle) {
+            /* Ninguno de la lista anduvo: se le pregunta a Google qué modelos de voz hay con tu clave y se prueban esos */
+            buscoEnGoogle = true
+            alEvento(Evento.Estado("Buscando la voz de Gemini…"))
+            Thread {
+                val nuevos = Gemini.modelosDeGoogle(clave, vivo = true).filter { it !in modelos }
+                conectar(clave, modelos + nuevos, i)
+            }.start()
+            return
+        }
         if (i >= modelos.size) { fallar("Google no tiene disponible ahora la charla por voz. Probá más tarde; el chat escrito sigue andando."); return }
         val modelo = modelos[i]
         alEvento(Evento.Estado("Conectando…"))

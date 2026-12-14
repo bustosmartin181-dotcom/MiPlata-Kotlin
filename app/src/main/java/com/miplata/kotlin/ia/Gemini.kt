@@ -59,6 +59,45 @@ object Gemini {
         if (buscar) listOfNotNull(recordado?.takeIf { it in MODELOS_BUSQUEDA }) + MODELOS_BUSQUEDA.filter { it != recordado }
         else listOfNotNull(recordado) + MODELOS.filter { it != recordado }
 
+    /** 🔄 Si Google apaga todos los modelos de la lista, la app le pregunta a Google cuáles hay (con tu clave)
+        y elige los Flash que sirven para escribir. Así no hace falta sacar una versión nueva cada vez que cambian los nombres.
+        Orden: primero los estables, después los "preview"; los más nuevos antes; los "lite" después de los comunes. */
+    internal fun elegirDeLaLista(respuesta: String, vivo: Boolean = false): List<String> {
+        val modelos = runCatching { Json.parseToJsonElement(respuesta).jsonObject["models"]?.jsonArray }.getOrNull().orEmpty()
+        /* Para la charla por voz (vivo) sirven los que hablan en tiempo real (bidiGenerateContent) */
+        if (vivo) return modelos.mapNotNull { m ->
+            val o = m as? JsonObject ?: return@mapNotNull null
+            val id = o["name"]?.jsonPrimitive?.contentOrNull?.removePrefix("models/") ?: return@mapNotNull null
+            val metodos = ((o["supportedGenerationMethods"] ?: o["supportedActions"]) as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }
+            val habla = metodos?.contains("bidiGenerateContent") ?: (id.contains("live") || id.contains("native-audio"))
+            if (id.startsWith("gemini") && id.contains("flash") && habla && listOf("tts", "image", "embedding").none { id.contains(it) }) id else null
+        }.distinct().sortedWith(compareBy<String>({ -version(it) }, { it.contains("lite") }))
+        val raros = listOf("tts", "image", "audio", "live", "embedding", "vision", "robotics", "computer-use", "8b")
+        return modelos.mapNotNull { m ->
+            val o = m as? JsonObject ?: return@mapNotNull null
+            val id = o["name"]?.jsonPrimitive?.contentOrNull?.removePrefix("models/") ?: return@mapNotNull null
+            /* Google lo llama supportedGenerationMethods (y en algunas versiones supportedActions) */
+            val metodos = ((o["supportedGenerationMethods"] ?: o["supportedActions"]) as? JsonArray)
+                ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+            if (!id.startsWith("gemini") || !id.contains("flash") || raros.any { id.contains(it) }) null
+            else if (metodos != null && "generateContent" !in metodos) null
+            else id
+        }.distinct().sortedWith(compareBy<String>({ it.contains("preview") || it.contains("exp") }, { -version(it) }, { it.contains("lite") }))
+    }
+
+    /** "gemini-3.8-flash" → 3.8; "gemini-flash-latest" → muy alto (siempre apunta al último). */
+    private fun version(id: String): Double =
+        if (id.contains("latest")) 99.0 else Regex("""gemini-(\d+(?:\.\d+)?)""").find(id)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+
+    /** Pide a Google la lista de modelos que tu clave puede usar. Si falla, devuelve vacía (y se avisa como antes). */
+    internal fun modelosDeGoogle(clave: String, vivo: Boolean = false): List<String> = runCatching {
+        val c = (URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12_000; readTimeout = 20_000; setRequestProperty("x-goog-api-key", clave)
+        }
+        try { if (c.responseCode in 200..299) elegirDeLaLista(c.inputStream.bufferedReader().use { it.readText() }, vivo) else emptyList() }
+        finally { c.disconnect() }
+    }.getOrDefault(emptyList())
+
     data class Mensaje(val deVos: Boolean, val texto: String)
 
     /** Lo que se le explica a Gemini antes de cada charla (por escrito o en voz). */
@@ -161,35 +200,46 @@ $contexto"""
         var reintento = true
         /* Buscando en Google tarda más: hasta 90 s por modelo y 3 minutos en total; charlando, 45 s y un minuto y medio */
         val limite = System.currentTimeMillis() + (if (buscar) 180_000 else 90_000)
-        for (modelo in orden) {
-            if (System.currentTimeMillis() > limite) throw ErrorIA("Google está tardando mucho en contestar. Probá de nuevo en un ratito. ($ultimoError)")
-            val c = (URL("https://generativelanguage.googleapis.com/v1beta/models/$modelo:generateContent").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; doOutput = true; connectTimeout = 12_000; readTimeout = if (buscar) 90_000 else 45_000
-                setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", clave)
+        val probados = mutableSetOf<String>()
+        var pendientes = orden
+        for (ronda in 0..1) {
+            if (ronda == 1) {
+                /* Ninguno de la lista existe más: se le pregunta a Google qué modelos hay y se prueban esos */
+                if (huboLimite || ultimoError != "Modelo no disponible" || System.currentTimeMillis() > limite) break
+                pendientes = modelosDeGoogle(clave).filter { it !in probados }
+                if (pendientes.isEmpty()) break
             }
-            try {
-                c.outputStream.use { it.write(cuerpo.toByteArray()) }
-                val codigo = c.responseCode
-                val texto = (if (codigo in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-                when {
-                    codigo in 200..299 -> {
-                        prefs(ctx).edit().putString(claveModelo, modelo).apply()
-                        return Json.parseToJsonElement(texto).jsonObject
-                    }
-                    codigo == 404 || (codigo == 400 && texto.contains("not found", true)) -> { ultimoError = "Modelo no disponible"; continue }
-                    /* Cada modelo tiene su propio cupo gratis: si uno se agotó, se prueba el siguiente */
-                    codigo == 429 -> { huboLimite = true; ultimoError = LIMITE; continue }
-                    codigo == 400 && texto.contains("API key", true) || codigo == 401 || codigo == 403 ->
-                        throw ErrorIA("La clave de Gemini no es válida. Revisala en Ajustes → Inteligencia artificial.")
-                    else -> { ultimoError = "Gemini respondió con un error ($codigo)."; continue }
+            for (modelo in pendientes) {
+                probados += modelo
+                if (System.currentTimeMillis() > limite) throw ErrorIA("Google está tardando mucho en contestar. Probá de nuevo en un ratito. ($ultimoError)")
+                val c = (URL("https://generativelanguage.googleapis.com/v1beta/models/$modelo:generateContent").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; doOutput = true; connectTimeout = 12_000; readTimeout = if (buscar) 90_000 else 45_000
+                    setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", clave)
                 }
-            } catch (e: ErrorIA) { throw e }
-            catch (e: Exception) {
-                /* Un corte pasajero: se reintenta una vez con el modelo siguiente antes de rendirse */
-                if (reintento && e is java.io.IOException) { reintento = false; ultimoError = explicar(ctx, e); continue }
-                throw ErrorIA(explicar(ctx, e))
+                try {
+                    c.outputStream.use { it.write(cuerpo.toByteArray()) }
+                    val codigo = c.responseCode
+                    val texto = (if (codigo in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                    when {
+                        codigo in 200..299 -> {
+                            prefs(ctx).edit().putString(claveModelo, modelo).apply()
+                            return Json.parseToJsonElement(texto).jsonObject
+                        }
+                        codigo == 404 || (codigo == 400 && texto.contains("not found", true)) -> { ultimoError = "Modelo no disponible"; continue }
+                        /* Cada modelo tiene su propio cupo gratis: si uno se agotó, se prueba el siguiente */
+                        codigo == 429 -> { huboLimite = true; ultimoError = LIMITE; continue }
+                        codigo == 400 && texto.contains("API key", true) || codigo == 401 || codigo == 403 ->
+                            throw ErrorIA("La clave de Gemini no es válida. Revisala en Ajustes → Inteligencia artificial.")
+                        else -> { ultimoError = "Gemini respondió con un error ($codigo)."; continue }
+                    }
+                } catch (e: ErrorIA) { throw e }
+                catch (e: Exception) {
+                    /* Un corte pasajero: se reintenta una vez con el modelo siguiente antes de rendirse */
+                    if (reintento && e is java.io.IOException) { reintento = false; ultimoError = explicar(ctx, e); continue }
+                    throw ErrorIA(explicar(ctx, e))
+                }
+                finally { c.disconnect() }
             }
-            finally { c.disconnect() }
         }
         if (huboLimite) throw ErrorLimite()
         if (ultimoError == "Modelo no disponible") throw ErrorModelo()
