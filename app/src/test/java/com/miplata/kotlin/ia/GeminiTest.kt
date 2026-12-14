@@ -37,4 +37,26 @@ class GeminiTest {
         assertEquals("gemini-flash-latest", orden.first())
         assertEquals("gemini-3.6-flash", Gemini.ordenModelos("gemini-3.6-flash", buscar = false).first())
     }
+
+    @Test fun siGoogleCambiaLosNombresSeEligenLosFlashQueEscriben() {
+        val lista = """{"models":[
+            {"name":"models/gemini-4.0-flash","supportedGenerationMethods":["generateContent","countTokens"]},
+            {"name":"models/gemini-4.0-flash-lite","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-4.1-flash-preview-02-2027","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-3.9-flash","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-4.0-pro","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-4.0-flash-tts","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-4.0-flash-live","supportedGenerationMethods":["bidiGenerateContent"]},
+            {"name":"models/gemini-embedding-001","supportedGenerationMethods":["embedContent"]},
+            {"name":"models/gemini-4.2-flash","supportedActions":["generateContent"]},
+            {"name":"models/gemini-4.3-flash","supportedActions":["countTokens"]}
+        ]}"""
+        assertEquals(listOf("gemini-4.2-flash", "gemini-4.0-flash", "gemini-4.0-flash-lite", "gemini-3.9-flash", "gemini-4.1-flash-preview-02-2027"),
+            Gemini.elegirDeLaLista(lista))
+    }
+
+    @Test fun siLaListaVieneRotaNoSeRompeNada() {
+        assertEquals(emptyList<String>(), Gemini.elegirDeLaLista("no es json"))
+        assertEquals(emptyList<String>(), Gemini.elegirDeLaLista("""{"error":{"code":403}}"""))
+    }
 }
