@@ -62,8 +62,16 @@ object Gemini {
     /** 🔄 Si Google apaga todos los modelos de la lista, la app le pregunta a Google cuáles hay (con tu clave)
         y elige los Flash que sirven para escribir. Así no hace falta sacar una versión nueva cada vez que cambian los nombres.
         Orden: primero los estables, después los "preview"; los más nuevos antes; los "lite" después de los comunes. */
-    internal fun elegirDeLaLista(respuesta: String): List<String> {
+    internal fun elegirDeLaLista(respuesta: String, vivo: Boolean = false): List<String> {
         val modelos = runCatching { Json.parseToJsonElement(respuesta).jsonObject["models"]?.jsonArray }.getOrNull().orEmpty()
+        /* Para la charla por voz (vivo) sirven los que hablan en tiempo real (bidiGenerateContent) */
+        if (vivo) return modelos.mapNotNull { m ->
+            val o = m as? JsonObject ?: return@mapNotNull null
+            val id = o["name"]?.jsonPrimitive?.contentOrNull?.removePrefix("models/") ?: return@mapNotNull null
+            val metodos = ((o["supportedGenerationMethods"] ?: o["supportedActions"]) as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }
+            val habla = metodos?.contains("bidiGenerateContent") ?: (id.contains("live") || id.contains("native-audio"))
+            if (id.startsWith("gemini") && id.contains("flash") && habla && listOf("tts", "image", "embedding").none { id.contains(it) }) id else null
+        }.distinct().sortedWith(compareBy<String>({ -version(it) }, { it.contains("lite") }))
         val raros = listOf("tts", "image", "audio", "live", "embedding", "vision", "robotics", "computer-use", "8b")
         return modelos.mapNotNull { m ->
             val o = m as? JsonObject ?: return@mapNotNull null
@@ -82,11 +90,11 @@ object Gemini {
         if (id.contains("latest")) 99.0 else Regex("""gemini-(\d+(?:\.\d+)?)""").find(id)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
 
     /** Pide a Google la lista de modelos que tu clave puede usar. Si falla, devuelve vacía (y se avisa como antes). */
-    private fun modelosDeGoogle(clave: String): List<String> = runCatching {
+    internal fun modelosDeGoogle(clave: String, vivo: Boolean = false): List<String> = runCatching {
         val c = (URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000").openConnection() as HttpURLConnection).apply {
             connectTimeout = 12_000; readTimeout = 20_000; setRequestProperty("x-goog-api-key", clave)
         }
-        try { if (c.responseCode in 200..299) elegirDeLaLista(c.inputStream.bufferedReader().use { it.readText() }) else emptyList() }
+        try { if (c.responseCode in 200..299) elegirDeLaLista(c.inputStream.bufferedReader().use { it.readText() }, vivo) else emptyList() }
         finally { c.disconnect() }
     }.getOrDefault(emptyList())
 

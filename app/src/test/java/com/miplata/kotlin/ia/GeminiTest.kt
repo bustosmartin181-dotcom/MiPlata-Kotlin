@@ -59,4 +59,18 @@ class GeminiTest {
         assertEquals(emptyList<String>(), Gemini.elegirDeLaLista("no es json"))
         assertEquals(emptyList<String>(), Gemini.elegirDeLaLista("""{"error":{"code":403}}"""))
     }
+
+    @Test fun paraLaCharlaPorVozSeEligenLosQueHablanEnVivo() {
+        val lista = """{"models":[
+            {"name":"models/gemini-4.0-flash","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-3.5-flash-live-preview","supportedGenerationMethods":["bidiGenerateContent","countTokens"]},
+            {"name":"models/gemini-4.0-flash-live","supportedGenerationMethods":["bidiGenerateContent"]},
+            {"name":"models/gemini-4.0-flash-preview-tts","supportedGenerationMethods":["bidiGenerateContent"]},
+            {"name":"models/gemini-4.1-flash-native-audio"}
+        ]}"""
+        assertEquals(listOf("gemini-4.1-flash-native-audio", "gemini-4.0-flash-live", "gemini-3.5-flash-live-preview"),
+            Gemini.elegirDeLaLista(lista, vivo = true))
+        /* Y para escribir no se meten los de voz */
+        assertEquals(listOf("gemini-4.0-flash"), Gemini.elegirDeLaLista(lista))
+    }
 }
