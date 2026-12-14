@@ -182,7 +182,7 @@ fun HojaIngresos(ingresos: List<Ingreso>, alCerrar: () -> Unit, alGuardar: (List
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExposedDropdownMenuBox(abierto, { abierto = it }, Modifier.weight(1.2f)) {
                     OutlinedTextField(cat, {}, readOnly = true, singleLine = true, label = { Text("De dónde") },
-                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable))
+                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable))
                     ExposedDropdownMenu(abierto, { abierto = false }) {
                         CATEGORIAS_INGRESO.forEach { c -> DropdownMenuItem(text = { Text(c) }, onClick = { filas[i] = c to monto; abierto = false }) }
                     }
