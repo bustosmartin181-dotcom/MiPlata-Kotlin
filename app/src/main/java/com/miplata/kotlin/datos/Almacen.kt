@@ -25,6 +25,7 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     constructor(context: Context) : this(context.filesDir, context.applicationContext)
     private val archivo = File(carpeta, "estado.json")
     private val respaldo = File(carpeta, "estado.anterior.json")
+    private val real = File(carpeta, "estado.real.json")   // datos reales guardados mientras está el modo demo
 
     var crudo: JsonObject? = leer()
         private set
@@ -520,7 +521,6 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     }
 
     /* ---- Modo demo: los datos reales se guardan aparte y vuelven al salir ---- */
-    private val real = File(carpeta, "estado.real.json")
     val enDemo: Boolean get() = real.exists()
     fun entrarDemo(demo: JsonObject) { if (!enDemo && archivo.exists()) archivo.copyTo(real, overwrite = true); guardar(demo) }
     fun salirDemo() { if (real.exists()) { val o = Json.parseToJsonElement(real.readText()).jsonObject; guardar(o); real.delete() } }

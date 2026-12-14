@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        RegistroErrores.ofrecer(this)
         enableEdgeToEdge()
         almacen = Almacen(applicationContext)
         com.miplata.kotlin.ui.Bordes.cargar(applicationContext)
