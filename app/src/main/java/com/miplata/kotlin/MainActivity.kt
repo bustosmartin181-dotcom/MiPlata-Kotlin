@@ -35,6 +35,7 @@ import com.miplata.kotlin.nucleo.Estado
 import com.miplata.kotlin.nucleo.Nucleo
 import com.miplata.kotlin.nucleo.num
 import kotlinx.serialization.json.JsonPrimitive
+import com.miplata.kotlin.foto.HorarioDeFoto
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.hayCompraTaller
 import com.miplata.kotlin.nucleo.esCompraDesayuno
@@ -80,10 +81,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Pestana(val titulo: String, val icono: ImageVector) {
-    HOY("Hoy", Icons.Outlined.Home), PLAN("Plan", Icons.Outlined.ListAlt),
-    DIAS("Días", Icons.Outlined.CalendarMonth), AJUSTES("Ajustes", Icons.Outlined.Settings)
-}
 
 @Composable
 fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, pedidoTaller: MutableState<Boolean> = mutableStateOf(false),
@@ -360,29 +357,13 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     fun leerFoto(uri: android.net.Uri) {
         leyendoFoto = true
         alcance.launch {
-            val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val hoy = java.time.LocalDate.now()
-                val piezas = com.miplata.kotlin.foto.LectorFoto.piezas(ctx, uri)
-                val crudo = piezas.joinToString("\n") { "${it.texto}\t${it.x.toInt()}\t${it.y.toInt()}" }
-                val mes = com.miplata.kotlin.nucleo.LeerPlanilla.leer(piezas).mes ?: hoy.monthValue
-                val anio = if (mes < hoy.monthValue - 6) hoy.year + 1 else if (mes > hoy.monthValue + 6) hoy.year - 1 else hoy.year
-                val primero = java.time.LocalDate.of(anio, mes, 1)
-                val dias = com.miplata.kotlin.nucleo.LeerPlanilla.leer(piezas, primero.lengthOfMonth()).entradas
-                Triple(primero, dias.mapKeys { primero.withDayOfMonth(it.key).toString() }.mapValues { com.miplata.kotlin.nucleo.Taller.turnoPorEntrada(it.value) }, crudo)
-            } }
+            val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HorarioDeFoto.leer(ctx, uri) } }
             leyendoFoto = false
-            r.onSuccess { (primero, h, crudo) ->
-                val m = h.values.count { it == "M" }; val t = h.values.count { it == "T" }; val f = h.values.count { it == "F" }
-                if (m + t == 0) lecturaFoto = "No pude leer las horas de la planilla, así que no cambié nada. Probá otra foto (derecha, con buena luz, que entre toda la tabla) o tocá cada día." to crudo
-                else {
-                    val tl = com.miplata.kotlin.nucleo.Taller.de(almacen.crudo); val delMes = primero.toString().take(7)   // la foto nueva reemplaza lo que había de ese mes
-                    almacen.guardarTaller(tl.copy(horario = tl.horario.filterKeys { !it.startsWith(delMes) } + h)); vuelta++
-                    val faltan = primero.lengthOfMonth() - h.size
-                    if (faltan > 0) lecturaFoto = "Leí $m de mañana, $t de tarde y $f francos. No pude leer $faltan días: completalos tocando. Revisá toda la lista." to crudo
-                    else aviso("Horario cargado: $m mañana, $t tarde, $f francos. Revisalo.")
-                }
-            }.onFailure { e -> lecturaFoto = "No pude leer la foto: falló el lector de texto del teléfono. Mientras lo arreglo, cargá los días tocando." to
-                ("ERROR: " + e.javaClass.name + ": " + (e.message ?: "") + "\n" + e.stackTraceToString().lines().take(14).joinToString("\n") + "\n" + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + " Android " + android.os.Build.VERSION.RELEASE) }
+            r.onSuccess { l ->
+                val res = HorarioDeFoto.cargar(almacen, l)
+                if (res.guardo) vuelta++
+                if (res.dialogo) lecturaFoto = res.mensaje to l.crudo else aviso(res.mensaje)
+            }.onFailure { e -> lecturaFoto = "No pude leer la foto: falló el lector de texto del teléfono. Mientras lo arreglo, cargá los días tocando." to HorarioDeFoto.detalleError(e) }
         }
     }
     lecturaFoto?.let { (msg, crudo) -> AlertDialog(onDismissRequest = { lecturaFoto = null }, title = { Text("Foto de la planilla") },
@@ -730,82 +711,4 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     /* Sin burbuja "Ayudá al creador" (queda solo en la app web pública) */
 
     CapaDemo()
-}
-
-@Composable
-fun BarraAbajo(actual: Pestana, alElegir: (Pestana) -> Unit, alSumar: () -> Unit) {
-    val k = LocalColores.current
-    val estilo = com.miplata.kotlin.ui.Estilo.actual
-    /* original: plana de lado a lado · moderno: puntas de arriba redondeadas · oneui: píldora flotante con sombra */
-    val forma = when (estilo) {
-        "original" -> androidx.compose.ui.graphics.RectangleShape
-        "oneui" -> RoundedCornerShape(30.dp)
-        else -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    }
-    val fondo = when (estilo) {
-        "original" -> Modifier.fillMaxWidth().background(k.tarjeta).navigationBarsPadding()
-        "oneui" -> Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
-            .shadow(10.dp, forma, clip = false, ambientColor = androidx.compose.ui.graphics.Color(0x40192819), spotColor = androidx.compose.ui.graphics.Color(0x33192819))
-            .background(k.tarjeta, forma)
-        else -> Modifier.fillMaxWidth().background(k.tarjeta, forma).border(1.dp, k.linea, forma).navigationBarsPadding()
-    }
-    Row(
-        fondo.padding(horizontal = 8.dp, vertical = if (estilo == "oneui") 6.dp else 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        @Composable fun Boton(p: Pestana) {
-            val elegido = p == actual
-            if (estilo == "original") Column(Modifier.weight(1f).demo("nav.${p.name}", accion = { alElegir(p) }).clickable { alElegir(p) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.background(if (elegido) k.verdeClaro else k.tarjeta, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Icon(p.icono, contentDescription = p.titulo, tint = if (elegido) k.verde else k.suave)
-                }
-                Text(p.titulo, fontSize = 12.sp, color = if (elegido) k.verde else k.suave, fontWeight = if (elegido) FontWeight.SemiBold else FontWeight.Normal)
-            }
-            else Column(
-                Modifier.weight(1f)
-                    .demo("nav.${p.name}", accion = { alElegir(p) })
-                    .clip(RoundedCornerShape(22.dp))
-                    .clickable { alElegir(p) }
-                    .padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Box(
-                    Modifier.width(52.dp).height(30.dp)
-                        .background(if (elegido) k.verdeClaro else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(50)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(p.icono, contentDescription = p.titulo, tint = if (elegido) k.verde else k.suave)
-                }
-                Text(
-                    p.titulo, fontSize = 11.sp,
-                    color = if (elegido) k.verde else k.suave,
-                    fontWeight = if (elegido) FontWeight.Bold else FontWeight.Medium
-                )
-            }
-        }
-        Boton(Pestana.HOY)
-        Boton(Pestana.PLAN)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            when (estilo) {
-                "original", "neobanco" -> FloatingActionButton(onClick = alSumar, modifier = Modifier.then(if (estilo == "neobanco") Modifier.size(56.dp) else Modifier).demo("fab", alSumar), shape = CircleShape, containerColor = k.verde, contentColor = k.sobreVerde,
-                    elevation = FloatingActionButtonDefaults.elevation(2.dp)) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Anotar gasto")
-                }
-                else -> FloatingActionButton(
-                    onClick = alSumar,
-                    modifier = Modifier.size(if (estilo == "oneui") 58.dp else 54.dp).demo("fab", alSumar),
-                    shape = RoundedCornerShape(if (estilo == "oneui") 22.dp else 19.dp),
-                    containerColor = k.verde,
-                    contentColor = k.sobreVerde,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 5.dp, pressedElevation = 2.dp)
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Anotar gasto", modifier = Modifier.size(27.dp))
-                }
-            }
-        }
-        Boton(Pestana.DIAS)
-        Boton(Pestana.AJUSTES)
-    }
 }
