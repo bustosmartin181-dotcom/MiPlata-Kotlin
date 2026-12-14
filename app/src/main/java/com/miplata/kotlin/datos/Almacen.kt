@@ -304,23 +304,17 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     /** Guarda la simulación tal cual: no toca ningún número. */
     /** 🛒 Lista del súper (no toca tus números: se guarda aparte dentro de la copia). */
-    fun guardarSuper(s: com.miplata.kotlin.nucleo.Super) = cambiar(moverCuenta = false) { this[com.miplata.kotlin.nucleo.Super.CLAVE] = s.aJson() }
+    fun guardarSuper(s: com.miplata.kotlin.nucleo.Super) = AccionesSueldo.guardarSuper(this, s)
     fun guardarVacaciones(v: com.miplata.kotlin.nucleo.Vacaciones) = cambiarCampo(com.miplata.kotlin.nucleo.Vacaciones.CLAVE, v.aJson())
 
     /** Carga las vacaciones como UN gasto importante del período (no se repite el mes que viene).
         Si se pagan con plata aparte (aguinaldo/ahorro), esa plata entra junto con el gasto y el límite
         de cada día queda igual; si hay aguinaldo cargado con una parte "Vacaciones", se descuenta de ahí. */
-    fun cargarVacaciones(v: com.miplata.kotlin.nucleo.Vacaciones): Int {
-        guardarVacaciones(v)
-        val agui = com.miplata.kotlin.nucleo.Aguinaldo.desde(crudo)
-        val parte = agui.parteVacaciones?.takeIf { v.aparte && agui.cobrado > 0 }
-        return gastoAparte(com.miplata.kotlin.nucleo.Vacaciones.NOMBRE_GASTO, v.total, v.aparte, parte,
-            mapOf("vacDias" to JsonPrimitive(v.dias)))
-    }
+    fun cargarVacaciones(v: com.miplata.kotlin.nucleo.Vacaciones): Int = AccionesSueldo.cargarVacaciones(this, v)
 
     /** Un gasto importante que no se repite. aparte = entra también la plata aparte (el día no cambia).
         parteAgui = de qué parte del aguinaldo sale (queda anotado como uso). */
-    private fun gastoAparte(nombre: String, monto: Double, aparte: Boolean, parteAgui: String?, mas: Map<String, JsonElement> = emptyMap()): Int {
+    internal fun gastoAparte(nombre: String, monto: Double, aparte: Boolean, parteAgui: String?, mas: Map<String, JsonElement> = emptyMap()): Int {
         val k = agregarItem()
         cambiarTodo { o ->
             val items = (o["items"] as? JsonArray)?.toMutableList() ?: return@cambiarTodo o
@@ -338,46 +332,20 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
         return k
     }
 
-    private fun conUsoAgui(o: JsonObject, u: com.miplata.kotlin.nucleo.UsoAgui): JsonObject {
+    internal fun conUsoAgui(o: JsonObject, u: com.miplata.kotlin.nucleo.UsoAgui): JsonObject {
         val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
         return JsonObject(o + (com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to a.copy(usos = a.usos + u).aJson()))
     }
 
     /** Mi aguinaldo: cuánto cobraste y cómo lo repartís. No toca tu día. */
-    fun guardarAguinaldo(cobrado: Double, partes: List<com.miplata.kotlin.nucleo.ParteAgui>) = cambiarTodo { o ->
-        val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
-        val t = com.miplata.kotlin.nucleo.Cobro.temporadaAgui(Fechas.hoy())
-            ?: Fechas.hoy().take(7).let { if (it.endsWith("-01")) "${it.take(4).toInt() - 1}-12" else it }
-        /* Cargarlo marca la temporada: ya no se pregunta "¿Te depositaron el aguinaldo?" */
-        JsonObject(o + (com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to a.copy(cobrado = cobrado, partes = partes).aJson()) +
-            (if (cobrado > 0) mapOf("aguiTemp" to JsonPrimitive(t)) else emptyMap()))
-    }
+    fun guardarAguinaldo(cobrado: Double, partes: List<com.miplata.kotlin.nucleo.ParteAgui>) = AccionesSueldo.guardarAguinaldo(this, cobrado, partes)
 
     /** Usar plata de una parte del aguinaldo: como = "gasto" (gasto importante del mes, tu día no cambia)
         o "dias" (se suma y se reparte entre hoy y los días que quedan). */
-    fun usarAguinaldo(parte: String, nombre: String, monto: Double, como: String) {
-        if (monto <= 0) return
-        val n = nombre.ifBlank { parte }
-        if (como == "gasto") { gastoAparte("💰 $n", monto, true, parte); return }
-        cambiarTodo { o ->
-            val id = nuevoId(o); val hoy = Fechas.hoy()
-            val l = lista(o, "ajustes")
-            l += JsonObject(mapOf("id" to JsonPrimitive(id), "date" to JsonPrimitive(hoy), "desde" to JsonPrimitive(hoy),
-                "amt" to com.miplata.kotlin.nucleo.num(com.miplata.kotlin.nucleo.redondear2(monto)),
-                "note" to JsonPrimitive("$APARTE (aguinaldo): $n"), "agu" to JsonPrimitive(id)))
-            conUsoAgui(JsonObject(o + ("ajustes" to JsonArray(l))), com.miplata.kotlin.nucleo.UsoAgui(id, parte, n, monto, hoy, "dias"))
-        }
-    }
+    fun usarAguinaldo(parte: String, nombre: String, monto: Double, como: String) = AccionesSueldo.usarAguinaldo(this, parte, nombre, monto, como)
 
     /** Deshacer un uso del aguinaldo: la plata vuelve a su parte y se va el gasto o lo repartido. */
-    fun deshacerUsoAguinaldo(id: Long) = cambiarTodo { o ->
-        val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
-        val u = a.usos.firstOrNull { it.id == id } ?: return@cambiarTodo o
-        val items = (o["items"] as? JsonArray).orEmpty().filter { e -> u.vac == null || (e as? JsonObject)?.get("vac")?.num()?.toLong() != u.vac }
-        val aj = lista(o, "ajustes").filter { e -> (e as? JsonObject)?.get("agu")?.num()?.toLong() != id }
-        sincronizarAparte(JsonObject(o + mapOf("items" to JsonArray(items), "ajustes" to JsonArray(aj),
-            com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to a.copy(usos = a.usos.filter { it.id != id }).aJson())))
-    }
+    fun deshacerUsoAguinaldo(id: Long) = AccionesSueldo.deshacerUsoAguinaldo(this, id)
 
     /** La plata aparte sigue siempre a su gasto, pedazo por pedazo (mismo monto y mismo día desde el que cuenta):
         si cambia el monto, cambia igual; si se borra el gasto, se va (y vuelve a su parte del aguinaldo). Así tu día no se mueve. */
@@ -407,67 +375,27 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     }
 
     /** Ingresos: cambia la lista y el sueldo pasa a ser la suma (como la app original). */
-    fun guardarIngresos(lista: List<Pair<String, Double>>) = cambiarTodo { o ->
-        val arr = JsonArray(lista.map { (c, a) -> JsonObject(mapOf("cat" to JsonPrimitive(c), "a" to com.miplata.kotlin.nucleo.num(a))) })
-        JsonObject(o + mapOf("ingresos" to arr, "sueldo" to com.miplata.kotlin.nucleo.num(lista.sumOf { it.second })))
-    }
+    fun guardarIngresos(lista: List<Pair<String, Double>>) = AccionesSueldo.guardarIngresos(this, lista)
 
     fun cambiarCampo(clave: String, valor: JsonElement) = cambiarTodo { JsonObject(it + (clave to valor)) }
 
-    fun guardarProximos(lista: List<Pair<String, Double>>) = cambiarCampo("proximos",
-        JsonArray(lista.map { (n, a) -> JsonObject(mapOf("n" to JsonPrimitive(n), "a" to com.miplata.kotlin.nucleo.num(a))) }))
+    fun guardarProximos(lista: List<Pair<String, Double>>) = AccionesSueldo.guardarProximos(this, lista)
 
     /** Empieza el período nuevo. Devuelve los gastos en cuotas que se terminaron de pagar. */
-    fun periodoNuevo(previo: Double, inicio: String, fin: String): List<String> {
-        var terminadas = emptyList<String>()
-        cambiarTodo { o -> val r = com.miplata.kotlin.nucleo.Periodo.iniciar(o, Fechas.hoy(), previo, inicio, fin); terminadas = r.terminadas; r.estado }
-        return terminadas
-    }
+    fun periodoNuevo(previo: Double, inicio: String, fin: String): List<String> = AccionesSueldo.periodoNuevo(this, previo, inicio, fin)
 
     /** Período nuevo desde la ventanita del cobro: el sueldo nuevo va a la categoría "Sueldo" (los otros ingresos quedan). */
-    fun periodoNuevoConSueldo(sueldo: Double, previo: Double, inicio: String, fin: String): List<String> {
-        val t = periodoNuevo(previo, inicio, fin)
-        cambiarTodo { o ->
-            val ing = (o["ingresos"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-                .map { (it["cat"].texto() ?: "Sueldo") to it["a"].num() }.toMutableList()
-            val i = ing.indexOfFirst { it.first.equals("Sueldo", true) }
-            if (i >= 0) ing[i] = ing[i].first to sueldo else ing.add(0, "Sueldo" to sueldo)
-            val arr = JsonArray(ing.map { (c, a) -> JsonObject(mapOf("cat" to JsonPrimitive(c), "a" to com.miplata.kotlin.nucleo.num(a))) })
-            JsonObject(o + mapOf("ingresos" to arr, "sueldo" to com.miplata.kotlin.nucleo.num(ing.sumOf { it.second })) - "cobroNo")
-        }
-        return t
-    }
+    fun periodoNuevoConSueldo(sueldo: Double, previo: Double, inicio: String, fin: String): List<String> = AccionesSueldo.periodoNuevoConSueldo(this, sueldo, previo, inicio, fin)
     /** "Todavía no depositaron": vuelve a preguntar en una hora. */
     fun cobroTodaviaNo() = cambiarCampo("cobroNo", JsonPrimitive(System.currentTimeMillis() + com.miplata.kotlin.nucleo.Cobro.ESPERA_MS))
     /** Aguinaldo de una temporada nueva (desde la ventanita): empieza de cero con lo cobrado; las partes quedan con sus nombres. */
-    fun cargarAguinaldoNuevo(cobrado: Double) = cambiarTodo { o ->
-        val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
-        val t = com.miplata.kotlin.nucleo.Cobro.temporadaAgui(Fechas.hoy()) ?: Fechas.hoy().take(7)
-        val nuevo = com.miplata.kotlin.nucleo.Aguinaldo(cobrado, a.partes.map { it.copy(m = 0.0) }.ifEmpty { com.miplata.kotlin.nucleo.Aguinaldo.DE_FABRICA })
-        JsonObject(o + mapOf(com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to nuevo.aJson(), "aguiTemp" to JsonPrimitive(t)))
-    }
+    fun cargarAguinaldoNuevo(cobrado: Double) = AccionesSueldo.cargarAguinaldoNuevo(this, cobrado)
     /* ---------- 🧾 Mi sueldo (diagrama, recibos, "Se lo debo al mes"): no toca tu día ---------- */
     fun guardarMiSueldo(s: com.miplata.kotlin.nucleo.MiSueldo) = cambiarCampo(com.miplata.kotlin.nucleo.MiSueldo.CLAVE, s.aJson())
 
     /** Devuelve al mes, con plata del aguinaldo, todo lo que sacaste: se reparte entre hoy y los días que quedan.
         Usa lo que tengas sin repartir del aguinaldo (queda anotado en la parte "Devuelto al mes"). Devuelve el monto, o 0 si no alcanza. */
-    fun devolverDeudasConAguinaldo(): Double {
-        val o = crudo ?: return 0.0
-        val s = com.miplata.kotlin.nucleo.MiSueldo.desde(o)
-        val total = s.pendiente
-        val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
-        if (total < 1 || a.cobrado <= 0 || a.sinRepartir < total - 0.5) return 0.0
-        val parte = PARTE_DEVUELTO
-        val partes = if (a.partes.any { it.n == parte }) a.partes.map { if (it.n == parte) it.copy(m = it.m + total) else it }
-            else a.partes + com.miplata.kotlin.nucleo.ParteAgui(parte, total)
-        cambiarTodo { x -> JsonObject(x + (com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to com.miplata.kotlin.nucleo.Aguinaldo.desde(x).copy(partes = partes).aJson())) }
-        usarAguinaldo(parte, "Devuelvo al mes: " + s.deudas.filter { !it.devuelto }.joinToString(", ") { it.n }, total, "dias")
-        cambiarTodo { x ->
-            val t = com.miplata.kotlin.nucleo.MiSueldo.desde(x)
-            JsonObject(x + (com.miplata.kotlin.nucleo.MiSueldo.CLAVE to t.copy(deudas = t.deudas.map { it.copy(devuelto = true) }).aJson()))
-        }
-        return total
-    }
+    fun devolverDeudasConAguinaldo(): Double = AccionesSueldo.devolverDeudasConAguinaldo(this)
 
     /* ---------- 📸 Reajuste con capturas de Mercado Pago ---------- */
 
