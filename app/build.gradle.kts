@@ -18,6 +18,9 @@ android {
         targetSdk = 35
         versionCode = numero
         versionName = "10.0.$numero"
+        /* Solo procesadores de teléfonos (ARM). Se sacan los de computadora (x86), que solo usan los emuladores:
+           el lector de fotos (ML Kit) trae ~11 MB por cada uno. */
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Siempre la misma clave: así cada APK nuevo se instala ENCIMA del anterior, sin desinstalar.
@@ -38,7 +41,11 @@ android {
         // Sin clave fija se usa la clave de prueba (sirve para probar; puede pedir desinstalar al actualizar)
         val firma = if (hayClaveFija) signingConfigs.getByName("fija") else signingConfigs.getByName("debug")
         getByName("release") {
-            isMinifyEnabled = false
+            /* R8 saca de las librerías lo que la app no usa (sobre todo los miles de íconos): APK mucho más chico.
+               El código propio de la app se deja entero (ver proguard-rules.pro), así nada se rompe. */
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = firma
         }
         getByName("debug") {
