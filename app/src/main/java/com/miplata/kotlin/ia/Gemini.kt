@@ -205,18 +205,9 @@ $contexto"""
     /** 📷 Vacaciones: lee una captura de Airbnb, Booking… (fechas, noches, precio y moneda). jpeg = la imagen ya achicada.
         Llamar fuera del hilo principal. */
     fun leerCaptura(ctx: Context, jpeg: ByteArray, hoy: String): com.miplata.kotlin.nucleo.LinkAlojamiento.Lectura {
-        val clave = clave(ctx).ifEmpty { throw ErrorIA("Para leer capturas hace falta tu clave de Gemini (es gratis): cargala en Ajustes → Inteligencia artificial.") }
-        val partes = JsonArray(listOf(
-            JsonObject(mapOf("text" to JsonPrimitive(com.miplata.kotlin.nucleo.LinkAlojamiento.preguntaCaptura(hoy)))),
-            JsonObject(mapOf("inline_data" to JsonObject(mapOf("mime_type" to JsonPrimitive("image/jpeg"),
-                "data" to JsonPrimitive(java.util.Base64.getEncoder().encodeToString(jpeg))))))))
-        val cuerpo = JsonObject(mapOf(
-            "contents" to JsonArray(listOf(JsonObject(mapOf("role" to JsonPrimitive("user"), "parts" to partes)))),
-            "generationConfig" to JsonObject(mapOf("temperature" to JsonPrimitive(0.1), "maxOutputTokens" to JsonPrimitive(1024))),
-        )).toString()
-        val r = enviar(ctx, clave, cuerpo)
-        val texto = r["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
-            ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }?.joinToString("") ?: ""
+        if (!IA.hayClave(ctx)) throw ErrorIA("Para leer capturas hace falta tu clave de Gemini (es gratis): cargala en Ajustes → Inteligencia artificial.")
+        /* Primero Gemini y, si falla y cargaste la clave de Poe, Poe */
+        val texto = IA.leerImagen(ctx, com.miplata.kotlin.nucleo.LinkAlojamiento.preguntaCaptura(hoy), jpeg)
         return com.miplata.kotlin.nucleo.LinkAlojamiento.desdeIA(texto)
             ?: throw ErrorIA("No pude leer la captura. Sacala de la pantalla donde se ve el precio y las fechas, y probá de nuevo.")
     }
