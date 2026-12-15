@@ -65,7 +65,7 @@ fun Bienvenida(alImportar: () -> Unit, alEmpezar: (nombre: String, sueldo: Doubl
                             fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = k.texto, textAlign = TextAlign.Center, lineHeight = 38.sp)
                     }
                     Aparece(2, Modifier.fillMaxWidth()) {
-                        Text("a Mi plata", Modifier.fillMaxWidth(), fontSize = 26.sp, fontFamily = Serif, color = k.verde, textAlign = TextAlign.Center)
+                        Text("a Mis cosas", Modifier.fillMaxWidth(), fontSize = 26.sp, fontFamily = Serif, color = k.verde, textAlign = TextAlign.Center)
                     }
                     Aparece(3, Modifier.fillMaxWidth()) {
                         Text("Ordená tu plata, un día a la vez.", Modifier.fillMaxWidth(), fontSize = 17.sp, color = k.suave, textAlign = TextAlign.Center)

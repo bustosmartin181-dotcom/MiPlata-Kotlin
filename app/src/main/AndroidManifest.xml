@@ -48,13 +48,13 @@
             android:excludeFromRecents="true"
             android:taskAffinity="com.miplata.kotlin.ventanita"
             android:windowSoftInputMode="adjustResize" />
-        <receiver android:name=".widget.ReceptorWidgetHoy" android:exported="true" android:label="Mi plata · Hoy">
+        <receiver android:name=".widget.ReceptorWidgetHoy" android:exported="true" android:label="Mis cosas · Hoy">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_hoy" />
         </receiver>
-        <receiver android:name=".widget.ReceptorWidgetVoz" android:exported="true" android:label="Mi plata · Dictar gasto">
+        <receiver android:name=".widget.ReceptorWidgetVoz" android:exported="true" android:label="Mis cosas · Dictar gasto">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

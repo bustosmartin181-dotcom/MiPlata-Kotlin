@@ -52,7 +52,7 @@ fun CharlaEnVivo(S: Estado, alCerrar: () -> Unit) {
     var pidio by remember { mutableStateOf(false) }
     val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         pidio = true; hayPermiso = ok
-        if (!ok) error = "Sin permiso del micrófono no puedo escucharte. Podés darlo en Ajustes del teléfono → Aplicaciones → Mi plata → Permisos."
+        if (!ok) error = "Sin permiso del micrófono no puedo escucharte. Podés darlo en Ajustes del teléfono → Aplicaciones → Mis cosas → Permisos."
     }
 
     val principal = remember { Handler(Looper.getMainLooper()) }

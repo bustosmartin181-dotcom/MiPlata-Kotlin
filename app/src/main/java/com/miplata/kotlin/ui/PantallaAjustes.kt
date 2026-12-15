@@ -244,7 +244,7 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
                 }
                 TextButton(onClick = { com.miplata.kotlin.aviso.EntradasMP.abrirPermiso(ctxE) }) { Text("Desactivar (permiso de notificaciones)") }
             } else {
-                Text("Para que funcione, Android te pide darle a Mi plata el permiso \"Acceso a notificaciones\". Tocá el botón, buscá Mi plata y activalo.", color = k.texto, fontSize = 14.sp)
+                Text("Para que funcione, Android te pide darle a Mi plata el permiso \"Acceso a notificaciones\". Tocá el botón, buscá Mis cosas y activalo.", color = k.texto, fontSize = 14.sp)
                 Button(onClick = { if (!com.miplata.kotlin.aviso.EntradasMP.abrirPermiso(ctxE)) a.avisar("Buscalo en Ajustes del teléfono → Notificaciones → Acceso a notificaciones") }) { Text("Dar permiso") }
             }
         }
