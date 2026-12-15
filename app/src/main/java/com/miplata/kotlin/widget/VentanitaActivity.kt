@@ -50,7 +50,7 @@ class VentanitaActivity : ComponentActivity() {
         almacen = Almacen(applicationContext)
         val dictar = intent.getBooleanExtra("dictar", false)
         val rapido = intent.getBooleanExtra("rapido", false)
-        if (almacen.estado == null) { Toast.makeText(this, "Abrí Mi plata e importá tu copia primero", Toast.LENGTH_LONG).show(); finish(); return }
+        if (almacen.estado == null) { Toast.makeText(this, "Abrí Mis cosas e importá tu copia primero", Toast.LENGTH_LONG).show(); finish(); return }
         setContent {
             val e = almacen.estado!!
             TemaMiPlata(e.color, e.tema) {

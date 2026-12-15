@@ -72,7 +72,7 @@ class WidgetHoy : GlanceAppWidget() {
             verticalAlignment = Alignment.CenterVertically) {
             Column(GlanceModifier.defaultWeight().clickable(abrirApp)) {
                 if (d == null) {
-                    Text("Mi plata", style = TextStyle(color = blanco, fontSize = 18.sp, fontWeight = FontWeight.Bold))
+                    Text("Mis cosas", style = TextStyle(color = blanco, fontSize = 18.sp, fontWeight = FontWeight.Bold))
                     Text("Abrí la app e importá tu copia", style = TextStyle(color = suave, fontSize = 13.sp))
                 } else {
                     Text(if (d.queda < 0) "Te pasaste hoy" else "Te queda hoy", style = TextStyle(color = suave, fontSize = 13.sp))

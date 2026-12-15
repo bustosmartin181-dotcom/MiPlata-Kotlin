@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
     /** Bloqueada con PIN: al abrir, y si estuvo más de un minuto en segundo plano. */
     val bloqueada = mutableStateOf(false)
     /** color y modo (claro/oscuro/auto) del tema elegido */
-    val apariencia = mutableStateOf("verde" to "auto")
+    val apariencia = mutableStateOf("violeta" to "auto")
     /** Se tocó el aviso del taller: abrir la ventanita en modo Taller */
     val pedidoTaller = mutableStateOf(false)
 
@@ -264,7 +264,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
             aviso(if (com.miplata.kotlin.datos.CopiaAutomatica.error(ctx) == null) "Copia automática activada" else "No pude escribir ahí: elegí otro lugar") }
     }
     val pedirNotis = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (!ok) aviso("Sin permiso de notificaciones no te puedo avisar. Activalo en Ajustes del teléfono → Apps → Mi plata.")
+        if (!ok) aviso("Sin permiso de notificaciones no te puedo avisar. Activalo en Ajustes del teléfono → Apps → Mis cosas.")
         vuelta++
     }
     fun asegurarNotis() { if (!AvisoReserva.hayPermiso(ctx) && android.os.Build.VERSION.SDK_INT >= 33) pedirNotis.launch(android.Manifest.permission.POST_NOTIFICATIONS) }

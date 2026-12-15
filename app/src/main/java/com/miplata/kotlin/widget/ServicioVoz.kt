@@ -68,7 +68,7 @@ class ServicioVoz : Service() {
         runCatching {
             ServiceCompat.startForeground(this, 7, aviso(),
                 if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
-        }.onFailure { error("No pude usar el micrófono desde el widget. Abrí Mi plata y probá ahí."); return }
+        }.onFailure { error("No pude usar el micrófono desde el widget. Abrí Mis cosas y probá ahí."); return }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { error("Este teléfono no tiene reconocimiento de voz."); return }
         mano.removeCallbacksAndMessages(null)
         runCatching { oido?.destroy() }
