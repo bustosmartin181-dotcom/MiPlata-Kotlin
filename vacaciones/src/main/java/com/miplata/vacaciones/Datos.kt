@@ -43,6 +43,9 @@ data class Fondo(val aportes: List<Aporte> = DE_FABRICA) {
     }
 }
 
+/** Un gasto que ya hicieron allá ("Día 1 · Jumbo, CLP 38.500"). [pesos] = lo que salió en pesos al anotarlo. */
+data class Anotado(val n: String, val monto: Double, val moneda: String, val pesos: Double, val fecha: String)
+
 class Datos(ctx: Context) {
     private val archivo = File(ctx.filesDir, "viajes.json")
 
@@ -75,6 +78,22 @@ class Datos(ctx: Context) {
     fun guardarFondo(f: Fondo) = cambiar { JsonObject(it + (Fondo.CLAVE to f.aJson())) }
     /** Cambios que vienen de afuera (un link compartido, una captura): la pantalla del viaje los vuelve a leer. */
     fun cambiarYRecargar(f: (JsonObject) -> JsonObject) { cambiar(f); vuelta++ }
+
+    /* ✍️ Lo que ya gastaron en el viaje: se guarda por viaje (destino + fecha de salida), aparte de lo estimado */
+    private fun claveViaje(destino: String, fechaIda: String) = destino.trim().lowercase() + "|" + fechaIda
+    fun anotados(destino: String, fechaIda: String): List<Anotado> =
+        ((crudo["gastado"] as? JsonObject)?.get(claveViaje(destino, fechaIda)) as? JsonArray).orEmpty().mapNotNull { e ->
+            val a = e as? JsonObject ?: return@mapNotNull null
+            fun t(c: String) = (a[c] as? JsonPrimitive)?.contentOrNull ?: ""
+            fun n(c: String) = (a[c] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+            Anotado(t("n"), n("m"), t("mo").ifEmpty { "ARS" }, n("p"), t("f"))
+        }
+    fun guardarAnotados(destino: String, fechaIda: String, lista: List<Anotado>) = cambiar { o ->
+        val todos = (o["gastado"] as? JsonObject) ?: JsonObject(emptyMap())
+        val nuevo = JsonArray(lista.map { JsonObject(mapOf("n" to JsonPrimitive(it.n), "m" to JsonPrimitive(it.monto),
+            "mo" to JsonPrimitive(it.moneda), "p" to JsonPrimitive(it.pesos), "f" to JsonPrimitive(it.fecha))) })
+        JsonObject(o + ("gastado" to JsonObject(todos + (claveViaje(destino, fechaIda) to nuevo))))
+    }
 
     /** Trae los viajes de Mis cosas (el abierto y los otros) y los pone acá. Lo de Mis cosas no se toca. */
     fun traerViajes(deMiPlata: JsonObject) {

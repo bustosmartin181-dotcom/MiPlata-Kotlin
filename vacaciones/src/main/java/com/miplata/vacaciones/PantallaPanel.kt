@@ -1,0 +1,213 @@
+package com.miplata.vacaciones
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.miplata.kotlin.nucleo.Divisas
+import com.miplata.kotlin.nucleo.Fechas
+import com.miplata.kotlin.nucleo.InformeViaje
+import com.miplata.kotlin.nucleo.LinkAlojamiento
+import com.miplata.kotlin.nucleo.PeajesRuta
+import com.miplata.kotlin.nucleo.Ruta
+import com.miplata.kotlin.nucleo.Vacaciones
+import com.miplata.kotlin.ui.LocalColores
+import com.miplata.kotlin.ui.aNumero
+import com.miplata.kotlin.ui.bien
+import com.miplata.kotlin.ui.dinero
+import com.miplata.kotlin.ui.kmTxt
+import com.miplata.kotlin.ui.nivelDe
+
+/* 🏖️ 1 · El panel del viaje: lo primero que ves. Cuenta regresiva, cuánto sale todo, si la plata alcanza
+   y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
+
+/** Las partes del viaje. */
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA }
+
+@Composable
+fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
+                  alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit) {
+    val k = LocalColores.current
+    var menu by remember { mutableStateOf(false) }
+    var borrando by remember { mutableStateOf(false) }
+
+    Cabecera("Mi viaje", derecha = {
+        Box {
+            Text("Mis viajes ▾", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = k.suave,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { menu = true }.padding(8.dp))
+            DropdownMenu(menu, { menu = false }, containerColor = k.tarjeta) {
+                fun nombre(d: String, t: Double) = (if (d.isBlank()) "Viaje nuevo" else Ruta.corto(d).substringBefore(',')) + if (t > 0) " · ${dinero(t)}" else ""
+                DropdownMenuItem({ Text("✓ " + nombre(e.destino, v.total), fontWeight = FontWeight.Bold) }, onClick = { menu = false })
+                e.otrosViajes.forEachIndexed { i, o -> DropdownMenuItem({ Text("    " + nombre(o.destino, o.total)) }, onClick = { menu = false; alCambiarDeViaje(i) }) }
+                HorizontalDivider(color = k.linea)
+                DropdownMenuItem({ Text("＋ Armar otro viaje", color = k.verde, fontWeight = FontWeight.SemiBold) }, onClick = { menu = false; alCambiarDeViaje(null) })
+                if (e.destino.isNotBlank()) DropdownMenuItem({ Text("⧉ Copiar este (para comparar)") }, onClick = { menu = false; alCambiarDeViaje(Vacaciones.COPIAR) })
+                if (e.destino.isNotBlank()) DropdownMenuItem({ Text("🗑️ Borrar este viaje", color = k.rojo) }, onClick = { menu = false; borrando = true })
+            }
+        }
+    })
+
+    if (e.destino.isBlank()) { SinViaje { ir(Parte.DESTINO) }; return }
+
+    Heroe(e, v) { ir(Parte.DESTINO) }
+    Spacer(Modifier.height(12.dp))
+    FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) }
+    Spacer(Modifier.height(12.dp))
+
+    val viajeT = v.rubros.filter { it.viaje != null }.sumOf { v.totalRubro(it) }
+    val alojT = v.rubros.filter { it.n == ALOJ }.sumOf { v.totalRubro(it) }
+    val gastosT = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) }
+    val sobra = fondo - v.total
+    val nivel = nivelDe(v)
+    val (pIda, pVuelta) = PeajesRuta.cantidad(v.peajesDelCamino.orEmpty())
+    val faltaColor = k.naranja
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+            if (e.enAuto) Mosaico("🗺️", Color(0xFF3B82F6), "La ruta",
+                if (e.kmIda <= 0) "Medila" else if (viajeT > 0) dinero(viajeT) else "—",
+                when {
+                    e.calculando -> "Midiendo el camino…"
+                    e.kmIda <= 0 -> "Tocá y la mido sola"
+                    else -> "${kmTxt(Math.round(e.kmIda * if (e.idaYVuelta) 2 else 1).toDouble())} km" +
+                        if (pIda + pVuelta > 0 && v.peajesDeLista) " · ${pIda + (if (e.idaYVuelta) pVuelta else 0)} peajes" else ""
+                }, Modifier.weight(1f).fillMaxHeight(), colorMonto = if (e.kmIda <= 0) faltaColor else k.texto) { ir(Parte.RUTA) }
+            else Mosaico("✈️", Color(0xFF3B82F6), "El viaje", if (aNumero(e.pasajes) > 0) dinero(aNumero(e.pasajes)) else "Cargalo",
+                "pasajes en avión", Modifier.weight(1f).fillMaxHeight(), colorMonto = if (aNumero(e.pasajes) > 0) k.texto else faltaColor) { ir(Parte.RUTA) }
+            val nombreAloj = LinkAlojamiento.partes(e.nombreAloj).first.ifBlank { if (e.linkAloj.isNotBlank()) "En ${LinkAlojamiento.sitio(e.linkAloj).nombre}" else "" }
+            Mosaico("🏠", Color(0xFFF59E0B), "Alojamiento", if (alojT > 0) dinero(alojT) else "Falta",
+                listOf(nombreAloj.ifBlank { "Pegá el link o una captura" }, "${e.dias} n").joinToString(" · "),
+                Modifier.weight(1f).fillMaxHeight(), colorMonto = if (alojT > 0) k.texto else faltaColor,
+                listo = e.linkAloj.isNotBlank() && alojT > 0) { ir(Parte.ALOJAMIENTO) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+            Mosaico("🧾", Color(0xFFD946EF), "Gastos allá", if (gastosT > 0) dinero(gastosT) else "Elegí",
+                if (gastosT > 0) (nivel?.let { "${it.icono} ${it.nombre} · " } ?: "") + "${v.diasViaje} días" else "¿Cómo quieren gastar?",
+                Modifier.weight(1f).fillMaxHeight(), colorMonto = if (gastosT > 0) k.texto else faltaColor) { ir(Parte.GASTOS) }
+            Mosaico("💰", Color(0xFF10B981), "La plata",
+                when { fondo <= 0 -> "Cargala"; sobra >= 0 -> "+" + dinero(sobra); else -> "−" + dinero(-sobra) },
+                when { fondo <= 0 -> "¿quién pone cuánto?"; sobra >= 0 -> "te sobra"; else -> "falta juntar" },
+                Modifier.weight(1f).fillMaxHeight(),
+                colorMonto = when { fondo <= 0 -> faltaColor; sobra >= 0 -> k.bien; else -> k.rojo }) { ir(Parte.PLATA) }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Compartir(v, e.hoy) { ir(Parte.ALOJAMIENTO) }
+
+    if (borrando) AlertDialog(onDismissRequest = { borrando = false }, containerColor = k.tarjeta,
+        title = { Text("¿Borrar el viaje a ${Ruta.corto(e.destino)}?", fontWeight = FontWeight.Bold) },
+        text = { Text(if (e.otrosViajes.isEmpty()) "Queda la hoja en blanco para armar otro." else "Se abre el siguiente viaje que tenés guardado.") },
+        confirmButton = { TextButton(onClick = { borrando = false; alBorrar() }) { Text("Borrar", color = k.rojo) } },
+        dismissButton = { TextButton(onClick = { borrando = false }) { Text("No") } })
+}
+
+/** La tarjeta grande del atardecer: de dónde a dónde, cuánto falta, las fechas y el total. Tocándola se cambian destino y fechas. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Heroe(e: EstadoViaje, v: Vacaciones, alTocar: () -> Unit) {
+    val blanco = Color.White
+    val faltan = v.diasHasta(e.hoy)
+    val bandera = Divisas.MONEDAS.firstOrNull { it.codigo == e.moneda && e.moneda != "USD" && e.moneda != "ARS" }?.bandera ?: ""
+    val chips = listOfNotNull(
+        if (v.fechaVuelta.isNotEmpty()) "${Fechas.diaYMes(e.fechaIda)} → ${Fechas.diaYMes(v.fechaVuelta)}" else "Sin fecha",
+        "${e.dias} noche${if (e.dias > 1) "s" else ""}",
+        if (v.nochesPaso > 0) "+${v.nochesPaso} en ruta" else null,
+        if (e.enAuto) "🚗 en auto" else "✈️ en avión",
+        if (e.conMascota) "🐶" else null)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).atardecer().clickable(onClick = alTocar).padding(20.dp)) {
+        Text("${Ruta.corto(e.desde.ifBlank { Vacaciones.DESDE_FABRICA }).substringBefore(',')} → ${Ruta.corto(e.destino).substringBefore(',')} $bandera".trim(),
+            color = blanco, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(when {
+            faltan == null -> "¿Cuándo\nsalen?"
+            faltan > 1 -> "Faltan\n$faltan días"
+            faltan == 1 -> "¡Mañana\nsalen!"
+            faltan == 0 -> "¡Hoy\nsalen!"
+            -faltan < v.diasViaje -> "¡Buen\nviaje!"
+            else -> "Ya\nvolvieron"
+        }, color = blanco, fontSize = 38.sp, lineHeight = 40.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            chips.forEach { Text(it, color = blanco, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(blanco.copy(alpha = 0.22f)).padding(horizontal = 10.dp, vertical = 4.dp)) }
+        }
+        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.Bottom) {
+            Text(if (v.total > 0) dinero(v.total) else "$ —", color = blanco, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            Text("  todo el viaje", color = blanco.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 5.dp))
+        }
+    }
+}
+
+/** El fondo en una línea: cuánto juntaron, si alcanza y la barrita. */
+@Composable
+private fun FondoCorto(total: Double, fondo: Double, aportes: Int, alTocar: () -> Unit) {
+    val k = LocalColores.current
+    val sobra = fondo - total
+    Caja(relleno = 12.dp, alTocar = alTocar) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("💰 Fondo del viaje ", fontSize = 14.sp, color = k.suave)
+            Text(dinero(fondo), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = k.texto, modifier = Modifier.weight(1f))
+            Text(when { fondo <= 0 -> "cargalo ›"; sobra >= 0 -> "✓ alcanza"; else -> "falta" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                color = when { fondo <= 0 -> k.naranja; sobra >= 0 -> k.bien; else -> k.rojo })
+        }
+        Barra(if (total > 0) (fondo / total).toFloat() else if (fondo > 0) 1f else 0f, if (sobra >= 0) k.bien else k.naranja)
+        Row {
+            Text(if (sobra >= 0) "Te sobran " else "Faltan ", fontSize = 12.5.sp, color = k.suave)
+            Text(dinero(Math.abs(sobra)), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (sobra >= 0) k.bien else k.rojo, modifier = Modifier.weight(1f))
+            Text("$aportes aporte${if (aportes != 1) "s" else ""}", fontSize = 12.5.sp, color = k.suave)
+        }
+    }
+}
+
+/** Todavía no hay viaje: una invitación a armarlo. */
+@Composable
+private fun SinViaje(alEmpezar: () -> Unit) {
+    val k = LocalColores.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).atardecer().padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("🏖️", fontSize = 40.sp)
+        Text("¿A dónde van\nestas vacaciones?", color = Color.White, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.Black)
+        Text("Pegá el link del alojamiento o escribí el destino: la ruta, la nafta, los peajes y el cambio salen solos.",
+            color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp)
+        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).clickable(onClick = alEmpezar).padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Text("Armar el viaje →", color = Color(0xFFC2409A), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Text("Tus viajes de Mis cosas se traen solos la primera vez. Si no aparecen, andá a Ajustes → Traer de nuevo mis viajes.",
+        fontSize = 12.5.sp, color = k.suave)
+}
+
+/** 📤 Mandar ESTE viaje por WhatsApp (el informe completo). Si falta el precio del alojamiento, avisa antes. */
+@Composable
+fun Compartir(v: Vacaciones, hoy: String, alCargarAlojamiento: () -> Unit) {
+    val k = LocalColores.current
+    val ctx = LocalContext.current
+    var preguntar by remember { mutableStateOf<Boolean?>(null) }
+    val faltaAloj = (v.alojamiento?.monto ?: 0.0) <= 0
+    fun mandar(porWhatsApp: Boolean) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, InformeViaje.texto(v, hoy))
+        if (porWhatsApp) i.setPackage("com.whatsapp")
+        runCatching { ctx.startActivity(if (porWhatsApp) i else Intent.createChooser(i, "Compartir el viaje")) }.onFailure { if (porWhatsApp) mandar(false) }
+    }
+    fun tocar(porWhatsApp: Boolean) { if (faltaAloj) preguntar = porWhatsApp else mandar(porWhatsApp) }
+    BotonWhatsApp(habilitado = v.destino.isNotBlank()) { tocar(true) }
+    Text("o compartirlo por otro lado", fontSize = 13.sp, color = k.suave, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.fillMaxWidth().clickable { tocar(false) }.padding(vertical = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    preguntar?.let { porWhatsApp ->
+        AlertDialog(onDismissRequest = { preguntar = null }, containerColor = k.tarjeta,
+            title = { Text("🏠 Falta el precio del alojamiento", fontWeight = FontWeight.Bold) },
+            text = { Text("Si lo mandás así, el total no incluye el alojamiento. Cargalo antes y el informe sale completo.") },
+            confirmButton = { TextButton(onClick = { preguntar = null; alCargarAlojamiento() }) { Text("Cargarlo") } },
+            dismissButton = { TextButton(onClick = { preguntar = null; mandar(porWhatsApp) }) { Text("Mandar igual") } })
+    }
+}
