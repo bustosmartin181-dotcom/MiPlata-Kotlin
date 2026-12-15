@@ -23,7 +23,7 @@ object Secciones {
             bloques = setOf("plan.sueldo", "plan.aguinaldo"), accesos = setOf("sueldo")),
         Seccion("planes", "Mis planes", "Compras grandes que pagás de a poco", bloques = setOf("plan.planes"), accesos = setOf("planes")),
         Seccion("metas", "Metas de ahorro", "Plata que juntás para algo", bloques = setOf("plan.metas")),
-        Seccion("vacaciones", "Vacaciones", "El viaje por pasos con ruta, nafta y gastos", bloques = setOf("plan.vacaciones")),
+        Seccion("vacaciones", "Vacaciones", "El panel del viaje: ruta, nafta, gastos y cambio de divisas", bloques = setOf("plan.vacaciones")),
         Seccion("medeben", "Me deben y cobrar", "Lo que te tienen que devolver", bloques = setOf("hoy.medeben"), accesos = setOf("cobrar")),
         Seccion("taller", "Compras del taller", "Desayuno y merienda de los muchachos"),
         Seccion("mp", "Mercado Pago", "Abrir MP y reajustar con capturas", accesos = setOf("mp", "reajuste")),

@@ -9,7 +9,9 @@ import kotlinx.serialization.json.*
 
 /** Un rubro de las vacaciones. porDia = el monto se multiplica por la cantidad de días.
     viaje = este rubro es el viaje (auto o avión); si es en auto, el monto sale de la calculadora de nafta. */
-data class Rubro(val n: String, val monto: Double, val porDia: Boolean, val viaje: Viaje? = null)
+data class Rubro(val n: String, val monto: Double, val porDia: Boolean, val viaje: Viaje? = null,
+    /** true = el monto está en la moneda de allá (ej. pesos chilenos) y se pasa a pesos con el cambio guardado. */
+    val extranjera: Boolean = false)
 
 /** Cómo viajás. Avión: ponés el monto de los pasajes. Auto: km, cuánto rinde y el precio del litro. */
 data class Viaje(
@@ -59,7 +61,16 @@ data class Vacaciones(
     val fuera: Boolean = false,        // el destino queda fuera de Argentina (frontera, otra moneda)
     val cadaHoras: Double = ViajeRuta.DESCANSO_HORAS,       // cada cuántas horas parar a descansar
     val paradas: List<ViajeRuta.Parada> = emptyList(),      // dónde parar a descansar (ida)
+    /* 💱 La plata de allá */
+    val moneda: String = "ARS",        // la moneda del destino ("CLP", "BRL"...). ARS = viaje por Argentina
+    val cambio: Double = 0.0,          // cuántos pesos argentinos (oficial, sin impuestos) vale 1 unidad de esa moneda
+    val dolar: Double = 0.0,           // el dólar oficial del día en que se guardó el cambio
+    val conTarjeta: Boolean = true,    // true = lo de allá se paga con tarjeta en pesos (suma el 30%); false = con dólares propios
 ) {
+    /** ¿Hay gastos en otra moneda y un cambio para pasarlos a pesos? */
+    val usaOtraMoneda: Boolean get() = moneda != "ARS"
+    /** Por cuánto se multiplica 1 unidad de la moneda de allá para tenerla en pesos, con impuestos si va con tarjeta. */
+    val factorMoneda: Double get() = if (!usaOtraMoneda || cambio <= 0) 1.0 else cambio * (if (conTarjeta) 1 + Divisas.PERCEPCION else 1.0)
     /** El viaje (auto o avión), si está cargado. */
     val viaje: Viaje? get() = rubros.firstOrNull { it.viaje != null }?.viaje
     val enAuto: Boolean get() = viaje?.medio != Viaje.AVION
@@ -77,6 +88,12 @@ data class Vacaciones(
         if (!ida.isAfter(h)) null else java.time.temporal.ChronoUnit.MONTHS.between(h.withDayOfMonth(1), ida.withDayOfMonth(1)).toInt().coerceAtLeast(1)
     }.getOrNull()
 
+    /** Días que faltan para salir (0 = hoy). null = sin fecha o ya salieron. */
+    fun diasHasta(hoy: String): Int? = runCatching {
+        val d = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(hoy), java.time.LocalDate.parse(fechaIda)).toInt()
+        d.takeIf { it >= 0 }
+    }.getOrNull()
+
     /** El día que volvés (la noche de la última noche + 1): ida + días. "" si no hay fecha. */
     val fechaVuelta: String get() = runCatching { java.time.LocalDate.parse(fechaIda).plusDays(dias.toLong()).toString() }.getOrDefault("")
 
@@ -85,7 +102,8 @@ data class Vacaciones(
 
     fun totalRubro(r: Rubro): Double {
         val enAuto = r.viaje?.takeIf { it.medio == Viaje.AUTO && it.listoAuto }
-        return when {
+        val f = if (r.extranjera && r.viaje == null) factorMoneda else 1.0
+        return f * when {
         enAuto != null -> enAuto.costoAuto
         /* la comida también cuenta los días en la ruta */
         r.porDia && r.n.trim().startsWith("Comida", ignoreCase = true) -> r.monto * diasViaje
@@ -130,9 +148,11 @@ data class Vacaciones(
         "etapas" to JsonArray(etapas.map { JsonPrimitive(it) }),
         "huecos" to JsonArray(huecos.map { JsonObject(mapOf("a" to num(it.desdeKm), "b" to num(it.hastaKm), "l" to JsonPrimitive(it.lugar))) }),
         "cada" to num(cadaHoras),
+        "mon" to JsonPrimitive(moneda), "cambio" to num(cambio), "dolar" to num(dolar), "tarj" to JsonPrimitive(conTarjeta),
         "paradas" to JsonArray(paradas.map { JsonObject(mapOf("d" to JsonPrimitive(it.dia), "k" to num(it.km), "l" to JsonPrimitive(it.lugar), "c" to num(it.cargar))) }),
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
+            if (r.extranjera) put("x", JsonPrimitive(true))
             r.viaje?.let { put("viaje", it.aJson()) }
         }) }),
     ))
@@ -150,7 +170,7 @@ data class Vacaciones(
 
         fun desde(o: JsonObject?): Vacaciones {
             val v = o?.get(CLAVE) as? JsonObject ?: return Vacaciones()
-            val rubros = v.lista("rubros").map { Rubro(it["n"].texto() ?: "", it["m"].num(), it["d"].verdadero(), (it["viaje"] as? JsonObject)?.let { j -> Viaje.desde(j) }) }
+            val rubros = v.lista("rubros").map { Rubro(it["n"].texto() ?: "", it["m"].num(), it["d"].verdadero(), (it["viaje"] as? JsonObject)?.let { j -> Viaje.desde(j) }, it["x"].verdadero()) }
             /* simulaciones guardadas antes de la calculadora: el rubro que dice "viaje" pasa a ser el viaje */
             val conViaje = if (rubros.any { it.viaje != null }) rubros else {
                 val i = rubros.indexOfFirst { it.n == "Viaje (ida y vuelta)" }   // el nombre de fábrica de antes
@@ -172,6 +192,8 @@ data class Vacaciones(
                 huecos = v.lista("huecos").map { ViajeRuta.Hueco(it["a"].num(), it["b"].num(), it["l"].texto() ?: "") },
                 cadaHoras = v["cada"].num().takeIf { it in 1.0..4.0 } ?: ViajeRuta.DESCANSO_HORAS,
                 paradas = v.lista("paradas").map { ViajeRuta.Parada(it["d"].num().toInt(), it["k"].num(), it["l"].texto() ?: "", it["c"].num()) },
+                moneda = v["mon"].texto()?.takeIf { it.length == 3 } ?: "ARS", cambio = v["cambio"].num(), dolar = v["dolar"].num(),
+                conTarjeta = (v["tarj"] as? JsonPrimitive)?.booleanOrNull != false,
             )
         }
     }
