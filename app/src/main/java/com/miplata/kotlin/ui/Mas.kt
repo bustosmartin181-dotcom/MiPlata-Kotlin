@@ -67,6 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.7" to listOf("📦 Ícono nuevo de Mis cosas: una caja violeta con tus cosas. Los widgets, el PIN y la bienvenida ya dicen Mis cosas",
+        "💜 Color nuevo por defecto: violeta (lo cambiás cuando quieras en Ajustes → Apariencia)"),
     "13.6" to listOf("🏷️ La app ahora se llama \"Mis cosas\" en el teléfono. La parte de la plata sigue siendo Mi plata",
         "🗜️ Modo compacto (Ajustes → Apariencia): todo un poco más chico y con menos espacio, entra más en la pantalla",
         "🧩 Secciones de la app (Ajustes): apagá lo que no usás (Mi sueldo, Vacaciones, Taller, Mercado Pago…) y desaparece de Hoy, Plan y Accesos rápidos. No se borra nada",

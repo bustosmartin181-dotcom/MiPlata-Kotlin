@@ -59,7 +59,7 @@ fun Bienvenida(alImportar: () -> Unit, alEmpezar: (nombre: String, sueldo: Doubl
             Spacer(Modifier.height((if (p == 0 || p == 5) 40.dp else 16.dp) + (if (enDemo && Demo.conFrases) 64.dp else 0.dp)))   // que la frase de la demo no tape el título
             when (p) {
                 0 -> {
-                    Aparece(0, Modifier.align(Alignment.CenterHorizontally)) { Text("💰", fontSize = 64.sp) }
+                    Aparece(0, Modifier.align(Alignment.CenterHorizontally)) { Text("📦", fontSize = 64.sp) }
                     Aparece(1, Modifier.fillMaxWidth()) {
                         Text("Bienvenido" + (if (nombre.isNotBlank()) ",\n${nombre.trim()}" else ""), Modifier.fillMaxWidth(),
                             fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = k.texto, textAlign = TextAlign.Center, lineHeight = 38.sp)

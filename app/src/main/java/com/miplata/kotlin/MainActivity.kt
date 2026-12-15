@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
     /** Bloqueada con PIN: al abrir, y si estuvo más de un minuto en segundo plano. */
     val bloqueada = mutableStateOf(false)
     /** color y modo (claro/oscuro/auto) del tema elegido */
-    val apariencia = mutableStateOf("verde" to "auto")
+    val apariencia = mutableStateOf("violeta" to "auto")
     /** Se tocó el aviso del taller: abrir la ventanita en modo Taller */
     val pedidoTaller = mutableStateOf(false)
 
