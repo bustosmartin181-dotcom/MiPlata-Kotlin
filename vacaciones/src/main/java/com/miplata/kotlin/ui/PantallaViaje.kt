@@ -1,6 +1,7 @@
 package com.miplata.kotlin.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -663,6 +664,40 @@ fun PantallaViaje(crudo: kotlinx.serialization.json.JsonObject?, fondo: Double,
                 avisoIA?.let { Text(it, fontSize = 13.sp, color = k.rojo) }
                 notaIA?.let { Text(it, fontSize = 12.sp, color = k.naranja) }
 
+                /* 💡 ¿Cuánto gastar allá? Tres formas de vivir el viaje: tocás una y completa comida y salidas por día */
+                val guia = GuiaGastos.para(moneda)
+                if (guia.isNotEmpty()) Tarjeta {
+                    Text("💡 ¿CÓMO QUIEREN GASTAR ALLÁ?", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = k.suave)
+                    val elegido = nivelDe(v)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        guia.forEach { n ->
+                            val on = n == elegido
+                            val forma = RoundedCornerShape(18.dp)
+                            Column(Modifier.weight(1f).clip(forma).background(if (on) k.verde.copy(alpha = 0.16f) else k.fondo)
+                                .border(if (on) 2.dp else 1.dp, if (on) k.verde else k.linea, forma)
+                                .clickable {
+                                    /* sin el cambio de hoy, los gastos de allá se cargan en su moneda (así no hace falta convertir) */
+                                    if (!alla && v.factorMoneda <= 1.0) gastosAlla = true
+                                    val enAlla = gastosAlla && moneda != "ARS"
+                                    fun poner(x: Double) = textoMonto(if (enAlla) x else Math.round(x * v.factorMoneda).toDouble())
+                                    comida = poner(n.comida); salidas = poner(n.salidas)
+                                }.padding(vertical = 12.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(n.icono, fontSize = 24.sp)
+                                Text(n.nombre, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = k.texto, maxLines = 1)
+                                Text(if (v.cambio > 0) dinero((n.comida + n.salidas) * v.factorMoneda) else montoMoneda(n.comida + n.salidas, moneda),
+                                    fontSize = 12.sp, color = if (on) k.verde else k.suave, fontWeight = FontWeight.SemiBold)
+                                Text("por día", fontSize = 10.sp, color = k.suave)
+                            }
+                        }
+                    }
+                    (elegido ?: guia[1]).let { n ->
+                        Text("${n.icono} ${n.nombre}: ${n.detalle}. Comida ${montoMoneda(n.comida, moneda)} + salidas ${montoMoneda(n.salidas, moneda)} por día, para 2.",
+                            fontSize = 12.sp, color = k.suave)
+                    }
+                    Text(GuiaGastos.FUENTE + " Después podés cambiar los montos a mano.", fontSize = 11.sp, color = k.suave)
+                }
+
                 /* 💱 en qué moneda cargás lo de allá y cómo lo pagás */
                 Tarjeta {
                     Text("💱 LA PLATA DE ALLÁ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = k.suave)
@@ -708,21 +743,6 @@ fun PantallaViaje(crudo: kotlinx.serialization.json.JsonObject?, fondo: Double,
                     if (v.nochesPaso > 0) {
                         CampoMonto(nochePaso, { nochePaso = it }, "🛏️ Dormir en el camino (por noche)")
                         Text("${v.nochesPaso} noche${if (v.nochesPaso > 1) "s" else ""} de paso = ${dinero(v.totalNochesPaso)}", fontSize = 12.sp, color = k.suave)
-                    }
-                    val guia = GuiaGastos.para(moneda)
-                    if (guia.isNotEmpty() && v.cambio > 0) {
-                        Text("💡 ¿No sabés cuánto se gasta allá? Tocá una opción:", fontSize = 13.sp, color = k.texto, fontWeight = FontWeight.SemiBold)
-                        guia.forEach { n ->
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.fondo).clickable {
-                                /* si los gastos se cargan en pesos argentinos, la guía se pasa al cambio de hoy */
-                                fun poner(x: Double) = textoMonto(if (alla) x else Math.round(x * v.factorMoneda).toDouble())
-                                comida = poner(n.comida); salidas = poner(n.salidas)
-                            }.padding(12.dp)) {
-                                Text("${n.icono} ${n.nombre} · ${dinero((n.comida + n.salidas) * v.factorMoneda)} por día", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = k.texto)
-                                Text("${n.detalle}. Comida ${montoMoneda(n.comida, moneda)} + salidas ${montoMoneda(n.salidas, moneda)}.", fontSize = 12.sp, color = k.suave)
-                            }
-                        }
-                        Text(GuiaGastos.FUENTE, fontSize = 11.sp, color = k.suave)
                     }
                     CampoMonto(comida, { comida = it }, "🍽️ Comida para 2 (por día)", prefijo = simbolo)
                     Text("${v.diasViaje} días = ${dinero(enPesos(aNumero(comida) * v.diasViaje))}" + v.entreParentesis(sinPesos(aNumero(comida) * v.diasViaje)), fontSize = 12.sp, color = k.suave)
