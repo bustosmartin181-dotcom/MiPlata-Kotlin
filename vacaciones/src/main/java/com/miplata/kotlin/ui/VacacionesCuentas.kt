@@ -27,7 +27,7 @@ internal fun dolaresTxt(n: Double): String =
 
 /** El nivel de la guía (Cuidando, Normal, Dándose gustos) que coincide con la comida y las salidas cargadas. null = ninguno. */
 internal fun nivelDe(v: Vacaciones): com.miplata.kotlin.nucleo.GuiaGastos.Nivel? {
-    val guia = com.miplata.kotlin.nucleo.GuiaGastos.para(v.moneda)
+    val guia = v.guiaGastos
     if (guia.isEmpty()) return null
     val c = v.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith("Comida", true) } ?: return null
     val s = v.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith("Salidas", true) } ?: return null

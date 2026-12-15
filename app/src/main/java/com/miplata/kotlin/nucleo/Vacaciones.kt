@@ -95,7 +95,14 @@ data class Vacaciones(
     val nombreAloj: String = "",
     val alojLat: Double = 0.0, val alojLon: Double = 0.0,
     val alojBuscado: Boolean = false,  // ya se buscó dónde queda (para no abrir la página cada vez)
+    /** Tarifas de peajes corregidas a mano o por Gemini (nombre de la plaza → monto en su moneda). Pisan las de la lista. */
+    val tarifas: Map<String, Double> = emptyMap(),
+    /** La guía Cuidando / Normal / Dándose gustos corregida para este viaje (en [guiaMoneda]). Vacía = la de la app. */
+    val guia: List<GuiaGastos.Nivel> = emptyList(), val guiaMoneda: String = "",
 ) {
+    /** La guía de gastos de este viaje: la corregida, o la de la app para esa moneda. */
+    val guiaGastos: List<GuiaGastos.Nivel> get() = guia.takeIf { it.isNotEmpty() && guiaMoneda == moneda } ?: GuiaGastos.para(moneda)
+
     /** ¿Hay gastos en otra moneda y un cambio para pasarlos a pesos? */
     val usaOtraMoneda: Boolean get() = moneda != "ARS"
     /** Por cuánto se multiplica 1 unidad de la moneda de allá para tenerla en pesos, con impuestos si va con tarjeta. */
@@ -170,7 +177,10 @@ data class Vacaciones(
     /** La bencina de allá en pesos. Si falta su precio o el cambio, se calcula con el litro de acá (para no dejarla en cero). */
     val naftaAfuera: Double get() = Math.round(litrosAfuera * (litroAfueraEnPesos.takeIf { it > 0 } ?: viaje?.precioLitro ?: 0.0)).toDouble()
     /** La lista de peajes del camino, si la app la tiene (si no, null y se usan los cargados a mano). */
-    val peajesDelCamino: List<PeajesRuta.Peaje>? get() = viaje?.takeIf { it.medio == Viaje.AUTO }?.let {
+    val peajesDelCamino: List<PeajesRuta.Peaje>? get() = peajesDeFabrica?.map { p ->
+        tarifas[p.nombre]?.takeIf { it >= 0 }?.let { p.copy(monto = it, sinPrecio = false) } ?: p }
+    /** Los peajes del camino con las tarifas de la app (sin las corregidas). */
+    val peajesDeFabrica: List<PeajesRuta.Peaje>? get() = viaje?.takeIf { it.medio == Viaje.AUTO }?.let {
         if (fuera) PeajesRuta.para(it.frontera, destLat, destLon, it.peajesRuta)
         else PeajesRuta.deRuta(it.peajesRuta.filter { n -> PeajesArgentina.buscar(n) != null }).ifEmpty { null } }
     /** ¿Los peajes salen de la lista? */
@@ -288,6 +298,9 @@ data class Vacaciones(
         "mon" to JsonPrimitive(moneda), "cambio" to num(cambio), "dolar" to num(dolar), "tarj" to JsonPrimitive(conTarjeta),
         "aLink" to JsonPrimitive(linkAloj), "aNom" to JsonPrimitive(nombreAloj), "aLat" to num(alojLat), "aLon" to num(alojLon),
         "aBus" to JsonPrimitive(alojBuscado),
+        "tp" to JsonObject(tarifas.mapValues { num(it.value) }),
+        "gu" to JsonObject(mapOf("m" to JsonPrimitive(guiaMoneda), "n" to JsonArray(guia.map { n -> JsonObject(mapOf(
+            "i" to JsonPrimitive(n.icono), "n" to JsonPrimitive(n.nombre), "c" to num(n.comida), "s" to num(n.salidas), "d" to JsonPrimitive(n.detalle))) }))),
         "paradas" to JsonArray(paradas.map { JsonObject(mapOf("d" to JsonPrimitive(it.dia), "k" to num(it.km), "l" to JsonPrimitive(it.lugar), "c" to num(it.cargar))) }),
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
@@ -410,6 +423,9 @@ data class Vacaciones(
                 conTarjeta = (v["tarj"] as? JsonPrimitive)?.booleanOrNull != false,
                 linkAloj = v["aLink"].texto() ?: "", nombreAloj = v["aNom"].texto() ?: "",
                 alojLat = v["aLat"].num(), alojLon = v["aLon"].num(), alojBuscado = v["aBus"].verdadero(),
+                tarifas = (v["tp"] as? JsonObject)?.mapNotNull { (k, x) -> (x as? JsonPrimitive)?.doubleOrNull?.takeIf { it >= 0 }?.let { k to it } }?.toMap().orEmpty(),
+                guia = (v["gu"] as? JsonObject)?.lista("n")?.map { GuiaGastos.Nivel(it["i"].texto() ?: "", it["n"].texto() ?: "", it["c"].num(), it["s"].num(), it["d"].texto() ?: "") }.orEmpty(),
+                guiaMoneda = ((v["gu"] as? JsonObject)?.get("m")).texto() ?: "",
             )
         }
     }

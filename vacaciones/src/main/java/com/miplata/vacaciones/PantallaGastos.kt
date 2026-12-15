@@ -30,7 +30,7 @@ import com.miplata.kotlin.ui.pesosCentavos
 @Composable
 fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAnotar: (List<Anotado>) -> Unit, alVolver: () -> Unit) {
     val k = LocalColores.current
-    val guia = GuiaGastos.para(e.moneda)
+    val guia = v.guiaGastos.takeIf { v.moneda == e.moneda } ?: GuiaGastos.para(e.moneda)
     val elegido = nivelDe(v)
     val mon = Divisas.moneda(e.moneda)
     var anotando by remember { mutableStateOf<Int?>(null) }   // índice; -1 = uno nuevo
@@ -47,7 +47,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
                 }
             }
             Text((elegido ?: guia[1]).let { "${it.icono} ${it.nombre}: ${it.detalle}." }, fontSize = 12.5.sp, color = k.suave)
-            Text(GuiaGastos.FUENTE, fontSize = 11.sp, color = k.suave)
+            Text(if (v.guia.isNotEmpty()) "Montos corregidos con Gemini, para 2 personas por día." else GuiaGastos.FUENTE, fontSize = 11.sp, color = k.suave)
         } else Caja {
             Etiqueta("💡 Cuánto gastar allá")
             Text(if (e.destino.isBlank()) "Primero elegí a dónde van." else "Para ${mon.nombre.lowercase()} todavía no tengo guía. Buscá precios con la IA o cargalos a mano abajo.",

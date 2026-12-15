@@ -38,10 +38,11 @@ enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
-                  alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit) {
+                  alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit, alImportar: (Vacaciones) -> Unit = {}) {
     val k = LocalColores.current
     var menu by remember { mutableStateOf(false) }
     var borrando by remember { mutableStateOf(false) }
+    var gemini by remember { mutableStateOf<Boolean?>(null) }   // true = exportar, false = importar
 
     Cabecera("Mi viaje", derecha = {
         Box {
@@ -54,7 +55,18 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 HorizontalDivider(color = k.linea)
                 DropdownMenuItem({ Text("＋ Armar otro viaje", color = k.verde, fontWeight = FontWeight.SemiBold) }, onClick = { menu = false; alCambiarDeViaje(null) })
                 if (e.destino.isNotBlank()) DropdownMenuItem({ Text("⧉ Copiar este (para comparar)") }, onClick = { menu = false; alCambiarDeViaje(Vacaciones.COPIAR) })
+                if (e.destino.isNotBlank()) {
+                    HorizontalDivider(color = k.linea)
+                    DropdownMenuItem({ Text("🤖 Actualizar precios con Gemini") }, onClick = { menu = false; gemini = true })
+                    DropdownMenuItem({ Text("📥 Traer lo de Gemini") }, onClick = { menu = false; gemini = false })
+                    HorizontalDivider(color = k.linea)
+                }
                 if (e.destino.isNotBlank()) DropdownMenuItem({ Text("🗑️ Borrar este viaje", color = k.rojo) }, onClick = { menu = false; borrando = true })
+            }
+            when (gemini) {
+                true -> DialogoExportarGemini(v) { gemini = null }
+                false -> DialogoImportarGemini(v, alCerrar = { gemini = null }, alAplicar = { gemini = null; alImportar(it) })
+                null -> {}
             }
         }
     })

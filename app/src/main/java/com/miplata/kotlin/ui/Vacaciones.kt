@@ -215,7 +215,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             cadaHoras = cadaHoras, paradas = if (enAuto) descansos else emptyList(),
             moneda = moneda, cambio = cot?.pesos(moneda)?.takeIf { it > 0 } ?: g.cambio.takeIf { moneda == g.moneda } ?: 0.0,
             dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta,
-            linkAloj = linkAloj, nombreAloj = nombreAloj, alojLat = alojLat, alojLon = alojLon, alojBuscado = alojBuscado)
+            linkAloj = linkAloj, nombreAloj = nombreAloj, alojLat = alojLat, alojLon = alojLon, alojBuscado = alojBuscado, tarifas = g.tarifas, guia = g.guia, guiaMoneda = g.guiaMoneda)
     }
     val v = armar()
     /** Un monto de los gastos de allá pasado a pesos (con el 30% si va con tarjeta). */
