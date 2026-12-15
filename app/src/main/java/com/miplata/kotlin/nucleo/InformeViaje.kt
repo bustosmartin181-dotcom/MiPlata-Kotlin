@@ -53,7 +53,8 @@ object InformeViaje {
         /* 🏡 alojamiento */
         v.alojamiento?.takeIf { it.monto > 0 }?.let { a ->
             val mon = a.moneda.ifEmpty { if (a.extranjera) v.moneda else "ARS" }
-            appendLine("🏡 *Alojamiento*" + (if (v.nombreAloj.isNotBlank()) ": ${v.nombreAloj}" else ""))
+            val nom = LinkAlojamiento.limpiarNombre(v.nombreAloj)
+            appendLine("🏡 *Alojamiento*" + (if (nom.isNotBlank()) ": $nom" else ""))
             appendLine("${moneda(a.monto, mon)} la noche × ${v.dias} = ${pesos(v.totalRubro(a))}${dol(sin.totalRubro(a))}")
             if (v.linkAloj.isNotBlank()) appendLine(v.linkAloj)
             appendLine()
