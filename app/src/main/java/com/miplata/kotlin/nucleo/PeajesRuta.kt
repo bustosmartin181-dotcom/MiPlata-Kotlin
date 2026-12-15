@@ -25,6 +25,8 @@ object PeajesRuta {
 
     /** Fecha de los precios que están en la lista (para mostrarla siempre al lado). */
     const val FECHA_PRECIOS = "enero 2026"
+    /** Para qué destinos tengo la lista (para explicarlo cuando no hay). */
+    const val DONDE_HAY = "Mendoza → Cristo Redentor → Viña del Mar / Valparaíso, y → Ruta 5 Norte hasta La Serena / Coquimbo"
     const val FUENTE = "Tarifas 2026 de autos: Diario Los Andes (2/1/2026 y 13/1/2025) y El Maule Informa (1/1/2026). " +
         "Chile las actualiza cada 1° de enero: en enero 2027 pueden subir un poco. Son estimados: llevá un poco de más."
     const val NOTA_MENDOZA = "En Mendoza, los peajes nuevos de la Ruta 7 (Variante Palmira y Potrerillos) todavía no cobraban " +
@@ -42,12 +44,28 @@ object PeajesRuta {
         Peaje("Troncal Norte (Ruta del Elqui)", "Ruta 5, antes de Coquimbo", 4_250.0, "CLP", Sentido.AMBOS, -30.30),
     )
 
+    /** Mendoza → Cristo Redentor → Ruta 60 → Las Vegas → Ruta 60 hacia la costa (Viña, Valparaíso, Concón).
+        Diario Los Andes, 2/1/2026. */
+    val CRISTO_VINA = listOf(
+        Peaje("Túnel Cristo Redentor", "Las Cuevas, Mendoza (lo cobra Gendarmería)", 300.0, "ARS", Sentido.IDA, -32.81),
+        Peaje("Guardia Vieja", "Ruta 60, subiendo a la cordillera", 3_300.0, "CLP", Sentido.VUELTA, -32.90),
+        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_150.0, "CLP", Sentido.AMBOS, -32.80),
+        Peaje("Las Vegas", "Ruta 5, Llay Llay", 2_900.0, "CLP", Sentido.AMBOS, -32.84),
+        Peaje("Lateral Quillota Poniente", "Ruta 60, bajando a la costa", 2_850.0, "CLP", Sentido.AMBOS, -32.88),
+    )
+
+    /** ¿El destino queda en la costa de Valparaíso (Viña, Valparaíso, Concón, Reñaca…)? */
+    fun enCostaValparaiso(lat: Double, lon: Double): Boolean = lat in -33.25..-32.80 && lon in -71.80..-71.30
+
     /** ¿El destino queda sobre la Ruta 5 Norte, entre Los Vilos y La Serena / Coquimbo (más o menos)? */
     fun enRuta5Norte(lat: Double, lon: Double): Boolean = lat in -32.3..-29.3 && lon in -71.9..-70.9
 
     /** Los peajes de la ruta, o null si no tengo la lista para ese camino (se cargan a mano). */
     fun para(frontera: String, destLat: Double, destLon: Double): List<Peaje>? {
-        if (frontera != CRISTO_REDENTOR.nombre || !enRuta5Norte(destLat, destLon)) return null
+        /* "" = todavía no se midió por dónde cruza: para estos destinos se cruza por el Cristo Redentor */
+        if (frontera != CRISTO_REDENTOR.nombre && frontera.isNotEmpty()) return null
+        if (enCostaValparaiso(destLat, destLon)) return CRISTO_VINA
+        if (!enRuta5Norte(destLat, destLon)) return null
         /* los de la Ruta 5 que quedan al sur del destino (un poco de margen: la plaza puede estar pasando la ciudad) */
         return CRISTO_RUTA5.filter { it.lat <= destLat - 0.05 || it.lat < -32.5 }
     }

@@ -71,8 +71,9 @@ internal fun TarjetaPeajes(v: Vacaciones, peajes: String, alCambiarPeajes: (Stri
             CampoMonto(peajes, alCambiarPeajes, "Peajes (todos, " + (if (vj.idaYVuelta) "ida y vuelta)" else "solo ida)"))
             when {
                 lista != null -> TextButton(onClick = { alAuto(true) }, contentPadding = PaddingValues(0.dp)) { Text("↩️ Usar la lista de peajes de la app", fontSize = 13.sp) }
-                v.fuera -> Text("Tengo la lista de peajes de Mendoza → Cristo Redentor → Ruta 5 Norte (hasta La Serena / Coquimbo). " +
-                    "Para este camino, cargalos a mano (o usá \"Completar con precios de internet\" en Los gastos).", fontSize = 12.sp, color = k.suave)
+                v.fuera -> Text("Para este camino no tengo la lista de peajes: cargalos a mano (o usá \"Completar con precios de internet\" en Los gastos). " +
+                    "La tengo para ${PeajesRuta.DONDE_HAY}." + (if (vj.frontera.isNotEmpty() && vj.frontera != PeajesRuta.CRISTO_REDENTOR.nombre) " Tu ruta cruza por ${vj.frontera}." else ""),
+                    fontSize = 12.sp, color = k.naranja)
                 else -> Text(PeajesRuta.NOTA_MENDOZA, fontSize = 11.sp, color = k.suave)
             }
         }
