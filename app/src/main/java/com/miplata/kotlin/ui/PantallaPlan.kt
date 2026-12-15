@@ -34,7 +34,8 @@ private sealed interface HojaPlan {
 
 @Composable
 fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (String) -> Unit, alPagarMP: (Int) -> Unit = {}, abrirPeriodoNuevo: Boolean = false, alAbrirPeriodo: () -> Unit = {},
-                abrirAguinaldo: Boolean = false, alAbrirAgui: () -> Unit = {}) {
+                abrirAguinaldo: Boolean = false, alAbrirAgui: () -> Unit = {},
+                abrirVacaciones: Boolean = false, alAbrirVacas: () -> Unit = {}) {
     val k = LocalColores.current
     val c = Nucleo.calcular(S, Fechas.hoy())
     var hoja by remember { mutableStateOf<HojaPlan?>(if (abrirPeriodoNuevo) HojaPlan.Nuevo else null) }
@@ -43,6 +44,7 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
     var pagandoGasto by remember { mutableStateOf<Int?>(null) }   // lo mismo, para un gasto importante
     var moviendoPlan by remember { mutableStateOf<Pair<Plan, Boolean>?>(null) }   // 💰 plan con cuenta propia: ¿muevo la plata?
     LaunchedEffect(abrirPeriodoNuevo) { if (abrirPeriodoNuevo) { hoja = HojaPlan.Nuevo; alAbrirPeriodo() } }
+    LaunchedEffect(abrirVacaciones) { if (abrirVacaciones) { hoja = HojaPlan.Vacas; alAbrirVacas() } }
     LaunchedEffect(abrirAguinaldo) { if (abrirAguinaldo) { hoja = HojaPlan.Agui; alAbrirAgui() } }
 
     fun avisoPago(medio: String?, monto: Double) = aviso(when (medio) {
@@ -255,7 +257,8 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                 aviso("Vacaciones cargadas: ${dinero(it.total)}" + if (it.aparte) " · tu día no cambia" else " · se reparten en los días que quedan") },
             alCambiarDeViaje = { actual, i -> almacen.cambiarDeViaje(actual, i); alCambiar()
                 aviso(when (i) { null -> "Viaje guardado. Armá el nuevo 🧳"; com.miplata.kotlin.nucleo.Vacaciones.COPIAR -> "Copia lista: cambiale lo que quieras"; else -> "Viaje guardado 🧳" }) },
-            alBorrarViaje = { almacen.borrarViaje(); alCambiar(); aviso("Viaje borrado") })
+            alBorrarViaje = { almacen.borrarViaje(); alCambiar(); aviso("Viaje borrado") },
+            alGuardarSinCerrar = { almacen.guardarVacaciones(it); alCambiar() })
         }
         HojaPlan.Agui -> HojaAguinaldo(S, { hoja = null },
             alGuardar = { t, p -> almacen.guardarAguinaldo(t, p); alCambiar(); aviso("Aguinaldo guardado 💰") },

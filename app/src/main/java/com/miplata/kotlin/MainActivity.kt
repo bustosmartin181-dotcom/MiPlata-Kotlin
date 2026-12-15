@@ -55,6 +55,15 @@ class MainActivity : ComponentActivity() {
     val apariencia = mutableStateOf("violeta" to "auto")
     /** Se tocó el aviso del taller: abrir la ventanita en modo Taller */
     val pedidoTaller = mutableStateOf(false)
+    /** 🏡 Texto compartido desde otra app (Airbnb, Booking…: Compartir → Mis cosas) con el link de un alojamiento */
+    val compartido = mutableStateOf<String?>(null)
+
+    private fun leerCompartido(i: android.content.Intent?) {
+        if (i?.action != android.content.Intent.ACTION_SEND) return
+        val t = listOfNotNull(i.getStringExtra(android.content.Intent.EXTRA_SUBJECT), i.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.toString())
+            .filter { it.isNotBlank() }.distinct().joinToString("\n")
+        if (t.isNotBlank()) compartido.value = t
+    }
 
     private fun pidePin() = almacen.estado?.let { it.pin.isNotEmpty() && it.pinApp } ?: false
 
@@ -70,12 +79,13 @@ class MainActivity : ComponentActivity() {
         almacen.estado?.let { apariencia.value = it.color to it.tema }
         val version = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         if (intent?.getBooleanExtra(com.miplata.kotlin.aviso.AvisoTaller.EXTRA_ABRIR, false) == true) pedidoTaller.value = true
+        if (savedInstanceState == null) leerCompartido(intent)
         setContent { TemaMiPlata(apariencia.value.first, apariencia.value.second) {
             /* Modo compacto: todo (letras, íconos y espacios) un poco más chico, así entra más en la pantalla */
             val d = androidx.compose.ui.platform.LocalDensity.current
             val densidad = if (com.miplata.kotlin.ui.Estilo.compacto) androidx.compose.ui.unit.Density(d.density * com.miplata.kotlin.ui.Estilo.ESCALA_COMPACTO, d.fontScale) else d
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides densidad) {
-                App(almacen, version, bloqueada, pedidoTaller) { apariencia.value = it }
+                App(almacen, version, bloqueada, pedidoTaller, compartido) { apariencia.value = it }
                 /* El botón flotante 💱 viene prendido: la primera vez se pide el permiso de Android (después del PIN) */
                 if (!bloqueada.value) PedirPermisoBurbuja()
             }
@@ -84,6 +94,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(com.miplata.kotlin.aviso.AvisoTaller.EXTRA_ABRIR, false)) pedidoTaller.value = true
+        leerCompartido(intent)
     }
     override fun onStop() { super.onStop(); enSegundoPlanDesde = System.currentTimeMillis() }
     override fun onStart() {
@@ -96,6 +107,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, pedidoTaller: MutableState<Boolean> = mutableStateOf(false),
+        compartido: MutableState<String?> = mutableStateOf(null),
         alCambiarTema: (Pair<String, String>) -> Unit = {}) {
     val ctx = LocalContext.current
     val k = LocalColores.current
@@ -113,6 +125,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     var errorPin by remember { mutableStateOf<String?>(null) }
     var irAPeriodoNuevo by remember { mutableStateOf(false) }
     var irAAguinaldo by remember { mutableStateOf(false) }
+    var irAVacaciones by remember { mutableStateOf(false) }
     var preguntaReparto by remember { mutableStateOf<Long?>(null) }
     /* "¿Es este pago?": ya te entró plata de esa persona por Mercado Pago y la app la había anotado sola */
     var preguntaEntrada by remember { mutableStateOf<Triple<com.miplata.kotlin.datos.Almacen.EntradaSuelta, String, (Boolean) -> Unit>?>(null) }
@@ -393,6 +406,18 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         dismissButton = { TextButton(onClick = { elegirFoto = false; galeria.launch("image/*") }) { Text("🖼️ De la galería") } })
     /* Se tocó el aviso del taller */
     LaunchedEffect(pedidoTaller.value) { if (pedidoTaller.value && estado != null) { pedidoTaller.value = false; pestana = Pestana.HOY; abrirTaller() } }
+    /* 🏡 Llegó el link de un alojamiento (Compartir → Mis cosas): se guarda en el viaje elegido y se abre el panel */
+    compartido.value?.let { t -> if (!bloqueada.value && estado != null)
+        DialogoLinkCompartido(t, almacen.crudo, alCerrar = { compartido.value = null }, alElegir = { i ->
+            val c = com.miplata.kotlin.nucleo.LinkAlojamiento.extraer(t)
+            compartido.value = null
+            if (c != null) {
+                almacen.cambiarTodo { kotlinx.serialization.json.JsonObject(it + com.miplata.kotlin.nucleo.Vacaciones.conLink(it, i, c.link, c.nombre)) }
+                vuelta++; pestana = Pestana.PLAN; irAVacaciones = true
+                aviso("🏡 Alojamiento guardado en el viaje")
+            }
+        })
+    }
 
     if (bloqueada.value && estado != null) {
         PantallaBloqueo(errorPin) { pin ->
@@ -453,7 +478,8 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                             }) else null
                         })
                     Pestana.PLAN -> PantallaPlan(estado, almacen, { vuelta++ }, ::aviso, ::pagarMP, irAPeriodoNuevo, alAbrirPeriodo = { irAPeriodoNuevo = false },
-                        abrirAguinaldo = irAAguinaldo, alAbrirAgui = { irAAguinaldo = false })
+                        abrirAguinaldo = irAAguinaldo, alAbrirAgui = { irAAguinaldo = false },
+                        abrirVacaciones = irAVacaciones, alAbrirVacas = { irAVacaciones = false })
                     Pestana.DIAS -> PantallaDias(estado, tocar,
                         alObjetivo = { n -> almacen.aplicarObjetivo(n); vuelta++; aviso(if (n > 0) "Listo: tu límite de hoy ahora es ${pesos(n)}" else "Volviste a tu límite normal") },
                         alRecalibrar = { almacen.recalibrar(); vuelta++; aviso("Recalibrado desde hoy") },

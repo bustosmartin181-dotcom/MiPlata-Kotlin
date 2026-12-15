@@ -68,6 +68,11 @@ data class Vacaciones(
     val cambio: Double = 0.0,          // cuántos pesos argentinos (oficial, sin impuestos) vale 1 unidad de esa moneda
     val dolar: Double = 0.0,           // el dólar oficial del día en que se guardó el cambio
     val conTarjeta: Boolean = true,    // true = lo de allá se paga con tarjeta en pesos (suma el 30%); false = con dólares propios
+    /* 🏡 El alojamiento elegido: su link (Airbnb, Booking…) y dónde queda, si la página lo dice */
+    val linkAloj: String = "",
+    val nombreAloj: String = "",
+    val alojLat: Double = 0.0, val alojLon: Double = 0.0,
+    val alojBuscado: Boolean = false,  // ya se buscó dónde queda (para no abrir la página cada vez)
 ) {
     /** ¿Hay gastos en otra moneda y un cambio para pasarlos a pesos? */
     val usaOtraMoneda: Boolean get() = moneda != "ARS"
@@ -165,6 +170,8 @@ data class Vacaciones(
         "huecos" to JsonArray(huecos.map { JsonObject(mapOf("a" to num(it.desdeKm), "b" to num(it.hastaKm), "l" to JsonPrimitive(it.lugar))) }),
         "cada" to num(cadaHoras),
         "mon" to JsonPrimitive(moneda), "cambio" to num(cambio), "dolar" to num(dolar), "tarj" to JsonPrimitive(conTarjeta),
+        "aLink" to JsonPrimitive(linkAloj), "aNom" to JsonPrimitive(nombreAloj), "aLat" to num(alojLat), "aLon" to num(alojLon),
+        "aBus" to JsonPrimitive(alojBuscado),
         "paradas" to JsonArray(paradas.map { JsonObject(mapOf("d" to JsonPrimitive(it.dia), "k" to num(it.km), "l" to JsonPrimitive(it.lugar), "c" to num(it.cargar))) }),
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
@@ -202,6 +209,17 @@ data class Vacaciones(
             }
             if (!vacio(actual)) lista.add(if (elegido != null && elegido >= 0) elegido.coerceAtMost(lista.size) else lista.size, actual)
             return mapOf(CLAVE to abrir.aJson(), CLAVE_OTROS to JsonArray(lista.map { it.aJson() }))
+        }
+
+        /** Guarda el link de un alojamiento en un viaje: null = el abierto; un índice de otros() = ese viaje, que además
+            pasa a ser el abierto (para verlo enseguida). Devuelve los campos a cambiar en la copia. */
+        fun conLink(o: JsonObject?, elegido: Int?, link: String, nombre: String): Map<String, JsonElement> {
+            fun poner(v: Vacaciones) = v.copy(linkAloj = link, nombreAloj = nombre, alojLat = 0.0, alojLon = 0.0, alojBuscado = false)
+            val lista = otros(o)
+            if (elegido == null || elegido !in lista.indices) return mapOf(CLAVE to poner(desde(o)).aJson())
+            val nueva = lista.mapIndexed { i, v -> if (i == elegido) poner(v) else v }
+            val o2 = JsonObject((o ?: JsonObject(emptyMap())) + (CLAVE_OTROS to JsonArray(nueva.map { it.aJson() })))
+            return cambiar(o2, desde(o), elegido)
         }
 
         /** Borra el viaje abierto: se abre el primero de los otros (o uno en blanco si no hay). */
@@ -245,6 +263,8 @@ data class Vacaciones(
                 paradas = v.lista("paradas").map { ViajeRuta.Parada(it["d"].num().toInt(), it["k"].num(), it["l"].texto() ?: "", it["c"].num()) },
                 moneda = v["mon"].texto()?.takeIf { it.length == 3 } ?: "ARS", cambio = v["cambio"].num(), dolar = v["dolar"].num(),
                 conTarjeta = (v["tarj"] as? JsonPrimitive)?.booleanOrNull != false,
+                linkAloj = v["aLink"].texto() ?: "", nombreAloj = v["aNom"].texto() ?: "",
+                alojLat = v["aLat"].num(), alojLon = v["aLon"].num(), alojBuscado = v["aBus"].verdadero(),
             )
         }
     }

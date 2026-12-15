@@ -259,3 +259,101 @@ internal fun MisViajes(destino: String, total: Double, otros: List<com.miplata.k
         }
     }
 }
+
+/** 🏡 El alojamiento elegido: se pega el link (o llega compartido desde Airbnb/Booking) y se abre con un toque.
+    precio = lo que sale según "Los gastos"; ubicacion = si la ruta va hasta la puerta (y su color). */
+@Composable
+internal fun TarjetaAlojamiento(link: String, nombre: String, precio: String?, ubicacion: Pair<String, Color?>?, aviso: String?,
+                                alPegar: () -> Unit, alQuitar: () -> Unit) {
+    val k = LocalColores.current
+    val abrir = androidx.compose.ui.platform.LocalUriHandler.current
+    val forma = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().clip(forma).background(k.tarjeta).border(1.dp, k.linea, forma).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (link.isBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(50)).background(k.fondo).border(1.dp, k.linea, RoundedCornerShape(50)),
+                    contentAlignment = Alignment.Center) { Text("🏡", fontSize = 22.sp) }
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text("¿Ya elegiste dónde dormir?", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = k.texto)
+                    Text("Guardá el link de Airbnb o Booking: copialo y tocá Pegar, o en su app tocá Compartir → Mis cosas.",
+                        fontSize = 12.sp, color = k.suave)
+                }
+            }
+            FilledTonalButton(onClick = alPegar, Modifier.fillMaxWidth()) { Text("📋 Pegar el link", fontWeight = FontWeight.SemiBold) }
+        } else {
+            val s = com.miplata.kotlin.nucleo.LinkAlojamiento.sitio(link)
+            val marca = Color(s.color)
+            val (titulo, detalle) = com.miplata.kotlin.nucleo.LinkAlojamiento.partes(nombre)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(50)).background(marca), contentAlignment = Alignment.Center) {
+                    Text(s.letra, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (s.letra.length > 1) 15.sp else 22.sp)
+                }
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text("TU ALOJAMIENTO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = k.suave, letterSpacing = 0.8.sp)
+                    Text(titulo.ifBlank { "Alojamiento en ${s.nombre}" }, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = k.texto, maxLines = 2)
+                    Text(detalle.ifBlank { com.miplata.kotlin.nucleo.LinkAlojamiento.dominio(link) }, fontSize = 12.sp, color = k.suave, maxLines = 1)
+                }
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }) { Text("⋯", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = k.suave) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text("📋 Pegar otro link") }, onClick = { menu = false; alPegar() })
+                        DropdownMenuItem(text = { Text("🗑️ Quitar el alojamiento", color = k.rojo) }, onClick = { menu = false; alQuitar() })
+                    }
+                }
+            }
+            if (precio != null || ubicacion != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.fondo)
+                .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                precio?.let { Text(it, fontSize = 13.sp, color = k.texto, fontWeight = FontWeight.SemiBold) }
+                ubicacion?.let { (t, c) -> Text(t, fontSize = 12.sp, color = c ?: k.suave, fontWeight = if (c != null) FontWeight.SemiBold else FontWeight.Normal) }
+            }
+            Button(onClick = { runCatching { abrir.openUri(link) } }, Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = marca, contentColor = Color.White)) {
+                Text("Abrir en ${s.nombre}  ↗", fontWeight = FontWeight.Bold)
+            }
+        }
+        aviso?.let { Text(it, fontSize = 12.sp, color = k.naranja) }
+    }
+}
+
+/** 🏡 Llegó un link compartido desde Airbnb, Booking… (Compartir → Mis cosas): ¿en qué viaje lo guardo?
+    alElegir(null) = el viaje abierto; un índice = ese de los otros viajes. */
+@Composable
+internal fun DialogoLinkCompartido(texto: String, crudo: kotlinx.serialization.json.JsonObject?, alElegir: (Int?) -> Unit, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    val c = remember(texto) { com.miplata.kotlin.nucleo.LinkAlojamiento.extraer(texto) }
+    if (c == null) {
+        AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
+            title = { Text("🏡 No vino ningún link", fontWeight = FontWeight.Bold) },
+            text = { Text("Mis cosas guarda links de alojamientos (Airbnb, Booking…). Lo que compartiste no trae ninguno.") },
+            confirmButton = { TextButton(onClick = alCerrar) { Text("Entendido") } })
+        return
+    }
+    val abierto = remember(crudo) { com.miplata.kotlin.nucleo.Vacaciones.desde(crudo) }
+    val otros = remember(crudo) { com.miplata.kotlin.nucleo.Vacaciones.otros(crudo) }
+    val s = com.miplata.kotlin.nucleo.LinkAlojamiento.sitio(c.link)
+    val (titulo, detalle) = com.miplata.kotlin.nucleo.LinkAlojamiento.partes(c.nombre)
+    fun nombreViaje(v: com.miplata.kotlin.nucleo.Vacaciones) =
+        if (v.destino.isBlank()) "Viaje nuevo" else "Viaje a " + com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(',')
+    AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
+        title = { Text("🏡 Guardar el alojamiento", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.fondo).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(Color(s.color)), contentAlignment = Alignment.Center) {
+                        Text(s.letra, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (s.letra.length > 1) 13.sp else 19.sp)
+                    }
+                    Column(Modifier.padding(start = 10.dp)) {
+                        Text(titulo.ifBlank { "Alojamiento en ${s.nombre}" }, fontWeight = FontWeight.SemiBold, color = k.texto, maxLines = 2)
+                        Text(detalle.ifBlank { com.miplata.kotlin.nucleo.LinkAlojamiento.dominio(c.link) }, fontSize = 12.sp, color = k.suave, maxLines = 1)
+                    }
+                }
+                Text("¿En qué viaje lo guardo?", fontSize = 13.sp, color = k.suave)
+                Button(onClick = { alElegir(null) }, Modifier.fillMaxWidth()) { Text(nombreViaje(abierto), fontWeight = FontWeight.SemiBold) }
+                otros.forEachIndexed { i, o -> OutlinedButton(onClick = { alElegir(i) }, Modifier.fillMaxWidth()) { Text(nombreViaje(o)) } }
+                Text("Si la página dice dónde queda, la ruta del viaje va a llegar hasta la puerta.", fontSize = 11.sp, color = k.suave)
+            }
+        },
+        confirmButton = {}, dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
+}
