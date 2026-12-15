@@ -15,7 +15,7 @@
     <!-- Escuchar desde el widget sin abrir ventanas (Android pide un aviso mientras usa el micrófono) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <!-- El botón flotante 💱 encima de otras apps (solo si lo prendés) -->
+    <!-- El botón flotante 💱 encima de otras apps (viene prendido; necesita el permiso de Android) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <queries>

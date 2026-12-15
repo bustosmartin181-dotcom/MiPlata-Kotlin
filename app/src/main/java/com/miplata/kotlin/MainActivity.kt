@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
             val densidad = if (com.miplata.kotlin.ui.Estilo.compacto) androidx.compose.ui.unit.Density(d.density * com.miplata.kotlin.ui.Estilo.ESCALA_COMPACTO, d.fontScale) else d
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides densidad) {
                 App(almacen, version, bloqueada, pedidoTaller) { apariencia.value = it }
+                /* El botón flotante 💱 viene prendido: la primera vez se pide el permiso de Android (después del PIN) */
+                if (!bloqueada.value) PedirPermisoBurbuja()
             }
         } }
     }
