@@ -181,6 +181,25 @@ $contexto"""
         return OpcionAlojamiento.leer(respuesta).ifEmpty { throw ErrorIA("La IA no encontró opciones con precio. Probá de nuevo o buscá en los sitios.") }
     }
 
+    /** 📷 Vacaciones: lee una captura de Airbnb, Booking… (fechas, noches, precio y moneda). jpeg = la imagen ya achicada.
+        Llamar fuera del hilo principal. */
+    fun leerCaptura(ctx: Context, jpeg: ByteArray, hoy: String): com.miplata.kotlin.nucleo.LinkAlojamiento.Lectura {
+        val clave = clave(ctx).ifEmpty { throw ErrorIA("Para leer capturas hace falta tu clave de Gemini (es gratis): cargala en Ajustes → Inteligencia artificial.") }
+        val partes = JsonArray(listOf(
+            JsonObject(mapOf("text" to JsonPrimitive(com.miplata.kotlin.nucleo.LinkAlojamiento.preguntaCaptura(hoy)))),
+            JsonObject(mapOf("inline_data" to JsonObject(mapOf("mime_type" to JsonPrimitive("image/jpeg"),
+                "data" to JsonPrimitive(java.util.Base64.getEncoder().encodeToString(jpeg))))))))
+        val cuerpo = JsonObject(mapOf(
+            "contents" to JsonArray(listOf(JsonObject(mapOf("role" to JsonPrimitive("user"), "parts" to partes)))),
+            "generationConfig" to JsonObject(mapOf("temperature" to JsonPrimitive(0.1), "maxOutputTokens" to JsonPrimitive(1024))),
+        )).toString()
+        val r = enviar(ctx, clave, cuerpo)
+        val texto = r["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
+            ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }?.joinToString("") ?: ""
+        return com.miplata.kotlin.nucleo.LinkAlojamiento.desdeIA(texto)
+            ?: throw ErrorIA("No pude leer la captura. Sacala de la pantalla donde se ve el precio y las fechas, y probá de nuevo.")
+    }
+
     /** Pregunta a Gemini dejándolo buscar en Google. Devuelve el texto y los títulos de las páginas que usó. */
     const val SIN_BUSQUEDA = "estimado de la IA sin buscar en internet (se agotó el cupo de búsquedas por hoy)"
     const val SIN_BUSQUEDA_GRATIS = "estimado de la IA sin buscar en internet (Google no deja buscar gratis con tu clave): revisá los precios"

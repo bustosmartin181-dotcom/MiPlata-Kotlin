@@ -164,6 +164,9 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var alojBuscado by remember { mutableStateOf(g.alojBuscado) }
     var ubicando by remember { mutableStateOf(false) }
     var avisoLink by remember { mutableStateOf<String?>(null) }
+    var resumenLectura by remember { mutableStateOf<String?>(null) }   // "✨ 2 → 7 ene · 5 noches · US$ 209 en total"
+    var leyendoCaptura by remember { mutableStateOf(false) }
+    var avisoCaptura by remember { mutableStateOf<String?>(null) }
     val portapapeles = androidx.compose.ui.platform.LocalClipboardManager.current
     var borrando by remember { mutableStateOf(false) }
 
@@ -265,11 +268,43 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
 
     /** 🏡 Busca en la página del alojamiento dónde queda. Si lo dice, la ruta (km, nafta, días de manejo) va hasta la puerta.
         Al terminar guarda el viaje, así no se vuelve a buscar cada vez que abrís el panel. */
+    /** ✨ Pasa al viaje lo que se leyó del link o de una captura: fechas, noches, nombre y precio del alojamiento.
+        Lo que ya estaba y no vino, queda igual. El lugar exacto (si vino) lo pone quien llama. */
+    fun aplicarLectura(l: LinkAlojamiento.Lectura) {
+        l.entrada?.let { fechaIda = it }
+        l.noches?.let { dias = it }
+        if (LinkAlojamiento.partes(nombreAloj).first.isBlank() && l.titulo.isNotBlank()) nombreAloj = l.titulo
+        val nombreLugar = l.lugar?.takeIf { it.lat == 0.0 && it.lon == 0.0 }?.nombre
+        if (destino.isBlank() && !nombreLugar.isNullOrBlank()) { destino = nombreLugar; lugarDestino = null }
+        l.precioNoche?.let { p ->
+            val mon = l.moneda ?: "ARS"
+            if (mon != "ARS" && mon != "USD" && moneda != mon) moneda = mon   // ej. pesos chilenos: el viaje pasa a esa moneda
+            aloj = textoMonto(Math.round(p * 100) / 100.0); alojElegida = mon
+        }
+        resumenLectura = resumenDe(l).ifBlank { null }
+    }
+    /** 📷 Lee una captura de la app del alojamiento con la IA y la pasa al viaje (el link, si estaba, sigue dando el lugar exacto). */
+    fun leerCaptura(uri: android.net.Uri) {
+        leyendoCaptura = true; avisoCaptura = null
+        alcance.launch {
+            val r = withContext(Dispatchers.IO) { runCatching {
+                val jpeg = jpegDeImagen(ctx, uri) ?: throw Exception("No pude abrir la imagen")
+                com.miplata.kotlin.ia.Gemini.leerCaptura(ctx, jpeg, hoy) } }
+            leyendoCaptura = false
+            r.onSuccess { aplicarLectura(it); if (paso == 0) alGuardarSinCerrar(armar()) }
+                .onFailure { avisoCaptura = it.message ?: "No pude leer la captura" }
+        }
+    }
+    val elegirCaptura = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { u ->
+        u?.let { leerCaptura(it) } }
+
     fun ubicarAlojamiento() {
         if (linkAloj.isBlank() || ubicando) return
         ubicando = true
         alcance.launch {
-            val l = withContext(Dispatchers.IO) { LinkAlojamiento.ubicar(linkAloj) }
+            val lec = withContext(Dispatchers.IO) { LinkAlojamiento.leer(linkAloj) }
+            aplicarLectura(lec)
+            val l = lec.lugar?.takeIf { it.lat != 0.0 || it.lon != 0.0 }
             alojBuscado = true
             if (l != null) {
                 alojLat = l.lat; alojLon = l.lon
@@ -403,7 +438,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                         alojBuscado -> "La página no dice dónde queda: la ruta va hasta ${Ruta.corto(destino)}" to null
                         else -> null
                     },
-                    aviso = avisoLink, alPegar = { pegarLink() },
+                    aviso = avisoCaptura ?: avisoLink, alPegar = { pegarLink() },
+                    alCaptura = if (aNumero(aloj) <= 0 || fechaIda.isBlank()) ({ elegirCaptura.launch("image/*") }) else null, leyendo = leyendoCaptura,
                     alQuitar = { linkAloj = ""; nombreAloj = ""; alojLat = 0.0; alojLon = 0.0; alojBuscado = false; alGuardarSinCerrar(armar()) })
 
                 ConversorDivisas(cot, moneda, buscandoCot, avisoCot, alActualizar = { actualizarCotizaciones() },
@@ -427,8 +463,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                     CampoLugar(destino, lugarDestino, "📍 ¿A dónde van?", "Escribí y elegí de la lista", cerca = lugarDesde?.let { it.lat to it.lon },
                         alEscribir = { destino = it; lugarDestino = null; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },
                         alElegir = { monedaDelDestino(it); destino = it.nombre; lugarDestino = it; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },
-                        alPegarAlojamiento = { c, l -> linkAloj = c.link; nombreAloj = c.nombre; alojBuscado = true
-                            alojLat = l?.lat ?: 0.0; alojLon = l?.lon ?: 0.0 })
+                        alPegarAlojamiento = { c, lec, l -> linkAloj = c.link; nombreAloj = c.nombre; alojBuscado = true
+                            alojLat = l?.lat ?: 0.0; alojLon = l?.lon ?: 0.0; aplicarLectura(lec) })
                     if (lugarDestino == null && !destino.contains("://")) {
                         /* 🏡 un botón a la vista para pegar el link del alojamiento (o de Google Maps) en el campo de arriba */
                         OutlinedButton(onClick = {
@@ -441,10 +477,17 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                         Text("Sirve el de Airbnb, Booking, Despegar, Vrbo o cualquier sitio: con el link solo, la app sabe a dónde van y guarda el alojamiento. También sirve el de Google Maps.",
                             fontSize = 12.sp, color = k.suave)
                     }
-                    if (linkAloj.isNotBlank()) {
-                        val s = LinkAlojamiento.sitio(linkAloj)
-                        Text("🏡 Alojamiento guardado: " + LinkAlojamiento.partes(nombreAloj).first.ifBlank { "en ${s.nombre}" } +
-                            (if (alojLat != 0.0) " · la ruta llega hasta la puerta" else ""), fontSize = 12.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
+                    if (linkAloj.isNotBlank() || resumenLectura != null) DatosAlojamiento(
+                        titulo = LinkAlojamiento.partes(nombreAloj).first.ifBlank { if (linkAloj.isNotBlank()) "en ${LinkAlojamiento.sitio(linkAloj).nombre}" else "" },
+                        hastaLaPuerta = alojLat != 0.0, resumen = resumenLectura,
+                        faltaFecha = fechaIda.isBlank(), faltaPrecio = aNumero(aloj) <= 0, dias = dias,
+                        monedas = monedasAloj, leyendo = leyendoCaptura, aviso = avisoCaptura,
+                        alCaptura = { elegirCaptura.launch("image/*") },
+                        alPrecio = { total, mon -> aloj = textoMonto(Vacaciones.porNoche(total, dias)); alojElegida = mon })
+                    else {
+                        OutlinedButton(onClick = { elegirCaptura.launch("image/*") }, Modifier.fillMaxWidth(), enabled = !leyendoCaptura) {
+                            Text(if (leyendoCaptura) "Leyendo la captura…" else "📷 Leer de una captura (fechas y precio)") }
+                        avisoCaptura?.let { Text(it, fontSize = 12.sp, color = k.rojo) }
                     }
                     SalidaDesde(desde, lugarDesde) { texto, lugar -> desde = texto; lugarDesde = lugar; kmIda = 0.0; ruta = null }
                 }

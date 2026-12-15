@@ -1,5 +1,6 @@
 package com.miplata.kotlin.nucleo
 
+import kotlinx.serialization.json.contentOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -94,6 +95,155 @@ object LinkAlojamiento {
         return null
     }
 
+    /* ---------- Todo lo que trae el link y su página: fechas, huéspedes, nombre y precio ---------- */
+
+    /** Lo que se pudo leer. Lo que falta queda en null (o ""). Fechas "AAAA-MM-DD". */
+    data class Lectura(
+        val lugar: Ruta.Lugar? = null,
+        val titulo: String = "",
+        val entrada: String? = null, val salida: String? = null,
+        val huespedes: Int? = null, val mascotas: Boolean? = null,
+        val total: Double? = null, val porNoche: Double? = null, val moneda: String? = null,
+    ) {
+        /** Noches entre la entrada y la salida (null si falta alguna). */
+        val noches: Int? get() = runCatching {
+            java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(entrada), java.time.LocalDate.parse(salida)).toInt()
+        }.getOrNull()?.takeIf { it in 1..60 }
+        /** El precio por noche: el que dice la página, o el total dividido las noches. */
+        val precioNoche: Double? get() = porNoche ?: total?.let { t -> noches?.let { Vacaciones.porNoche(t, it) } }
+    }
+
+    private val CLAVES_ENTRADA = listOf("check_in", "checkin", "checkIn", "check-in", "chkin", "startDate", "start_date", "fechaEntrada", "arrival", "from")
+    private val CLAVES_SALIDA = listOf("check_out", "checkout", "checkOut", "check-out", "chkout", "endDate", "end_date", "fechaSalida", "departure", "to")
+    private val CLAVES_ADULTOS = listOf("adults", "group_adults", "adultos", "numberOfAdults", "guests", "huespedes")
+
+    /** Los datos que vienen escritos en el mismo link (?check_in=2027-01-10&check_out=2027-01-17&adults=2…). */
+    fun leerUrl(link: String): Lectura {
+        val q = runCatching { URL(link).query }.getOrNull().orEmpty()
+        val p = q.split('&').mapNotNull { kv -> kv.split('=', limit = 2).takeIf { it.size == 2 }?.let {
+            java.net.URLDecoder.decode(it[0], "UTF-8") to java.net.URLDecoder.decode(it[1], "UTF-8") } }.toMap()
+        fun primero(claves: List<String>) = claves.firstNotNullOfOrNull { c -> p[c]?.takeIf { it.isNotBlank() } }
+        val ninos = (p["children"] ?: p["group_children"])?.toIntOrNull() ?: 0
+        return Lectura(entrada = primero(CLAVES_ENTRADA)?.let { fecha(it) }, salida = primero(CLAVES_SALIDA)?.let { fecha(it) },
+            huespedes = primero(CLAVES_ADULTOS)?.toIntOrNull()?.let { it + ninos }?.takeIf { it in 1..30 },
+            mascotas = (p["pets"] ?: p["mascotas"])?.toIntOrNull()?.let { it > 0 })
+    }
+
+    /** "2027-01-10", "10/01/2027" o "2027/01/10" → "2027-01-10". null = no es una fecha. */
+    fun fecha(t: String): String? {
+        Regex("""^(\d{4})[-/](\d{1,2})[-/](\d{1,2})""").find(t.trim())?.let { m ->
+            return runCatching { java.time.LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()).toString() }.getOrNull() }
+        Regex("""^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})""").find(t.trim())?.let { m ->
+            return runCatching { java.time.LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()).toString() }.getOrNull() }
+        return null
+    }
+
+    /** El nombre que la página se pone a sí misma (og:title o <title>), sin el " - Airbnb" del final. */
+    fun leerTitulo(html: String): String {
+        val t = Regex("""<meta[^>]+property="og:title"[^>]+content="([^"]{3,200})"""").find(html)?.groupValues?.get(1)
+            ?: Regex("""<meta[^>]+content="([^"]{3,200})"[^>]+property="og:title"""").find(html)?.groupValues?.get(1)
+            ?: Regex("""<title[^>]*>([^<]{3,200})</title>""").find(html)?.groupValues?.get(1) ?: return ""
+        return desescapar(t).replace(Regex("""\s*[-|–]\s*(Airbnb|Booking\.com|Despegar|Vrbo|Expedia|Hoteles\.com|Trivago)[^·]*$""", RegexOption.IGNORE_CASE), "").trim()
+    }
+
+    private fun desescapar(t: String) = t.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&#x27;", "'")
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("\u00a0", " ").replace("\u0026", "&")
+
+    /* precio: "$ 350.000 CLP en total", "US$ 80 por noche", "ARS 120.000 total"… */
+    private val SIMB = """(US\$|USD|R\$|BRL|CLP\$?|ARS\$?|AR\$|UYU\$?|\$""" + "U" + """|EUR|€|\$)"""
+    private val NUM = """(\d{1,3}(?:[.,\u00a0 ]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""
+    private val PRECIO = Regex(SIMB + """\s?""" + NUM + """\s*(?:((?-i:[A-Z]{3}))\s*)?(?:\\u00a0|\s)*(en total|total|por noche|la noche|/\s?noche|noche|night|per night|a night)""", RegexOption.IGNORE_CASE)
+
+    /* "$ 209 USD Por 5 noches" (Airbnb con fechas): el total de N noches. Si hay un precio tachado antes, queda el último. */
+    private val PRECIO_NOCHES = Regex(SIMB + """\s?""" + NUM + """\s*(?:((?-i:[A-Z]{3})))?[^\d$€]{0,40}?\b(?:por|for)\s+(\d{1,2})\s+(?:noches?|nights?)""", RegexOption.IGNORE_CASE)
+
+    private fun codigoMoneda(simb: String, sufijo: String, dominio: String): String? {
+        val s = (sufijo.ifBlank { simb }).uppercase()
+        return when {
+            s.startsWith("US") -> "USD"
+            s.startsWith("R$") || s == "BRL" -> "BRL"
+            s.startsWith("CLP") -> "CLP"
+            s.startsWith("ARS") || s.startsWith("AR$") -> "ARS"
+            s.startsWith("UYU") || s == "\$U" -> "UYU"
+            s == "EUR" || s == "€" -> "EUR"
+            s.length == 3 && s.all { it.isLetter() } -> s
+            dominio.endsWith(".ar") -> "ARS"   // "$" solo en la página argentina: pesos
+            dominio.endsWith(".cl") -> "CLP"
+            else -> null
+        }
+    }
+
+    private fun aNumero(n: String): Double? {
+        val t = n.replace('\u00a0', ' ').replace(" ", "")
+        val limpio = when {
+            Regex(""",\d{1,2}$""").containsMatchIn(t) -> t.replace(".", "").replace(',', '.')
+            Regex("""\.\d{1,2}$""").containsMatchIn(t) && t.count { it == '.' } == 1 && !t.contains(',') -> t
+            else -> t.replace(".", "").replace(",", "")
+        }
+        return limpio.toDoubleOrNull()?.takeIf { it > 0 }
+    }
+
+    /** Busca en la página el precio total y el de la noche (si los muestra). */
+    fun leerPrecio(html: String, dominio: String): Triple<Double?, Double?, String?> {
+        var total: Double? = null; var noche: Double? = null; var moneda: String? = null
+        PRECIO_NOCHES.find(html.replace("\\u00a0", " ").replace("&nbsp;", " "))?.let { m ->
+            aNumero(m.groupValues[2])?.let { v -> total = v; moneda = codigoMoneda(m.groupValues[1], m.groupValues[3], dominio) }
+        }
+        PRECIO.findAll(html.replace("\\u00a0", " ").replace("&nbsp;", " ")).forEach { m ->
+            val v = aNumero(m.groupValues[2]) ?: return@forEach
+            val mon = codigoMoneda(m.groupValues[1], m.groupValues[3], dominio)
+            val esTotal = m.groupValues[4].contains("total", true)
+            if (esTotal && total == null) { total = v; moneda = moneda ?: mon }
+            if (!esTotal && noche == null) { noche = v; moneda = moneda ?: mon }
+        }
+        return Triple(total, noche, moneda)
+    }
+
+    /* ---------- 📷 Una captura de la app del alojamiento, leída por la IA ---------- */
+
+    /** Lo que se le pide a la IA que lea de la captura. hoy = "AAAA-MM-DD" (para saber el año de "2 – 7 de ene"). */
+    fun preguntaCaptura(hoy: String) = """Esta es una captura de pantalla de una app o página de alojamientos (Airbnb, Booking u otra).
+Leé lo que se ve y contestá SOLO un JSON, sin texto alrededor, con estas claves (null si no se ve):
+{"titulo": nombre del alojamiento, "lugar": ciudad y país, "entrada": fecha de llegada "AAAA-MM-DD", "salida": fecha de salida "AAAA-MM-DD",
+ "noches": número, "huespedes": número, "total": precio total a pagar (número, el precio actual, NO el tachado), "porNoche": precio por noche si se ve,
+ "moneda": código de 3 letras (USD, ARS, CLP, BRL, EUR...), "limpieza": tarifa de limpieza si se ve, "cargos": cargos de servicio e impuestos si se ven}
+Si una fecha no dice el año, usá el próximo a partir de hoy ($hoy). "$ 209 USD" es moneda USD. Números sin puntos de miles (ej. 1250000.5)."""
+
+    /** Lee la respuesta de la IA a [preguntaCaptura]. null = no vino nada útil. */
+    fun desdeIA(respuesta: String): Lectura? = runCatching {
+        val j = kotlinx.serialization.json.Json.parseToJsonElement(respuesta.substringAfter('{', "").substringBeforeLast('}', "").let { "{$it}" })
+            as kotlinx.serialization.json.JsonObject
+        fun t(k: String) = (j[k] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+        fun n(k: String) = t(k)?.replace(",", ".")?.toDoubleOrNull()?.takeIf { it > 0 }
+        val entrada = t("entrada")?.let { fecha(it) }
+        val noches = n("noches")?.toInt()
+        val salida = t("salida")?.let { fecha(it) } ?: entrada?.let { e -> noches?.let { java.time.LocalDate.parse(e).plusDays(it.toLong()).toString() } }
+        val extras = (n("limpieza") ?: 0.0) + (n("cargos") ?: 0.0)
+        val total = n("total")
+        val l = Lectura(lugar = t("lugar")?.let { Ruta.Lugar(0.0, 0.0, it) },
+            titulo = listOfNotNull(t("titulo"), t("lugar")).joinToString(" · "),
+            entrada = entrada, salida = salida, huespedes = n("huespedes")?.toInt(),
+            total = total, porNoche = if (total == null) n("porNoche")?.let { it + if (noches != null && noches > 0) extras / noches else 0.0 } else null,
+            moneda = t("moneda")?.uppercase()?.takeIf { it.length == 3 })
+        l.takeIf { it.total != null || it.porNoche != null || it.entrada != null || it.titulo.isNotEmpty() }
+    }.getOrNull()
+
+    /** Lee todo lo que se pueda del link y de su página. Llamar fuera del hilo principal. Sin internet, solo lo del link. */
+    fun leer(link: String): Lectura {
+        val url = leerUrl(link)
+        if (sitio(link).nombre == "Google Maps") return url.copy(lugar = runCatching { Ruta.lugarDeLink(link) }.getOrNull())
+        val pagina = runCatching { bajarPagina(link) }.getOrNull() ?: return url
+        /* un link corto (abnb.me) recién trae las fechas después de abrirlo */
+        val deFinal = ultimaUrl?.let { leerUrl(it) } ?: Lectura()
+        val (total, noche, mon) = leerPrecio(pagina, dominio(ultimaUrl ?: link))
+        return Lectura(
+            lugar = leerUbicacion(pagina)?.let { (la, lo) -> Ruta.Lugar(la, lo, "") },
+            titulo = leerTitulo(pagina),
+            entrada = url.entrada ?: deFinal.entrada, salida = url.salida ?: deFinal.salida,
+            huespedes = url.huespedes ?: deFinal.huespedes, mascotas = url.mascotas ?: deFinal.mascotas,
+            total = total, porNoche = noche, moneda = mon)
+    }
+
     /** Abre la página (siguiendo los links cortos) y busca dónde queda. Llamar fuera del hilo principal.
         Los links de Google Maps se leen con Ruta. null = la página no lo dice (o no hay internet). */
     fun ubicar(link: String): Ruta.Lugar? {
@@ -103,8 +253,11 @@ object LinkAlojamiento {
         return Ruta.Lugar(la, lo, "")
     }
 
+    /** La dirección a la que llevó el último link abierto (después de seguir los cortos). */
+    @Volatile private var ultimaUrl: String? = null
+
     private fun bajarPagina(url: String): String {
-        var actual = url
+        var actual = url; ultimaUrl = null
         repeat(6) {
             val c = (URL(actual).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false; connectTimeout = 10_000; readTimeout = 20_000
@@ -118,6 +271,7 @@ object LinkAlojamiento {
                 if (sig.isNullOrBlank()) return ""
                 actual = URL(URL(actual), sig).toString()
             } else {
+                ultimaUrl = actual
                 /* con 2 MB alcanza: el punto del mapa viene en el código de arriba */
                 return c.inputStream.bufferedReader().use { r ->
                     val b = CharArray(2_000_000); var n = 0
