@@ -34,32 +34,38 @@ data class Colores(
     val fondo: Color, val tarjeta: Color, val texto: Color, val suave: Color, val linea: Color,
     val verde: Color, val sobreVerde: Color, val verdeClaro: Color, val naranja: Color, val rojo: Color,
     val oscuro: Boolean = false,
+    /** Fondo de la barra de abajo, de los botones chicos y de los campos dentro de una tarjeta. */
+    val barra: Color = tarjeta, val campo: Color = fondo,
 )
 
-/** "verde" es el color principal (el nombre viene de Mi plata). En Mis vacaciones es el rosa del atardecer. */
+/* 🎨 Los colores de Mis vacaciones (los de las maquetas aprobadas). "verde" es el color principal
+   (el nombre viene de Mi plata): acá es el coral del atardecer. El verde de verdad es [bien]. */
 fun colores(oscuro: Boolean): Colores = if (oscuro) Colores(
-    fondo = Color(0xFF0F131B), tarjeta = Color(0xFF1A2130), texto = Color(0xFFEDF0F6), suave = Color(0xFFA3ACBD), linea = Color(0xFF283146),
-    verde = Color(0xFFFF7A98), sobreVerde = Color(0xFF2A0A14), verdeClaro = Color(0xFF3A1E2A), naranja = Color(0xFFF0A54A), rojo = Color(0xFFFF7A6B),
-    oscuro = true)
+    fondo = Color(0xFF10141D), tarjeta = Color(0xFF171C28), texto = Color(0xFFE8ECF4), suave = Color(0xFF8D97AB), linea = Color(0xFF242B3B),
+    verde = Color(0xFFFF7A59), sobreVerde = Color.White, verdeClaro = Color(0xFF3A2230), naranja = Color(0xFFFFC35C), rojo = Color(0xFFFF6F91),
+    oscuro = true, barra = Color(0xFF0D1118), campo = Color(0xFF1D2332))
 else Colores(
-    fondo = Color(0xFFF7F4F8), tarjeta = Color.White, texto = Color(0xFF1B1824), suave = Color(0xFF6B6578), linea = Color(0xFFE7E1EC),
-    verde = Color(0xFFD63F6B), sobreVerde = Color.White, verdeClaro = Color(0xFFFBE4EC), naranja = Color(0xFFB4670E), rojo = Color(0xFFC0392B))
+    fondo = Color(0xFFF7F8FB), tarjeta = Color.White, texto = Color(0xFF1B2230), suave = Color(0xFF6B7486), linea = Color(0xFFE3E7EE),
+    verde = Color(0xFFE8563A), sobreVerde = Color.White, verdeClaro = Color(0xFFFFE8DF), naranja = Color(0xFFB4670E), rojo = Color(0xFFD6336C),
+    barra = Color.White, campo = Color(0xFFEEF1F6))
 
 val LocalColores = staticCompositionLocalOf { colores(true) }
 
-/** Verde de verdad (para "te alcanza" / "sobra"): el color principal acá es rosa. */
-val Colores.bien: Color get() = if (oscuro) Color(0xFF34D399) else Color(0xFF1E8A5A)
+/** Verde de verdad (para "te alcanza" / "sobra"): el color principal acá es coral. */
+val Colores.bien: Color get() = if (oscuro) Color(0xFF45DC95) else Color(0xFF139A57)
+
+/** Cómo se ve la app: claro, oscuro o como el teléfono (se elige en Ajustes). */
+enum class ModoPantalla(val icono: String, val nombre: String) { CLARO("☀️", "Claro"), OSCURO("🌙", "Oscuro"), AUTO("📱", "Auto") }
 
 @Composable
-fun TemaVacaciones(contenido: @Composable () -> Unit) {
-    val c = colores(isSystemInDarkTheme())
-    val esquema = if (c.oscuro)
-        darkColorScheme(primary = c.verde, onPrimary = c.sobreVerde, background = c.fondo, surface = c.tarjeta, onSurface = c.texto,
-            surfaceContainerLow = c.tarjeta, surfaceContainer = c.tarjeta, surfaceContainerHigh = c.tarjeta, surfaceContainerHighest = c.linea,
-            secondaryContainer = c.verdeClaro, onSurfaceVariant = c.suave, outline = c.suave)
-    else lightColorScheme(primary = c.verde, onPrimary = c.sobreVerde, background = c.fondo, surface = c.tarjeta, onSurface = c.texto,
-            surfaceContainerLow = c.tarjeta, surfaceContainer = c.tarjeta, surfaceContainerHigh = c.tarjeta, surfaceContainerHighest = c.linea,
-            secondaryContainer = c.verdeClaro, onSurfaceVariant = c.suave, outline = c.suave)
+fun TemaVacaciones(modo: ModoPantalla = ModoPantalla.AUTO, contenido: @Composable () -> Unit) {
+    val sistema = isSystemInDarkTheme()
+    val c = colores(when (modo) { ModoPantalla.CLARO -> false; ModoPantalla.OSCURO -> true; ModoPantalla.AUTO -> sistema })
+    val base = if (c.oscuro) darkColorScheme() else lightColorScheme()
+    val esquema = base.copy(primary = c.verde, onPrimary = c.sobreVerde, background = c.fondo, onBackground = c.texto,
+        surface = c.tarjeta, onSurface = c.texto, surfaceContainerLow = c.tarjeta, surfaceContainer = c.tarjeta,
+        surfaceContainerHigh = c.tarjeta, surfaceContainerHighest = c.campo, secondaryContainer = c.verdeClaro,
+        onSecondaryContainer = c.texto, onSurfaceVariant = c.suave, outline = c.suave, outlineVariant = c.linea, error = c.rojo)
     CompositionLocalProvider(LocalColores provides c) { MaterialTheme(colorScheme = esquema, content = contenido) }
 }
 

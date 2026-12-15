@@ -26,48 +26,6 @@ import com.miplata.kotlin.nucleo.Viaje
 import com.miplata.kotlin.nucleo.ViajeRuta
 
 /* Piezas de la hoja de Vacaciones (pasos, botones, campos de lugar y números) */
-@Composable
-internal fun Pasos(actual: Int, nombres: List<String>, alTocar: (Int) -> Unit) {
-    val k = LocalColores.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            nombres.indices.forEach { i ->
-                Box(Modifier.weight(1f).height(5.dp).background(if (i < actual) k.verde else k.linea, RoundedCornerShape(3.dp)).clickable { alTocar(i + 1) })
-            }
-        }
-        Text("Paso $actual de ${nombres.size} · ${nombres[actual - 1]}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
-    }
-}
-
-/** Atrás / Siguiente. */
-@Composable
-internal fun Botonera(alVolver: (() -> Unit)?, texto: String, habilitado: Boolean, alSeguir: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        if (alVolver != null) OutlinedButton(onClick = alVolver, Modifier.height(52.dp)) { Text("Atrás") }
-        Button(onClick = alSeguir, Modifier.weight(1f).height(52.dp), enabled = habilitado) { Text(texto, fontWeight = FontWeight.SemiBold) }
-    }
-}
-
-/** Un numerito con su etiqueta (km, días). */
-@Composable
-internal fun DatoViaje(etiqueta: String, valor: String, modifier: Modifier = Modifier, resaltado: Boolean = false) {
-    val k = LocalColores.current
-    Column(modifier.background(if (resaltado) k.verdeClaro else k.fondo, RoundedCornerShape(12.dp)).padding(10.dp)) {
-        Text(etiqueta, fontSize = 11.sp, color = k.suave, maxLines = 1)
-        Text(valor, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.texto, maxLines = 1)
-    }
-}
-
-/** Un renglón para tildar (no se guarda: es un recordatorio). */
-@Composable
-internal fun Revisar(texto: String) {
-    var listo by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable { listo = !listo }, verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(listo, { listo = it })
-        Text(texto, fontSize = 14.sp, color = LocalColores.current.texto)
-    }
-}
-
 /** "Salís desde": escribir, elegir de la lista o usar la ubicación del teléfono. */
 @Composable
 internal fun SalidaDesde(desde: String, lugarDesde: Ruta.Lugar?, alCambiar: (String, Ruta.Lugar?) -> Unit) {

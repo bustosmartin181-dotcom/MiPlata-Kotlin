@@ -1,0 +1,240 @@
+package com.miplata.vacaciones
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.miplata.kotlin.ui.LocalColores
+import com.miplata.kotlin.ui.bien
+
+/* 🧱 Las piezas con las que se arman todas las pantallas de Mis vacaciones (las de las maquetas aprobadas):
+   la tarjeta, el título de sección, los renglones, los mosaicos del panel, los botones y el atardecer de arriba. */
+
+/** Los colores del atardecer (la tarjeta grande del panel y el ícono). */
+val ATARDECER = Brush.linearGradient(
+    0f to Color(0xFFFF9A3C), 0.45f to Color(0xFFFF5E62), 0.75f to Color(0xFFC2409A), 1f to Color(0xFF6A3FD1),
+    start = Offset(0f, 0f), end = Offset(900f, 1300f))
+
+/** Una caja: esquinas redondeadas, borde finito y (en claro) una sombra muy suave. */
+@Composable
+fun Caja(modifier: Modifier = Modifier, fondo: Brush? = null, relleno: Dp = 14.dp, alTocar: (() -> Unit)? = null,
+         contenido: @Composable ColumnScope.() -> Unit) {
+    val k = LocalColores.current
+    val forma = RoundedCornerShape(20.dp)
+    Column(modifier.fillMaxWidth().clip(forma)
+        .then(if (fondo != null) Modifier.background(fondo) else Modifier.background(k.tarjeta))
+        .border(1.dp, k.linea, forma)
+        .then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier)
+        .padding(relleno), verticalArrangement = Arrangement.spacedBy(8.dp), content = contenido)
+}
+
+/** El título chiquito en mayúsculas de cada caja ("EL CAMINO", "QUIÉN PONE"…). */
+@Composable
+fun Etiqueta(t: String, modifier: Modifier = Modifier) =
+    Text(t.uppercase(), modifier, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = LocalColores.current.suave)
+
+/** Un renglón: a la izquierda qué es (y abajo, chiquito, de dónde sale), a la derecha cuánto. */
+@Composable
+fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Color = LocalColores.current.texto,
+         grande: Boolean = false, linea: Boolean = true, alTocar: (() -> Unit)? = null) {
+    val k = LocalColores.current
+    Column {
+        Row(Modifier.fillMaxWidth().then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier).padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(titulo, fontSize = 15.sp, color = k.texto, fontWeight = if (grande) FontWeight.Bold else FontWeight.Normal)
+                detalle?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp) }
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(monto, fontSize = if (grande) 18.sp else 15.5.sp, fontWeight = FontWeight.Bold, color = colorMonto)
+        }
+        if (linea) Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
+    }
+}
+
+/** La cabecera de cada parte: ← para volver al panel, el título y una línea que explica. */
+@Composable
+fun Cabecera(titulo: String, sub: String? = null, alVolver: (() -> Unit)? = null, derecha: @Composable (() -> Unit)? = null) {
+    val k = LocalColores.current
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (alVolver != null) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(k.campo).clickable(onClick = alVolver),
+                contentAlignment = Alignment.Center) { Text("←", fontSize = 20.sp, color = k.texto, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(titulo, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
+            sub?.let { Text(it, fontSize = 13.sp, color = k.suave) }
+        }
+        derecha?.invoke()
+    }
+}
+
+/** Botón ancho y tranquilo (fondo de tarjeta). */
+@Composable
+fun BotonSuave(texto: String, modifier: Modifier = Modifier.fillMaxWidth(), habilitado: Boolean = true, cargando: Boolean = false, alTocar: () -> Unit) {
+    val k = LocalColores.current
+    val forma = RoundedCornerShape(14.dp)
+    Row(modifier.clip(forma).background(k.tarjeta).border(1.dp, k.linea, forma)
+        .clickable(enabled = habilitado && !cargando, onClick = alTocar).padding(vertical = 12.dp, horizontal = 10.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        if (cargando) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
+        Text(texto, fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, textAlign = TextAlign.Center,
+            color = if (habilitado) k.texto else k.suave)
+    }
+}
+
+/** Botón principal: coral lleno. */
+@Composable
+fun BotonFuerte(texto: String, modifier: Modifier = Modifier.fillMaxWidth(), habilitado: Boolean = true, cargando: Boolean = false, alTocar: () -> Unit) {
+    val k = LocalColores.current
+    Row(modifier.clip(RoundedCornerShape(16.dp)).background(if (habilitado) k.verde else k.campo)
+        .clickable(enabled = habilitado && !cargando, onClick = alTocar).padding(vertical = 14.dp, horizontal = 10.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        if (cargando) { CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
+        Text(texto, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, color = if (habilitado) k.sobreVerde else k.suave)
+    }
+}
+
+/** Botón punteado para sumar algo ("＋ Sumar otro aporte", "📋 Pegar otro link"…). */
+@Composable
+fun BotonPunteado(texto: String, modifier: Modifier = Modifier.fillMaxWidth(), alTocar: () -> Unit) {
+    val k = LocalColores.current
+    Box(modifier.clip(RoundedCornerShape(14.dp)).drawBehind {
+        drawRoundRect(k.suave.copy(alpha = 0.55f), style = Stroke(width = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()))
+    }.clickable(onClick = alTocar).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+        Text(texto, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = k.suave)
+    }
+}
+
+/** El botón verde de WhatsApp. */
+@Composable
+fun BotonWhatsApp(texto: String = "📤 Mandar por WhatsApp", habilitado: Boolean = true, alTocar: () -> Unit) {
+    val k = LocalColores.current
+    val verde = k.bien
+    val forma = RoundedCornerShape(16.dp)
+    Box(Modifier.fillMaxWidth().clip(forma).background(verde.copy(alpha = if (k.oscuro) 0.14f else 0.12f))
+        .border(1.dp, verde.copy(alpha = 0.45f), forma).clickable(enabled = habilitado, onClick = alTocar).padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center) {
+        Text(texto, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = if (habilitado) verde else k.suave)
+    }
+}
+
+/** Una pastillita ("✓", "✓ Lo más barato: efectivo"). */
+@Composable
+fun Pastilla(texto: String, color: Color = LocalColores.current.bien) {
+    Text(texto, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color,
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 9.dp, vertical = 3.dp))
+}
+
+/** La barra de progreso verde (el fondo contra el total). Se llena con una animación. */
+@Composable
+fun Barra(fraccion: Float, color: Color = LocalColores.current.bien) {
+    val k = LocalColores.current
+    val f by animateFloatAsState(fraccion.coerceIn(0f, 1f), tween(700), label = "barra")
+    Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)).background(k.linea)) {
+        Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(6.dp))
+            .background(Brush.horizontalGradient(listOf(color, color.copy(alpha = 0.7f)))))
+    }
+}
+
+/** Un mosaico del panel: ícono en su cuadradito de color, nombre, el monto grande y una línea. */
+@Composable
+fun Mosaico(icono: String, colorIcono: Color, titulo: String, monto: String, detalle: String, modifier: Modifier = Modifier,
+            colorMonto: Color = LocalColores.current.texto, listo: Boolean = false, alTocar: () -> Unit) {
+    val k = LocalColores.current
+    val forma = RoundedCornerShape(20.dp)
+    Box(modifier.clip(forma).background(k.tarjeta).border(1.dp, k.linea, forma).clickable(onClick = alTocar).padding(13.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(colorIcono.copy(alpha = if (k.oscuro) 0.22f else 0.16f)),
+                contentAlignment = Alignment.Center) { Text(icono, fontSize = 20.sp) }
+            Spacer(Modifier.height(6.dp))
+            Text(titulo, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = k.texto)
+            Text(monto, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = colorMonto, maxLines = 1)
+            Text(detalle, fontSize = 12.5.sp, color = k.suave, maxLines = 2, lineHeight = 16.sp)
+        }
+        if (listo) Box(Modifier.align(Alignment.TopEnd)) { Pastilla("✓") }
+    }
+}
+
+/** Una opción para elegir entre varias (la guía de gastos, Claro/Oscuro/Auto…). */
+@Composable
+fun Opcion(icono: String, nombre: String, detalle: String?, elegida: Boolean, modifier: Modifier = Modifier, alTocar: () -> Unit) {
+    val k = LocalColores.current
+    val forma = RoundedCornerShape(16.dp)
+    Column(modifier.clip(forma)
+        .background(if (elegida) Brush.verticalGradient(listOf(k.verde.copy(alpha = 0.18f), k.campo)) else Brush.verticalGradient(listOf(k.campo, k.campo)))
+        .border(2.dp, if (elegida) k.verde else Color.Transparent, forma)
+        .clickable(onClick = alTocar).padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (icono.isNotBlank()) Text(icono, fontSize = 22.sp)
+        Text(nombre, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = k.texto, maxLines = 1)
+        detalle?.let { Text(it, fontSize = 11.5.sp, color = k.suave, textAlign = TextAlign.Center, lineHeight = 14.sp) }
+    }
+}
+
+/** Los tramos del camino, como en la maqueta: un puntito coral por lugar unidos por una línea de puntos. */
+@Composable
+fun Tramos(puntos: List<Pair<String, String>>) {
+    val k = LocalColores.current
+    Column {
+        puntos.forEachIndexed { i, (lugar, detalle) ->
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                Box(Modifier.width(22.dp).fillMaxHeight()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val cx = 7.dp.toPx(); val cy = 10.dp.toPx()
+                        if (i < puntos.lastIndex) drawLine(k.suave.copy(alpha = 0.5f), Offset(cx, cy + 8.dp.toPx()), Offset(cx, size.height),
+                            strokeWidth = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+                        drawCircle(k.verde.copy(alpha = 0.22f), radius = 10.dp.toPx(), center = Offset(cx, cy))
+                        drawCircle(k.verde, radius = 6.dp.toPx(), center = Offset(cx, cy))
+                    }
+                }
+                Column(Modifier.padding(start = 6.dp, bottom = if (i < puntos.lastIndex) 14.dp else 0.dp)) {
+                    Text(lugar, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = k.texto)
+                    if (detalle.isNotBlank()) Text(detalle, fontSize = 12.5.sp, color = k.suave)
+                }
+            }
+        }
+    }
+}
+
+/** El atardecer de la tarjeta grande: sol arriba a la derecha y dos olas abajo. Va detrás del contenido. */
+fun Modifier.atardecer(): Modifier = this.background(ATARDECER).drawBehind {
+    val r = size.minDimension * 0.2f
+    val c = Offset(size.width - r * 1.45f, r * 1.45f)
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE7A3), Color(0xFFFFC15C), Color(0x00FFC15C)), center = c, radius = r * 1.25f), r * 1.25f, c)
+    drawOval(Color.White.copy(alpha = 0.16f), Offset(-size.width * 0.2f, size.height - 34.dp.toPx()), Size(size.width * 0.85f, 70.dp.toPx()))
+    drawOval(Color.White.copy(alpha = 0.11f), Offset(size.width * 0.35f, size.height - 26.dp.toPx()), Size(size.width * 0.9f, 70.dp.toPx()))
+}
+
+/** El círculo con la inicial de quien pone plata. */
+@Composable
+fun Inicial(nombre: String, color: Color) {
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(color), contentAlignment = Alignment.Center) {
+        Text(nombre.trim().take(1).uppercase().ifBlank { "?" }, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+    }
+}

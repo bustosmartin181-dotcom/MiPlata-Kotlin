@@ -1,10 +1,16 @@
 package com.miplata.vacaciones
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,24 +21,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miplata.kotlin.ia.Gemini
 import com.miplata.kotlin.ia.Poe
-import com.miplata.kotlin.nucleo.Divisas
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.LinkAlojamiento
 import com.miplata.kotlin.nucleo.Vacaciones
-import com.miplata.kotlin.ui.*
+import com.miplata.kotlin.ui.CAPTURA
+import com.miplata.kotlin.ui.DialogoLinkCompartido
+import com.miplata.kotlin.ui.LocalColores
+import com.miplata.kotlin.ui.jpegDeImagen
+import com.miplata.kotlin.ui.resumenDe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
-/* 🧭 Las 3 partes fijas de abajo: Mi viaje · Cambio · Ajustes. */
+/* 🧭 Mis vacaciones: abajo, 3 botones fijos (Mi viaje · Cambio · Ajustes). En Mi viaje, el panel y sus partes. */
 
 private enum class Pestana(val icono: String, val nombre: String) { VIAJE("🏖️", "Mi viaje"), CAMBIO("💱", "Cambio"), AJUSTES("⚙️", "Ajustes") }
 
@@ -65,42 +75,21 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
         listo = true
     }
 
-    Scaffold(containerColor = k.fondo, snackbarHost = { SnackbarHost(aviso) },
-        bottomBar = {
-            NavigationBar(containerColor = k.tarjeta, tonalElevation = 0.dp) {
-                Pestana.entries.forEach { p ->
-                    NavigationBarItem(selected = pestana == p, onClick = { pestana = p },
-                        icon = { Text(p.icono, fontSize = 20.sp) },
-                        label = { Text(p.nombre, fontWeight = if (pestana == p) FontWeight.Bold else FontWeight.Normal) },
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = k.verdeClaro, selectedTextColor = k.texto, unselectedTextColor = k.suave))
-                }
-            }
-        }) { pad ->
-        AnimatedContent(pestana, Modifier.padding(pad).fillMaxSize(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "pestana") { p ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().imePadding()) {
-                when (p) {
-                    Pestana.VIAJE -> {
-                        Encabezado("🏖️ Mi viaje")
-                        if (!listo) Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        else key(datos.vuelta) {
-                            PantallaViaje(datos.crudo, datos.fondo.total,
-                                alGuardar = { datos.guardarViaje(it) },
-                                alCambiarDeViaje = { actual, i -> datos.cambiarDeViaje(actual, i) },
-                                alBorrarViaje = { datos.borrarViaje(); avisar("Viaje borrado") }) { v ->
-                                PlataDelViaje(v, datos.fondo, aguinaldo) { datos.guardarFondo(it) }
-                            }
-                        }
-                    }
-                    Pestana.CAMBIO -> { Encabezado("💱 Cambio"); PantallaCambio(Vacaciones.desde(datos.crudo).moneda) }
-                    Pestana.AJUSTES -> { Encabezado("⚙️ Ajustes"); PantallaAjustes(datos, aguinaldo != null, ::avisar) }
-                }
+    Scaffold(containerColor = k.fondo, snackbarHost = { SnackbarHost(aviso) }, contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = { BarraDeAbajo(pestana) { pestana = it } }) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
+            when (pestana) {
+                Pestana.VIAJE -> if (!listo) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    else key(datos.vuelta) { MiViaje(datos, aguinaldo, ::avisar) }
+                Pestana.CAMBIO -> Desplazable { PantallaCambio(Vacaciones.desde(datos.crudo).moneda) }
+                Pestana.AJUSTES -> Desplazable { PantallaAjustes(datos, aguinaldo, ::avisar) }
             }
         }
     }
 
     AvisoActualizacion()
 
-    /* 🏡 Llegó un link o una captura desde Airbnb, Booking… */
+    /* 🏡 Llegó un link o una captura desde Airbnb, Booking… (Compartir → Mis vacaciones) */
     compartido.value?.let { t ->
         DialogoLinkCompartido(t, datos.crudo, alCerrar = { compartido.value = null }, alElegir = { i ->
             compartido.value = null
@@ -125,83 +114,66 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
     }
 }
 
+/** Mi viaje: el panel y sus 5 partes. Cada parte vuelve al panel con ← o con el botón Atrás del teléfono. */
 @Composable
-private fun Encabezado(t: String) {
-    Text(t, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = LocalColores.current.texto,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp))
-}
-
-/* ---------------- 💱 Cambio: el conversor "¿Cuánto me sale?" ---------------- */
-
-@Composable
-private fun PantallaCambio(monedaViaje: String) {
+private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) {
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
-    val hoy = Fechas.hoy()
-    var cot by remember { mutableStateOf(cotizacionesGuardadas(ctx)) }
-    var buscando by remember { mutableStateOf(false) }
-    var aviso by remember { mutableStateOf<String?>(null) }
-    fun actualizar() {
-        buscando = true; aviso = null
-        alcance.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Divisas.bajar(hoy) } }
-            buscando = false
-            r.onSuccess { cot = it; guardarCotizaciones(ctx, it) }.onFailure { aviso = it.message }
-        }
-    }
-    LaunchedEffect(Unit) { if (cot?.fecha != hoy) actualizar() }
-    Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 28.dp)) {
-        ConversorDivisas(cot, monedaViaje, buscando, aviso, alActualizar = { actualizar() }, alCargarAMano = { cot = it; guardarCotizaciones(ctx, it) })
-    }
-}
+    val e = remember { EstadoViaje(datos.crudo, ctx, alcance) { datos.guardarViaje(it) } }
+    LaunchedEffect(Unit) { e.arrancar() }
+    val v = e.armar()
+    /* 💾 se guarda solo con cada cambio */
+    LaunchedEffect(v) { datos.guardarViaje(v) }
+    var parte by rememberSaveable { mutableStateOf(Parte.PANEL) }
+    BackHandler(enabled = parte != Parte.PANEL) { parte = Parte.PANEL }
+    val elegirCaptura = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { e.leerCaptura(it) } }
+    fun captura() = elegirCaptura.launch("image/*")
+    val volver = { parte = Parte.PANEL }
 
-/* ---------------- ⚙️ Ajustes ---------------- */
-
-@Composable
-private fun PantallaAjustes(datos: Datos, hayMiPlata: Boolean, avisar: (String) -> Unit) {
-    val k = LocalColores.current
-    val ctx = LocalContext.current
-    val alcance = rememberCoroutineScope()
-    var gemini by remember { mutableStateOf(Gemini.clave(ctx)) }
-    var poe by remember { mutableStateOf(Poe.clave(ctx)) }
-    var traer by remember { mutableStateOf(false) }
-
-    Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Tarjeta {
-            Titulo("🔗 Mi plata")
-            Text(if (hayMiPlata) "Conectada: leo tu aguinaldo y tus claves de la IA. Lo de Mi plata no se toca."
-                else "No encontré Mi plata (o es una versión vieja). Actualizala y abrí Mis vacaciones de nuevo.",
-                fontSize = 13.sp, color = if (hayMiPlata) k.bien else k.naranja)
-            OutlinedButton(onClick = { traer = true }, Modifier.fillMaxWidth(), enabled = hayMiPlata) { Text("🧳 Traer de nuevo mis viajes de Mis cosas") }
-            if (PuenteMiPlata.instalada(ctx)) TextButton(onClick = { PuenteMiPlata.abrir(ctx) }) { Text("Abrir Mis cosas ↗") }
-        }
-        Tarjeta {
-            Titulo("✨ Inteligencia artificial")
-            Text("Lee las capturas de Airbnb o Booking y busca precios. Si ya la tenías en Mis cosas, la traje sola.", fontSize = 13.sp, color = k.suave)
-            OutlinedTextField(gemini, { gemini = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Clave de Gemini") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(poe, { poe = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Clave de Poe (de respaldo)") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation())
-            Button(onClick = { Gemini.guardarClave(ctx, gemini); Poe.guardarClave(ctx, poe); avisar("Claves guardadas") }, Modifier.fillMaxWidth()) { Text("Guardar las claves") }
-        }
-        Tarjeta {
-            Titulo("📲 Versión")
-            Text("Mis vacaciones ${runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""}", color = k.texto)
-            Text("Se actualiza sola: al abrir, si hay una versión nueva te ofrece \"Actualizar\".", fontSize = 13.sp, color = k.suave)
-            OutlinedButton(onClick = { PedidoActualizacion.pedido++ }, Modifier.fillMaxWidth()) { Text("🔄 Buscar actualización") }
-        }
-    }
-
-    if (traer) AlertDialog(onDismissRequest = { traer = false }, containerColor = k.tarjeta,
-        title = { Text("¿Traer de nuevo los viajes?", fontWeight = FontWeight.Bold) },
-        text = { Text("Los viajes de Mis vacaciones se reemplazan por los que hay en Mis cosas. El fondo del viaje (quién pone cuánto) queda igual.") },
-        confirmButton = { TextButton(onClick = {
-            traer = false
-            alcance.launch {
-                val d = withContext(Dispatchers.IO) { PuenteMiPlata.leer(ctx) }
-                if (d?.hayViajes == true) { datos.traerViajes(d.viajes!!); avisar("🧳 Viajes traídos de Mis cosas") }
-                else avisar("En Mis cosas no hay viajes guardados")
+    AnimatedContent(parte, Modifier.fillMaxSize(), label = "parte", transitionSpec = {
+        if (targetState == Parte.PANEL) (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+        else (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
+    }) { p ->
+        Desplazable {
+            when (p) {
+                Parte.PANEL -> PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = { parte = it },
+                    alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") })
+                Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
+                Parte.RUTA -> PantallaRuta(e, v, volver)
+                Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver)
+                Parte.GASTOS -> {
+                    var anotados by remember(e.destino, e.fechaIda) { mutableStateOf(datos.anotados(e.destino, e.fechaIda)) }
+                    PantallaGastos(e, v, anotados, alAnotar = { l -> anotados = l; datos.guardarAnotados(e.destino, e.fechaIda, l) }, alVolver = volver)
+                }
+                Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver)
             }
-        }) { Text("Traer") } },
-        dismissButton = { TextButton(onClick = { traer = false }) { Text("Cancelar") } })
+        }
+    }
+}
+
+/** Una pantalla que se desliza hacia arriba y abajo, con el margen de siempre. */
+@Composable
+private fun Desplazable(contenido: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 18.dp).padding(bottom = 28.dp), content = contenido)
+}
+
+/** Los 3 botones fijos de abajo; el elegido lleva la pastilla con los colores del atardecer. */
+@Composable
+private fun BarraDeAbajo(actual: Pestana, alElegir: (Pestana) -> Unit) {
+    val k = LocalColores.current
+    Column(Modifier.background(k.barra)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceAround) {
+            Pestana.entries.forEach { p ->
+                val on = p == actual
+                Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { alElegir(p) }.padding(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.clip(RoundedCornerShape(14.dp))
+                        .background(if (on) Brush.linearGradient(listOf(Color(0xFFFF7A45), Color(0xFFE8487E))) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+                        .padding(horizontal = 18.dp, vertical = 3.dp)) { Text(p.icono, fontSize = 21.sp) }
+                    Text(p.nombre, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) k.texto else k.suave)
+                }
+            }
+        }
+    }
 }
