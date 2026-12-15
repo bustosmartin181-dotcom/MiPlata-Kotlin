@@ -24,6 +24,7 @@ import com.miplata.kotlin.nucleo.Divisas
 import com.miplata.kotlin.nucleo.Estado
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.GuiaGastos
+import com.miplata.kotlin.nucleo.LinkAlojamiento
 import com.miplata.kotlin.nucleo.NaftaRuta
 import com.miplata.kotlin.nucleo.Rubro
 import com.miplata.kotlin.nucleo.Ruta
@@ -86,7 +87,8 @@ private class Otro(n: String, m: String, d: Boolean) { var n by mutableStateOf(n
 /** La ventanita emergente: el viaje por pasos. */
 @Composable
 fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> Unit, alCargar: (Vacaciones) -> Unit,
-                   alCambiarDeViaje: (Vacaciones, Int?) -> Unit = { _, _ -> }, alBorrarViaje: () -> Unit = {}) {
+                   alCambiarDeViaje: (Vacaciones, Int?) -> Unit = { _, _ -> }, alBorrarViaje: () -> Unit = {},
+                   alGuardarSinCerrar: (Vacaciones) -> Unit = {}) {
     val k = LocalColores.current
     val g = remember { Vacaciones.desde(S.crudo) }
     fun montoDe(empieza: String) = g.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith(empieza, true) }?.monto ?: 0.0
@@ -154,6 +156,15 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var avisoCot by remember { mutableStateOf<String?>(null) }
     /* 🧳 los otros viajes posibles */
     val otrosViajes = remember { Vacaciones.otros(S.crudo) }
+    /* 🏡 el alojamiento elegido (link de Airbnb, Booking…) y dónde queda */
+    var linkAloj by remember { mutableStateOf(g.linkAloj) }
+    var nombreAloj by remember { mutableStateOf(g.nombreAloj) }
+    var alojLat by remember { mutableStateOf(g.alojLat) }
+    var alojLon by remember { mutableStateOf(g.alojLon) }
+    var alojBuscado by remember { mutableStateOf(g.alojBuscado) }
+    var ubicando by remember { mutableStateOf(false) }
+    var avisoLink by remember { mutableStateOf<String?>(null) }
+    val portapapeles = androidx.compose.ui.platform.LocalClipboardManager.current
     var borrando by remember { mutableStateOf(false) }
 
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -176,7 +187,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             horasMax, if (enAuto) horasIda else 0.0, etapas, huecos, aNumero(nochePaso), fuera,
             cadaHoras = cadaHoras, paradas = if (enAuto) descansos else emptyList(),
             moneda = moneda, cambio = cot?.pesos(moneda)?.takeIf { it > 0 } ?: g.cambio.takeIf { moneda == g.moneda } ?: 0.0,
-            dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta)
+            dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta,
+            linkAloj = linkAloj, nombreAloj = nombreAloj, alojLat = alojLat, alojLon = alojLon, alojBuscado = alojBuscado)
     }
     val v = armar()
     /** Un monto de los gastos de allá pasado a pesos (con el 30% si va con tarjeta). */
@@ -206,10 +218,10 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     }
 
     /** Mide la ruta, arma los días de manejo y busca estaciones y el precio de la súper. */
-    fun calcularRuta() {
-        if (destino.isBlank()) return
+    fun calcularRuta(): kotlinx.coroutines.Job? {
+        if (destino.isBlank()) return null
         calculando = true; avisoRuta = null; avisoNafta = null
-        alcance.launch {
+        return alcance.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Ruta.calcular(desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, destino.trim(), lugarDesde, lugarDestino) } }
             r.onFailure { calculando = false; avisoRuta = (it.message ?: "No se pudo calcular la ruta") + ". Podés poner los km a mano."; return@launch }
             val res = r.getOrThrow()
@@ -250,6 +262,37 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
         alcance.launch { descansos = withContext(Dispatchers.IO) { runCatching { ViajeRuta.paradas(res, horasMax, c, kmEst, huecos) }.getOrDefault(emptyList()) } }
     }
     LaunchedEffect(paso) { if (paso == 2 && enAuto && kmIda <= 0 && destino.isNotBlank() && !calculando) calcularRuta() }
+
+    /** 🏡 Busca en la página del alojamiento dónde queda. Si lo dice, la ruta (km, nafta, días de manejo) va hasta la puerta.
+        Al terminar guarda el viaje, así no se vuelve a buscar cada vez que abrís el panel. */
+    fun ubicarAlojamiento() {
+        if (linkAloj.isBlank() || ubicando) return
+        ubicando = true
+        alcance.launch {
+            val l = withContext(Dispatchers.IO) { LinkAlojamiento.ubicar(linkAloj) }
+            alojBuscado = true
+            if (l != null) {
+                alojLat = l.lat; alojLon = l.lon
+                val nombre = destino.trim().ifBlank { LinkAlojamiento.partes(nombreAloj).first.ifBlank { "Tu alojamiento" } }
+                destino = nombre
+                lugarDestino = Ruta.Lugar(l.lat, l.lon, nombre)
+                kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null
+                if (enAuto) calcularRuta()?.join() else monedaDelDestino(lugarDestino!!)
+            }
+            ubicando = false
+            alGuardarSinCerrar(armar())
+        }
+    }
+    /* llegó un link compartido (o se pegó) que todavía no se ubicó */
+    LaunchedEffect(Unit) { if (linkAloj.isNotBlank() && !alojBuscado) ubicarAlojamiento() }
+    /** 📋 Pega el link copiado (Airbnb, Booking…). Se guarda enseguida y después se busca dónde queda. */
+    fun pegarLink() {
+        val c = LinkAlojamiento.extraer(portapapeles.getText()?.text ?: "")
+        if (c == null) { avisoLink = "No hay ningún link copiado. En Airbnb o Booking tocá Compartir → Copiar link y volvé a tocar Pegar."; return }
+        avisoLink = null
+        linkAloj = c.link; nombreAloj = c.nombre; alojLat = 0.0; alojLon = 0.0; alojBuscado = false
+        alGuardarSinCerrar(armar())
+    }
 
     /** Pone los precios que buscó la IA (todo se puede cambiar a mano). */
     fun completarConIA() {
@@ -348,6 +391,20 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                             meses?.let { "Juntá ${dinero(Math.ceil(falta / it))}/mes" to k.naranja })
                     }, Modifier.weight(1f)) { paso = 4 }
                 }
+
+                TarjetaAlojamiento(linkAloj, nombreAloj,
+                    precio = if (aNumero(aloj) > 0) "${montoMoneda(aNumero(aloj), alojMon)} la noche · ${dinero(v.rubros.filter { it.n == ALOJ }.sumOf { v.totalRubro(it) })} las $dias noches"
+                        else "Falta el precio por noche: cargalo en Los gastos",
+                    ubicacion = when {
+                        linkAloj.isBlank() -> null
+                        ubicando || calculando -> "🔎 Buscando dónde queda…" to null
+                        alojLat != 0.0 && kmIda > 0 -> "📍 La ruta llega hasta la puerta: ${kmTxt(kmIda)} km de ida" to k.verde
+                        alojLat != 0.0 -> "📍 Ubicado en el mapa" to k.verde
+                        alojBuscado -> "La página no dice dónde queda: la ruta va hasta ${Ruta.corto(destino)}" to null
+                        else -> null
+                    },
+                    aviso = avisoLink, alPegar = { pegarLink() },
+                    alQuitar = { linkAloj = ""; nombreAloj = ""; alojLat = 0.0; alojLon = 0.0; alojBuscado = false; alGuardarSinCerrar(armar()) })
 
                 ConversorDivisas(cot, moneda, buscandoCot, avisoCot, alActualizar = { actualizarCotizaciones() },
                     alCargarAMano = { cot = it; guardarCotizaciones(ctx, it) })
@@ -579,7 +636,10 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                                     when (o.mascotas) { true -> " · 🐶 sí"; false -> " · sin mascotas"; null -> "" } + " · " + dinero(o.precioNoche) + "/noche",
                                     fontSize = 12.sp, color = k.suave)
                             }
-                            TextButton(onClick = { aloj = textoMonto(o.precioNoche); alojElegida = "ARS"; opciones = emptyList() }) { Text("Usar") }
+                            TextButton(onClick = { aloj = textoMonto(o.precioNoche); alojElegida = "ARS"; opciones = emptyList()
+                                /* y queda como el alojamiento elegido, para abrirlo desde el panel */
+                                if (o.link.isNotBlank()) { linkAloj = o.link; nombreAloj = o.nombre; alojLat = 0.0; alojLon = 0.0; alojBuscado = false }
+                            }) { Text("Usar") }
                         }
                     }
                     val guia = GuiaGastos.para(moneda)
