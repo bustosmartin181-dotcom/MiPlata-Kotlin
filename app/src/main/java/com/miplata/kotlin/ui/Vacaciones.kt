@@ -44,8 +44,21 @@ fun vacacionesCargadas(S: Estado) = S.items.any { it.n == Vacaciones.NOMBRE_GAST
 
 /** La tarjeta de la pantalla Plan que abre la ventanita. Con un viaje armado se pinta de atardecer y cuenta los días que faltan. */
 @Composable
-fun TarjetaVacaciones(S: Estado, alAbrir: () -> Unit) {
+fun TarjetaVacaciones(S: Estado, alAbrirAca: () -> Unit) {
     val k = LocalColores.current
+    /* 🏖️ Si está instalada la app Mis vacaciones, el viaje se abre allá (acá los datos quedan guardados, sin tocar) */
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val appNueva = remember { ctx.packageManager.getLaunchIntentForPackage("com.miplata.vacaciones") }
+    val alAbrir: () -> Unit = if (appNueva != null) ({ runCatching { ctx.startActivity(appNueva) }.onFailure { alAbrirAca() } }) else alAbrirAca
+    if (appNueva != null) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(DEGRADE_VACACIONES).clickable(onClick = alAbrir).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("🏖️ Vacaciones", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("Abrir Mis vacaciones ↗", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Tus viajes ahora están en su propia app", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
+        }
+        return
+    }
     val v = Vacaciones.desde(S.crudo)
     val cargadas = vacacionesCargadas(S)
     if (v.destino.isNotBlank() && !cargadas) {

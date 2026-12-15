@@ -1,0 +1,42 @@
+package com.miplata.vacaciones
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateOf
+import com.miplata.kotlin.ui.CAPTURA
+import com.miplata.kotlin.ui.TemaVacaciones
+
+/** 🏖️ Mis vacaciones: una app aparte, solo para las vacaciones. */
+class MainActivity : ComponentActivity() {
+    private lateinit var datos: Datos
+    /** 🏡 Lo que llega por Compartir → Mis vacaciones desde Airbnb, Booking… (un link o una captura) */
+    private val compartido = mutableStateOf<String?>(null)
+
+    private fun leerCompartido(i: Intent?) {
+        if (i?.action != Intent.ACTION_SEND) return
+        if (i.type?.startsWith("image/") == true) {
+            @Suppress("DEPRECATION") val u = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            if (u != null) { compartido.value = CAPTURA + u; return }
+        }
+        val t = listOfNotNull(i.getStringExtra(Intent.EXTRA_SUBJECT), i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+            .filter { it.isNotBlank() }.distinct().joinToString("\n")
+        if (t.isNotBlank()) compartido.value = t
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        datos = Datos(applicationContext)
+        leerCompartido(intent)
+        setContent { TemaVacaciones { App(datos, compartido) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        leerCompartido(intent)
+    }
+}

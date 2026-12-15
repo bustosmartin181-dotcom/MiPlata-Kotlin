@@ -20,8 +20,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Actualizarse sola: bajar el APK nuevo de GitHub y abrir el instalador de Android -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 🔗 La app Mis vacaciones lee de acá el aguinaldo y los viajes (solo apps firmadas con la misma clave) -->
+    <permission android:name="com.miplata.permiso.VACACIONES" android:protectionLevel="signature" />
+    <uses-permission android:name="com.miplata.permiso.VACACIONES" />
     <queries>
         <package android:name="com.mercadopago.wallet" />
+        <package android:name="com.miplata.vacaciones" />
         <!-- para encontrar el reconocimiento de voz del teléfono -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -98,6 +102,8 @@
             </intent-filter>
         </service>
         <receiver android:name=".aviso.ReceptorEntradaMP" android:exported="false" />
+        <provider android:name=".datos.ProveedorVacaciones" android:authorities="com.miplata.kotlin.vacaciones"
+            android:exported="true" android:permission="com.miplata.permiso.VACACIONES" />
         <receiver android:name=".aviso.ReceptorAviso" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

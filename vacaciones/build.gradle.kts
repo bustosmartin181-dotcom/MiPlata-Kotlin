@@ -1,0 +1,74 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+/* 🏖️ Mis vacaciones: una app aparte (su propio APK e ícono), en el mismo repositorio que Mi plata.
+   Usa la misma lógica ya probada de Mi plata (nucleo: divisas, ruta, peajes, alojamiento; ia: Gemini y Poe)
+   sin copiarla: se compila desde las carpetas de la app. Las pantallas son propias. */
+
+// Número de versión: en GitHub Actions sale del número de ejecución (igual que Mi plata)
+val numero = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+
+android {
+    namespace = "com.miplata.vacaciones"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.miplata.vacaciones"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = numero
+        versionName = "1.0.$numero"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    // La misma clave fija que Mi plata: así cada APK nuevo se instala encima, y las dos apps pueden compartir datos entre ellas
+    val rutaClave = System.getenv("MIPLATA_KEYSTORE")
+    val contrasena = System.getenv("MIPLATA_CLAVE")
+    val hayClaveFija = !rutaClave.isNullOrEmpty() && !contrasena.isNullOrEmpty()
+    signingConfigs {
+        if (hayClaveFija) create("fija") {
+            storeFile = file(rutaClave!!)
+            storePassword = contrasena
+            keyAlias = "miplata"
+            keyPassword = contrasena
+        }
+    }
+
+    buildTypes {
+        val firma = if (hayClaveFija) signingConfigs.getByName("fija") else signingConfigs.getByName("debug")
+        getByName("release") {
+            isMinifyEnabled = false   // R8 rompió Mi plata una vez: no se prende sin probarlo con cuidado
+            signingConfig = firma
+        }
+        getByName("debug") { signingConfig = firma }
+    }
+
+    sourceSets["main"].java.srcDirs(
+        "src/main/java",
+        "../app/src/main/java/com/miplata/kotlin/nucleo",
+        "../app/src/main/java/com/miplata/kotlin/ia",
+    )
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    implementation(composeBom)
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")      // la IA (Gemini en vivo) la usa
+}

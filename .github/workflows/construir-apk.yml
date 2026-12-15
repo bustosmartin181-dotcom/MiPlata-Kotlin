@@ -54,16 +54,20 @@ jobs:
           MIPLATA_CLAVE: ${{ secrets.MIPLATA_CLAVE }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:testReleaseUnitTest :app:assembleRelease
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease :vacaciones:assembleRelease
 
       - name: Ponerle nombre con la versión
-        run: cp app/build/outputs/apk/release/app-release.apk "MiPlata-10.0.${{ github.run_number }}.apk"
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "MiPlata-10.0.${{ github.run_number }}.apk"
+          cp vacaciones/build/outputs/apk/release/vacaciones-release.apk "MisVacaciones-1.0.${{ github.run_number }}.apk"
 
       - name: Subir el APK
         uses: actions/upload-artifact@v4
         with:
           name: MiPlata-APK
-          path: MiPlata-*.apk
+          path: |
+            MiPlata-*.apk
+            MisVacaciones-*.apk
 
       - name: Publicar el APK como versión descargable
         if: github.ref == 'refs/heads/main'
@@ -73,6 +77,18 @@ jobs:
           name: Mi plata 10.0.${{ github.run_number }}
           body: APK firmado con la clave fija; se instala encima de la versión anterior.
           files: MiPlata-*.apk
+
+      # 🏖️ Mis vacaciones: su propio Release (etiqueta vac-v…). No se marca como "el último",
+      # así el actualizador de Mi plata (que mira el último) sigue encontrando el suyo.
+      - name: Publicar Mis vacaciones como versión descargable
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vac-v1.0.${{ github.run_number }}
+          name: Mis vacaciones 1.0.${{ github.run_number }}
+          body: APK de Mis vacaciones, firmado con la misma clave que Mi plata; se instala encima de la versión anterior.
+          make_latest: false
+          files: MisVacaciones-*.apk
 
   # Fusión automática: si las pruebas y el APK salieron bien, el pull request entra solo a main.
   # No se fusionan: borradores, PRs de otros repos (forks) ni los que tengan la etiqueta "no-fusionar".
