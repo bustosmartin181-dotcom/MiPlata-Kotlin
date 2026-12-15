@@ -5,11 +5,15 @@ on:
   push:
     branches: [main]
   # En cada pull request se corren las pruebas y se arma el APK para revisar antes de mezclar (no se publica)
+  # Si las pruebas pasan, el pull request se fusiona SOLO a main (ver el trabajo "fusionar" más abajo)
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: write
+  pull-requests: write
+  actions: write
 
 # Si se suben cambios nuevos a un mismo pull request, se cancela la prueba vieja (no espera a que termine).
 # En main nunca se cancela nada: cada mezcla publica su APK.
@@ -69,3 +73,44 @@ jobs:
           name: Mi plata 10.0.${{ github.run_number }}
           body: APK firmado con la clave fija; se instala encima de la versión anterior.
           files: MiPlata-*.apk
+
+  # Fusión automática: si las pruebas y el APK salieron bien, el pull request entra solo a main.
+  # No se fusionan: borradores, PRs de otros repos (forks) ni los que tengan la etiqueta "no-fusionar".
+  # Una fusión hecha por Actions no dispara sola la corrida de main, así que se la pide a mano:
+  # esa es la que publica el Release (y la app avisa "Actualizar").
+  fusionar:
+    needs: apk
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      !contains(github.event.pull_request.labels.*.name, 'no-fusionar')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      DUENO: ${{ github.repository_owner }}
+    steps:
+      - name: Fusionar a main y publicar el APK
+        run: |
+          if gh pr merge "$PR" --merge --repo "$GITHUB_REPOSITORY"; then
+            gh workflow run construir-apk.yml --ref main --repo "$GITHUB_REPOSITORY"
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "⚠️ @$DUENO Las pruebas pasaron pero no se pudo fusionar solo (seguramente choca con otro cambio que entró antes). No entró a main."
+            exit 1
+          fi
+
+  # Si fallan las pruebas o el APK, no se fusiona nada y se avisa en el pull request
+  avisar-falla:
+    needs: apk
+    if: failure() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      DUENO: ${{ github.repository_owner }}
+      DETALLE: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Avisar
+        run: |
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "❌ @$DUENO Fallaron las pruebas o no se pudo armar el APK, así que NO se fusionó. Detalle: $DETALLE"
