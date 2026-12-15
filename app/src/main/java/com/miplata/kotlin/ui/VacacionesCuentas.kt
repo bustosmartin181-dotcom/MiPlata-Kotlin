@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,7 +129,7 @@ internal fun ResumenPorRubro(v: Vacaciones) {
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(k.suave.copy(alpha = 0.15f))) {
                     Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(k.verde))
                 }
-                Text("${Math.round(f * 100)}% del viaje", fontSize = 11.sp, color = k.suave)
+                if (p.detalle.isNotBlank()) Text("¿De dónde sale? ${p.detalle}", fontSize = 12.sp, color = k.suave)
             }
         }
         HorizontalDivider(color = k.linea)
@@ -177,10 +179,14 @@ internal fun ResumenPorRubro(v: Vacaciones) {
     }
 }
 
-/** 📤 Compartir ESTE viaje: el informe completo por WhatsApp (o por donde quieras). */
+/** 📤 Compartir ESTE viaje: el informe completo por WhatsApp (o por donde quieras).
+    Si falta el precio del alojamiento, antes de mandar avisa y ofrece leerlo de una captura o cargarlo a mano. */
 @Composable
-internal fun CompartirViaje(v: Vacaciones, hoy: String) {
+internal fun CompartirViaje(v: Vacaciones, hoy: String, alCaptura: () -> Unit = {}, alCargarAMano: () -> Unit = {}) {
+    val k = LocalColores.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    var preguntar by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }   // true = por WhatsApp
+    val faltaAloj = (v.alojamiento?.monto ?: 0.0) <= 0
     fun mandar(porWhatsApp: Boolean) {
         val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
             .putExtra(android.content.Intent.EXTRA_TEXT, com.miplata.kotlin.nucleo.InformeViaje.texto(v, hoy))
@@ -188,9 +194,21 @@ internal fun CompartirViaje(v: Vacaciones, hoy: String) {
         runCatching { ctx.startActivity(if (porWhatsApp) i else android.content.Intent.createChooser(i, "Compartir el viaje")) }
             .onFailure { if (porWhatsApp) mandar(false) }
     }
+    fun tocar(porWhatsApp: Boolean) { if (faltaAloj) preguntar = porWhatsApp else mandar(porWhatsApp) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { mandar(true) }, Modifier.weight(1.4f).height(50.dp), enabled = v.destino.isNotBlank()) {
+        Button(onClick = { tocar(true) }, Modifier.weight(1.4f).height(50.dp), enabled = v.destino.isNotBlank()) {
             Text("📤 Mandar por WhatsApp", fontWeight = FontWeight.SemiBold) }
-        OutlinedButton(onClick = { mandar(false) }, Modifier.weight(1f).height(50.dp), enabled = v.destino.isNotBlank()) { Text("Compartir…") }
+        OutlinedButton(onClick = { tocar(false) }, Modifier.weight(1f).height(50.dp), enabled = v.destino.isNotBlank()) { Text("Compartir…") }
+    }
+    preguntar?.let { porWhatsApp ->
+        AlertDialog(onDismissRequest = { preguntar = null }, containerColor = k.tarjeta,
+            title = { Text("🏡 Falta el precio del alojamiento", fontWeight = FontWeight.Bold) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Si lo mandás así, el total no incluye el alojamiento. Cargalo antes y el informe sale completo.", color = k.texto)
+                Button(onClick = { preguntar = null; alCaptura() }, Modifier.fillMaxWidth()) { Text("📷 Leer de una captura") }
+                OutlinedButton(onClick = { preguntar = null; alCargarAMano() }, Modifier.fillMaxWidth()) { Text("✏️ Cargar a mano") }
+            } },
+            confirmButton = { TextButton(onClick = { preguntar = null; mandar(porWhatsApp) }) { Text("Mandar igual") } },
+            dismissButton = { TextButton(onClick = { preguntar = null }) { Text("Cancelar") } })
     }
 }

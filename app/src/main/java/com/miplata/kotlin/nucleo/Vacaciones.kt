@@ -198,23 +198,36 @@ data class Vacaciones(
         fun sumar(icono: String, nombre: String, par: Pair<Double, Double>, detalle: String = "") {
             if (par.first > 0.5 || par.second > 0.5) partes += Parte(icono, nombre, Math.round(par.first).toDouble(), Math.round(par.second).toDouble(), detalle)
         }
+        fun miles(n: Double) = "%,d".format(Math.round(n)).replace(',', '.')
+        fun plata(n: Double, c: String) = if (c == "ARS") "$ " + miles(n) else Divisas.moneda(c).simbolo + " " +
+            (if (c == "CLP" || Math.abs(n) >= 1000 || n % 1.0 == 0.0) miles(n) else "%.2f".format(n).replace('.', ','))
+        fun monedaDe(r: Rubro) = r.moneda.ifEmpty { if (r.extranjera) moneda else "ARS" }
+        val kml = "%.1f".format(viaje?.kmPorLitro ?: 0.0).replace('.', ',')
+        val tarj = if (conTarjeta) " + 30% tarjeta" else ""
         rubros.forEach { r ->
             val vj = r.viaje
             when {
                 vj != null && vj.medio == Viaje.AUTO -> if (vj.listoAuto) {
-                    sumar("⛽", if (naftaPartida) "Nafta en Argentina" else "Nafta", naftaAca to naftaAca)
-                    if (naftaPartida) sumar("⛽", "Bencina allá", naftaAfuera to sin.naftaAfuera)
-                    sumar("🛣️", "Peajes", costoPeajes to costoPeajes)
+                    sumar("⛽", if (naftaPartida) "Nafta en Argentina" else "Nafta", naftaAca to naftaAca,
+                        "${miles(kmAca)} km ÷ $kml km/l = ${miles(litrosAca)} L × ${plata(vj.precioLitro, "ARS")}")
+                    if (naftaPartida) sumar("⛽", "Bencina allá", naftaAfuera to sin.naftaAfuera,
+                        "${miles(kmAfuera)} km ÷ $kml km/l = ${miles(litrosAfuera)} L × ${plata(vj.precioAfuera, moneda)}$tarj")
+                    val lista = peajesDelCamino
+                    sumar("🛣️", "Peajes", costoPeajes to costoPeajes, if (peajesDeLista && lista != null) PeajesRuta.cantidad(lista).let { (i, vu) ->
+                        "$i de ida" + (if (vj.idaYVuelta) " y $vu de vuelta" else "") + ", tarifas de ${PeajesRuta.FECHA_PRECIOS}, en efectivo" } else "cargados a mano")
                 }
-                vj != null -> sumar("✈️", "Pasajes", de(r))
-                r.n.trim().startsWith("Alojamiento", true) -> sumar("🏡", "Alojamiento", de(r))
-                r.n.trim().startsWith("Comida", true) -> sumar("🍽️", "Comida", de(r))
-                r.n.trim().startsWith("Salidas", true) -> sumar("🎡", "Salidas y paseos", de(r))
-                else -> sumar("🧾", r.n.ifBlank { "Otro gasto" }, de(r))
+                vj != null -> sumar("✈️", "Pasajes", de(r), "cargados a mano")
+                r.n.trim().startsWith("Alojamiento", true) -> sumar("🏡", "Alojamiento", de(r),
+                    "${plata(r.monto, monedaDe(r))} la noche × ${dias.coerceAtLeast(1)} noches" + (if (monedaDe(r) != "ARS") tarj else " (en pesos, sin impuestos agregados)"))
+                r.n.trim().startsWith("Comida", true) -> sumar("🍽️", "Comida", de(r),
+                    "${plata(r.monto, monedaDe(r))} por día para 2 × $diasViaje días" + (if (nochesPaso > 0) " (con los de ruta)" else "") + (if (monedaDe(r) != "ARS") tarj else ""))
+                r.n.trim().startsWith("Salidas", true) -> sumar("🎡", "Salidas y paseos", de(r),
+                    "${plata(r.monto, monedaDe(r))} por día × ${dias.coerceAtLeast(1)} días allá" + (if (monedaDe(r) != "ARS") tarj else ""))
+                else -> sumar("🧾", r.n.ifBlank { "Otro gasto" }, de(r), if (r.porDia) "${plata(r.monto, monedaDe(r))} por día" else "una vez")
             }
         }
-        sumar("🛏️", "Noches en el camino", totalNochesPaso to totalNochesPaso)
-        sumar("🧯", "Imprevistos ($imprevistos%)", montoImprevistos to sin.montoImprevistos)
+        sumar("🛏️", "Noches en el camino", totalNochesPaso to totalNochesPaso, "$nochesPaso noche${if (nochesPaso > 1) "s" else ""} × ${plata(nochePaso, "ARS")}")
+        sumar("🧯", "Imprevistos ($imprevistos%)", montoImprevistos to sin.montoImprevistos, "$imprevistos% de todo lo anterior, por las dudas")
         return partes
     }
 

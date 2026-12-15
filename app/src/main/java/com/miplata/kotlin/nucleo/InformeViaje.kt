@@ -45,8 +45,8 @@ object InformeViaje {
 
         appendLine("📊 *En qué se va la plata*")
         v.desglose().forEach { p ->
-            val pct = if (v.total > 0) " · ${Math.round(p.pesos * 100 / v.total)}%" else ""
-            appendLine("${p.icono} ${p.nombre}: ${pesos(p.pesos)}${dol(p.sinTarjeta)}$pct")
+            appendLine("${p.icono} ${p.nombre}: ${pesos(p.pesos)}${dol(p.sinTarjeta)}")
+            if (p.detalle.isNotBlank()) appendLine("   _${p.detalle}_")
         }
         appendLine()
 
@@ -59,6 +59,8 @@ object InformeViaje {
             if (v.linkAloj.isNotBlank()) appendLine(v.linkAloj)
             appendLine()
         }
+
+        if ((v.alojamiento?.monto ?: 0.0) <= 0) { appendLine("🏡 *Alojamiento*: todavía sin precio (no está sumado en el total)"); appendLine() }
 
         /* ⛽ combustible */
         if (vj != null && v.enAuto && vj.listoAuto) {
