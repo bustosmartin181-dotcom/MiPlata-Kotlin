@@ -44,6 +44,9 @@ import kotlinx.coroutines.withContext
 /* 💱 6 · Cambio: "¿Cuánto me sale?" con los impuestos incluidos y las tres formas de pagar lado a lado.
    Las cotizaciones se traen solas y se pueden corregir a mano (lo que te dicen en la casa de cambio). */
 
+/** Lo que suele cobrar de más una casa de cambio de acá sobre el cambio oficial cruzado (estimado). */
+private const val MARGEN_ACA = 0.08
+
 private fun prefs(ctx: Context) = ctx.getSharedPreferences("divisas", Context.MODE_PRIVATE)
 
 @Composable
@@ -72,10 +75,23 @@ fun PantallaCambio(monedaViaje: String) {
     val m = Divisas.moneda(mon)
     var porDolarAlla by remember(mon, cot != null) { mutableStateOf(
         prefs(ctx).getString("alla_$mon", null)?.toDoubleOrNull() ?: cot?.let { Divisas.porDolarCasa(mon, it) } ?: 0.0) }
-    val ops = cot?.let { Divisas.opciones(mon, it, it.oficial, porDolarAlla) }.orEmpty().sortedBy { it.pesosPorUnidad }
-    val mejor = ops.firstOrNull()
+    val ops = cot?.let { Divisas.opciones(mon, it, it.oficial, porDolarAlla) }.orEmpty()
+    /* 🏦 la moneda de allá comprada ACÁ (casa de cambio de tu ciudad) pagando con pesos argentinos en efectivo.
+       Por defecto: el cambio oficial cruzado + 8% de margen (estimado: poné lo que te diga la casa de cambio). */
+    val pesosCruce = cot?.pesos(mon)?.takeIf { it > 0 }
+    var pesosAca by remember(mon, cot != null) { mutableStateOf(
+        prefs(ctx).getString("aca_$mon", null)?.toDoubleOrNull() ?: pesosCruce?.let { it * (1 + MARGEN_ACA) } ?: 0.0) }
+    val acaEditado = prefs(ctx).getString("aca_$mon", null) != null
+    data class Forma(val titulo: String, val nota: String, val ppu: Double, val cara: Boolean = false, val corto: String)
+    val formas = (ops.map { o -> when (o.forma) {
+        Divisas.Forma.EFECTIVO -> Forma("💵 Efectivo", if (mon == "USD") "dólares comprados en el banco" else "dólares del banco cambiados allá", o.pesosPorUnidad, corto = "dólares cambiados allá")
+        Divisas.Forma.TARJETA_DOLARES -> Forma("💳 Tarjeta, pagás en dólares", "sin el 30%", o.pesosPorUnidad, corto = "tarjeta pagando en dólares")
+        Divisas.Forma.TARJETA_PESOS -> Forma("💳 Tarjeta en pesos", "dólar oficial + ${(Divisas.PERCEPCION * 100).toInt()}%", o.pesosPorUnidad, cara = true, corto = "tarjeta en pesos")
+    } } + listOfNotNull(if (mon != "USD" && pesosAca > 0) Forma("🏦 ${m.codigo} comprados acá", "con pesos en efectivo, en una casa de cambio de acá" +
+        if (acaEditado) "" else " · estimado (+${(MARGEN_ACA * 100).toInt()}%)", pesosAca, corto = "comprarlos acá con pesos") else null)).sortedBy { it.ppu }
+    val mejor = formas.firstOrNull()
     val n = aNumero(monto).takeIf { it > 0 } ?: if (alReves) 10_000.0 else (if (mon == "USD" || mon == "EUR") 10.0 else 10_000.0)
-    fun resultado(o: Divisas.Opcion) = if (alReves) montoMoneda(n / o.pesosPorUnidad, mon) else dinero(n * o.pesosPorUnidad)
+    fun resultado(ppu: Double) = if (alReves) montoMoneda(n / ppu, mon) else dinero(n * ppu)
 
     Cabecera("¿Cuánto me sale?", "${m.nombre.lowercase()} ${m.bandera} · " + when {
         buscando -> "buscando…"
@@ -105,20 +121,25 @@ fun PantallaCambio(monedaViaje: String) {
                 modifier = Modifier.fillMaxWidth().clickable { alReves = !alReves; monto = "" }.padding(4.dp))
         }
 
-        if (ops.isNotEmpty()) Caja {
+        if (formas.isNotEmpty()) Caja {
             Etiqueta(if (alReves) "Te alcanza para" else "Te sale en pesos")
-            ops.forEachIndexed { i, o ->
-                val (titulo, nota) = when (o.forma) {
-                    Divisas.Forma.EFECTIVO -> "💵 Efectivo" to (if (mon == "USD") "dólares comprados en el banco" else "dólares del banco cambiados allá")
-                    Divisas.Forma.TARJETA_DOLARES -> "💳 Tarjeta, pagás en dólares" to "sin el 30%"
-                    Divisas.Forma.TARJETA_PESOS -> "💳 Tarjeta en pesos" to "dólar oficial + ${(Divisas.PERCEPCION * 100).toInt()}%"
-                }
-                Fila(titulo, resultado(o), nota, linea = i < ops.lastIndex,
-                    colorMonto = when { o == mejor && ops.size > 1 -> k.bien; o.forma == Divisas.Forma.TARJETA_PESOS -> k.rojo; else -> k.texto })
+            formas.forEachIndexed { i, f ->
+                Fila(f.titulo, resultado(f.ppu), f.nota, linea = i < formas.lastIndex,
+                    colorMonto = when { f == mejor && formas.size > 1 -> k.bien; f.cara -> k.rojo; else -> k.texto })
             }
         } else if (!buscando) Text(aviso ?: "Sin cotización para ${m.nombre.lowercase()}: cargala abajo o traela de nuevo.", fontSize = 12.5.sp, color = k.naranja)
-        mejor?.takeIf { ops.size > 1 }?.let { o ->
-            Pastilla("✓ Lo más barato: " + when (o.forma) { Divisas.Forma.EFECTIVO -> "efectivo"; Divisas.Forma.TARJETA_DOLARES -> "tarjeta pagando en dólares"; else -> "tarjeta en pesos" })
+        mejor?.takeIf { formas.size > 1 }?.let { f -> Pastilla("✓ Lo más barato: " + f.corto) }
+        /* cuánta plata llevar a la casa de cambio de acá */
+        if (!alReves && mon != "USD" && pesosAca > 0) {
+            val llevar = Math.ceil(n * pesosAca / 1000.0) * 1000.0
+            Caja {
+                Etiqueta("Para comprarlos acá")
+                Text("Para ${montoMoneda(n, mon)} llevá unos ${dinero(llevar)} en efectivo a la casa de cambio.", fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold, color = k.texto)
+                Text(if (acaEditado) "Con la cotización que cargaste abajo." else
+                    "Es un estimado: preguntá cuánto te cobran el ${m.nombre.lowercase()} y cargalo abajo en \"1 ${m.codigo} en la casa de cambio de acá\".",
+                    fontSize = 12.5.sp, color = k.suave)
+            }
         }
 
         Caja {
@@ -140,6 +161,14 @@ fun PantallaCambio(monedaViaje: String) {
                 FilaEditable("${m.bandera} 1 ${m.codigo} en pesos", txtUnidad, "$") { t ->
                     txtUnidad = t; val d = aDecimal(t)
                     if (d > 0) { cot = Divisas.Cotizaciones((cot?.pesosPor ?: emptyMap()) + (mon to d), hoy, cot?.aproximado == true); guardarCotizaciones(ctx, cot!!) }
+                }
+            }
+            if (mon != "USD") {
+                var txtAca by remember(mon, cargado) { mutableStateOf(if (pesosAca > 0)
+                    "%.4f".format(java.util.Locale.US, pesosAca).trimEnd('0').trimEnd('.').replace('.', ',') else "") }
+                FilaEditable("🏦 1 ${m.codigo} en la casa de cambio de acá", txtAca, "$") { t ->
+                    txtAca = t; val d = aDecimal(t)
+                    if (d > 0) { pesosAca = d; prefs(ctx).edit().putString("aca_$mon", d.toString()).apply() }
                 }
             }
             if (cot?.aproximado == true) Text("⚠️ No pude traer el dólar del banco: es aproximado.", fontSize = 12.sp, color = k.naranja)
