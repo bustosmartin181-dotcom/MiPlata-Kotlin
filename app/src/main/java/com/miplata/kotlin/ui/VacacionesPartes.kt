@@ -135,12 +135,32 @@ fun aDecimal(t: String): Double {
 /** Campo de lugar con sugerencias: vas escribiendo y aparecen los lugares posibles; tocás uno y queda elegido (✓). */
 @Composable
 internal fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, ayuda: String?, cerca: Pair<Double, Double>?,
-                       alEscribir: (String) -> Unit, alElegir: (Ruta.Lugar) -> Unit) {
+                       alEscribir: (String) -> Unit, alElegir: (Ruta.Lugar) -> Unit,
+                       alPegarAlojamiento: ((com.miplata.kotlin.nucleo.LinkAlojamiento.Compartido, Ruta.Lugar?) -> Unit)? = null) {
     val k = LocalColores.current
+    /* 🏡 ¿Pegaste el link de un alojamiento (Airbnb, Booking…)? Con eso solo, la app sabe a dónde van y dónde duermen */
+    val aloj = if (alPegarAlojamiento == null || elegido != null || Ruta.esLinkOCoordenadas(texto)) null
+        else com.miplata.kotlin.nucleo.LinkAlojamiento.extraer(texto)
+    var buscandoAloj by remember { mutableStateOf(false) }
+    var errorAloj by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(aloj?.link) {
+        if (aloj == null || alPegarAlojamiento == null) return@LaunchedEffect
+        buscandoAloj = true; errorAloj = null
+        val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.miplata.kotlin.nucleo.LinkAlojamiento.ubicar(aloj.link)?.let { p ->
+                val loc = runCatching { Ruta.dondeEstoy(p.lat, p.lon).nombre }.getOrNull()?.takeIf { it != "Mi ubicación" }?.let { Ruta.corto(it) }
+                p.copy(nombre = loc ?: com.miplata.kotlin.nucleo.LinkAlojamiento.partes(aloj.nombre).first.ifBlank { "Tu alojamiento" })
+            }
+        }
+        buscandoAloj = false
+        alPegarAlojamiento(aloj, l)
+        if (l != null) alElegir(l)
+        else { errorAloj = "🏡 El alojamiento quedó guardado, pero la página no dice dónde queda: escribí el lugar (ej. Las Grutas) y elegilo de la lista."; alEscribir("") }
+    }
     var lista by remember { mutableStateOf<List<Ruta.Lugar>>(emptyList()) }
     var escribiendo by remember { mutableStateOf(false) }
     LaunchedEffect(texto, escribiendo) {
-        if (!escribiendo || elegido != null || texto.trim().length < 3 || Ruta.esLinkOCoordenadas(texto)) { lista = emptyList(); return@LaunchedEffect }
+        if (!escribiendo || elegido != null || texto.trim().length < 3 || Ruta.esLinkOCoordenadas(texto) || texto.contains("://")) { lista = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(450)   // espera a que dejes de escribir
         lista = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Ruta.sugerencias(texto, cerca) }.getOrDefault(emptyList()) }
     }
@@ -148,6 +168,11 @@ internal fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, a
         OutlinedTextField(texto, { escribiendo = true; alEscribir(it) }, Modifier.fillMaxWidth(), label = { Text(etiqueta) },
             placeholder = if (ayuda != null) ({ Text(ayuda) }) else null, singleLine = true,
             trailingIcon = if (elegido != null) ({ Text("✓", color = k.verde, fontWeight = FontWeight.Bold, fontSize = 18.sp) }) else null)
+        if (buscandoAloj) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text("  Buscando dónde queda el alojamiento…", fontSize = 13.sp, color = k.suave)
+        }
+        errorAloj?.let { if (elegido == null) Text(it, fontSize = 12.sp, color = k.naranja) }
         val esLink = elegido == null && Ruta.esLinkOCoordenadas(texto)
         if (esLink) {
             var buscando by remember(texto) { mutableStateOf(false) }
@@ -163,7 +188,7 @@ internal fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, a
             }, Modifier.fillMaxWidth(), enabled = !buscando) { Text(if (buscando) "Buscando el lugar…" else "📍 Usar este lugar de Google Maps") }
             error?.let { Text(it, fontSize = 12.sp, color = k.rojo) }
         }
-        if (lista.isNotEmpty() && !esLink) Surface(color = k.tarjeta, tonalElevation = 3.dp, shadowElevation = 3.dp, shape = MaterialTheme.shapes.medium) {
+        if (lista.isNotEmpty() && !esLink && aloj == null) Surface(color = k.tarjeta, tonalElevation = 3.dp, shadowElevation = 3.dp, shape = MaterialTheme.shapes.medium) {
             Column {
                 lista.forEach { l ->
                     Text("📍 " + l.nombre, Modifier.fillMaxWidth().clickable { escribiendo = false; lista = emptyList(); alElegir(l) }

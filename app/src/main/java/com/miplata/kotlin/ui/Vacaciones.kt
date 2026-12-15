@@ -425,8 +425,16 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 Tarjeta {
                     CampoLugar(destino, lugarDestino, "📍 ¿A dónde van?", "Escribí y elegí de la lista", cerca = lugarDesde?.let { it.lat to it.lon },
                         alEscribir = { destino = it; lugarDestino = null; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },
-                        alElegir = { monedaDelDestino(it); destino = it.nombre; lugarDestino = it; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null })
-                    if (lugarDestino == null) Text("¿Un complejo o una cabaña que no aparece en la lista? En Google Maps abrí el lugar, tocá Compartir → Copiar y pegá el link acá.", fontSize = 12.sp, color = k.suave)
+                        alElegir = { monedaDelDestino(it); destino = it.nombre; lugarDestino = it; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },
+                        alPegarAlojamiento = { c, l -> linkAloj = c.link; nombreAloj = c.nombre; alojBuscado = true
+                            alojLat = l?.lat ?: 0.0; alojLon = l?.lon ?: 0.0 })
+                    if (lugarDestino == null) Text("¿Ya tenés el alojamiento? Pegá acá el link de Airbnb o Booking: la app saca a dónde van y lo guarda. " +
+                        "¿Un complejo que no aparece en la lista? Sirve también el link de Google Maps (Compartir → Copiar).", fontSize = 12.sp, color = k.suave)
+                    if (linkAloj.isNotBlank()) {
+                        val s = LinkAlojamiento.sitio(linkAloj)
+                        Text("🏡 Alojamiento guardado: " + LinkAlojamiento.partes(nombreAloj).first.ifBlank { "en ${s.nombre}" } +
+                            (if (alojLat != 0.0) " · la ruta llega hasta la puerta" else ""), fontSize = 12.sp, color = k.verde, fontWeight = FontWeight.SemiBold)
+                    }
                     SalidaDesde(desde, lugarDesde) { texto, lugar -> desde = texto; lugarDesde = lugar; kmIda = 0.0; ruta = null }
                 }
                 Tarjeta {
