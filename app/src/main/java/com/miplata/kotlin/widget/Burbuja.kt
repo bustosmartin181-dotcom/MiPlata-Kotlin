@@ -28,13 +28,21 @@ import com.miplata.kotlin.R
 
 /* 💱 El botón flotante "¿Cuánto me sale?": un círculo chiquito encima de cualquier app.
    Se arrastra a donde no moleste; al tocarlo abre el conversor (DivisasActivity) y al cerrarlo seguís donde estabas.
-   Android pide el permiso "Mostrar sobre otras apps" y un aviso fijo mientras está prendido. */
+   Android pide el permiso "Mostrar sobre otras apps" y un aviso fijo mientras está prendido.
+   Viene prendido de fábrica: la primera vez que abrís la app se pide el permiso (una sola vez). */
 object Burbuja {
     private val estado = mutableStateOf<Boolean?>(null)
     internal fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("burbuja", Context.MODE_PRIVATE)
 
     fun permitida(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
-    fun prendida(ctx: Context): Boolean = (estado.value ?: prefs(ctx).getBoolean("on", false)) && permitida(ctx)
+    /** Viene prendida de fábrica: solo se apaga si la apagás vos (en Ajustes o en el aviso). */
+    fun prendida(ctx: Context): Boolean = (estado.value ?: prefs(ctx).getBoolean("on", true)) && permitida(ctx)
+
+    /** Está prendida pero Android todavía no dio el permiso, y no lo pedimos nunca: hay que pedirlo una sola vez al abrir la app. */
+    fun faltaPedirPermiso(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("on", true) && !permitida(ctx) && !prefs(ctx).getBoolean("permiso_pedido", false)
+
+    fun marcarPermisoPedido(ctx: Context) { prefs(ctx).edit().putBoolean("permiso_pedido", true).apply() }
 
     fun poner(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean("on", on).apply(); estado.value = on

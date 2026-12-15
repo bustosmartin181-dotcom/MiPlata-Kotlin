@@ -32,3 +32,24 @@ internal fun InterruptorBurbuja() {
         aviso?.let { Text(it, fontSize = 12.sp, color = k.naranja) }
     }
 }
+
+/** Al abrir la app: como el botón viene prendido, la primera vez se explica y se pide el permiso de Android.
+    Una sola vez: si decís "Ahora no", no vuelve a molestar (se puede prender después en Ajustes → Botón flotante). */
+@Composable
+internal fun PedirPermisoBurbuja() {
+    val ctx = LocalContext.current
+    var mostrar by remember { mutableStateOf(Burbuja.faltaPedirPermiso(ctx)) }
+    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Burbuja.permitida(ctx)) Burbuja.poner(ctx, true)
+    }
+    if (!mostrar) return
+    AlertDialog(onDismissRequest = { Burbuja.marcarPermisoPedido(ctx); mostrar = false },
+        title = { Text("💱 Botón flotante ¿Cuánto me sale?") },
+        text = { Text("Es el botoncito que queda encima de Airbnb, Booking o cualquier app: lo tocás y ves el precio en pesos.\n\n" +
+            "Para mostrarlo, Android pide un permiso que solo podés dar vos: en la pantalla que se abre, buscá Mis cosas y prendé \"Mostrar sobre otras apps\". Después volvé atrás.") },
+        confirmButton = { TextButton(onClick = {
+            Burbuja.marcarPermisoPedido(ctx); mostrar = false
+            runCatching { pedir.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
+        }) { Text("Dar permiso") } },
+        dismissButton = { TextButton(onClick = { Burbuja.marcarPermisoPedido(ctx); mostrar = false }) { Text("Ahora no") } })
+}

@@ -67,6 +67,7 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "14.2" to listOf("💱 El botón flotante ¿Cuánto me sale? ahora viene prendido: la primera vez que abrís la app te pide el permiso de Android y listo. Si no lo querés, se apaga en Ajustes → Botón flotante o desde el aviso"),
     "14.1" to listOf("💱 Botón flotante ¿Cuánto me sale?: queda encima de cualquier app (Airbnb, Booking…), lo tocás y ves el precio en pesos. Se prende en Ajustes → Botón flotante",
         "🏡 En Vacaciones, el alojamiento se puede cargar en dólares, y si tenés el total (ej: 250 por 5 noches) la app saca cuánto es por noche",
         "💡 Guía de gastos para Chile: si no sabés cuánto se gasta en comida y salidas, elegís Cuidando, Normal o Dándose gustos"),
