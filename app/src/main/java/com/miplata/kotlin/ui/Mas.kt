@@ -67,6 +67,10 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "14.3" to listOf("🛣️ Vacaciones a Chile: la lista de peajes del camino uno por uno (Argentina y Chile), en pesos chilenos y en pesos, con la fecha de los precios",
+        "⛽ La nafta se separa: la argentina hasta la frontera y la bencina chilena el resto, cada una con su precio",
+        "💵 Cada gasto en pesos con impuestos y, entre paréntesis, los dólares que tenés que comprar",
+        "📊 Resumen del viaje como en Mi sueldo: cada rubro con su porcentaje, el total, los dólares a comprar y el promedio por día"),
     "14.2" to listOf("💱 El botón flotante ¿Cuánto me sale? ahora viene prendido: la primera vez que abrís la app te pide el permiso de Android y listo. Si no lo querés, se apaga en Ajustes → Botón flotante o desde el aviso"),
     "14.1" to listOf("💱 Botón flotante ¿Cuánto me sale?: queda encima de cualquier app (Airbnb, Booking…), lo tocás y ves el precio en pesos. Se prende en Ajustes → Botón flotante",
         "🏡 En Vacaciones, el alojamiento se puede cargar en dólares, y si tenés el total (ej: 250 por 5 noches) la app saca cuánto es por noche",
