@@ -22,7 +22,7 @@ object LinkAlojamiento {
         Regex("""(?i)^(en|on)\s+(airbnb|booking(\.com)?)\s*[:!.]?\s*"""),
         /* "¡Hola! Mira lo que he encontrado en cozycozy." (y parecidos): saludo y frase de la app, no el nombre */
         Regex("""(?i)^[¡!]?\s*(hola|hi|hello)\s*[!.,]*\s*"""),
-        Regex("""(?i)^(mir[aá]|look|check)\b.{0,40}?\b(encontr\S*|found|vi)\b.{0,15}?\b(en|on)\s+\S+\s*[.!:]?\s*$"""),
+        Regex("""(?i)^(mir[aá]|look|check|[eéEÉ]ch[aá]le un vistazo)\b.{0,60}?\b(encontr\S*|found|vi)\b.{0,15}?\b(en|on)\s+\S+\s*[.!:]?\s*$"""),
     )
 
     /** El nombre guardado sin el saludo ni la frase que agrega la app al compartir ("" si no queda nada). */
@@ -60,6 +60,7 @@ object LinkAlojamiento {
             "goo.gl" in d || "google." in d -> Sitio("Google Maps", 0xFF1A73E8, "G")
             "expedia" in d -> Sitio("Expedia", 0xFF1F2B6C, "E")
             "cozycozy" in d -> Sitio("Cozycozy", 0xFF8E2A8B, "c")
+            "hometogo" in d || d == "home.tg" -> Sitio("HomeToGo", 0xFFF95A2C, "h")
             "kayak" in d -> Sitio("Kayak", 0xFFFF690F, "K")
             "hoteles.com" in d || "hotels.com" in d -> Sitio("Hoteles.com", 0xFFD32F2F, "H")
             "vrbo" in d -> Sitio("Vrbo", 0xFF1E3A8A, "V")
@@ -151,8 +152,14 @@ object LinkAlojamiento {
             ?: p.entries.firstOrNull { (k, v) -> listOf("adult", "guest", "person", "pax", "huesped").any { k.contains(it, true) } && v.toIntOrNull() != null }?.value?.toIntOrNull()
             ?: Regex("""(\d{1,2})\s*-?(?:adults?|adultos?|guests?|personas?|people)""", RegexOption.IGNORE_CASE).find(todo)?.groupValues?.get(1)?.toIntOrNull()
         val lugar = listOf("destination", "destino", "q", "query", "ss", "city", "ciudad", "location", "where", "place", "dest")
-            .firstNotNullOfOrNull { c -> p[c]?.trim()?.takeIf { it.length in 3..80 && !it.contains("://") && it.any(Char::isLetter) } }
-        return Lectura(entrada = primero(CLAVES_ENTRADA)?.let { fecha(it) } ?: fe, salida = primero(CLAVES_SALIDA)?.let { fecha(it) } ?: fs,
+            .firstNotNullOfOrNull { c -> p[c]?.trim()?.takeIf { it.length in 3..80 && !it.contains("://") && it.any(Char::isLetter) &&
+                !Regex("""^[0-9a-f]{8,}$""").matches(it) } }   // HomeToGo manda location=5c17cae4d5ea6 (un código, no un nombre)
+        /* HomeToGo: arrival=2027-01-03&duration=5 → la salida es 5 noches después */
+        val entrada = primero(CLAVES_ENTRADA)?.let { fecha(it) } ?: fe
+        val noches = listOf("duration", "nights", "noches").firstNotNullOfOrNull { p[it]?.toIntOrNull() }?.takeIf { it in 1..60 }
+        val salida = primero(CLAVES_SALIDA)?.let { fecha(it) } ?: fs
+            ?: if (entrada != null && noches != null) java.time.LocalDate.parse(entrada).plusDays(noches.toLong()).toString() else null
+        return Lectura(entrada = entrada, salida = salida,
             huespedes = adultos?.let { it + ninos }?.takeIf { it in 1..30 },
             mascotas = (p["pets"] ?: p["mascotas"])?.toIntOrNull()?.let { it > 0 },
             lugar = lugar?.let { Ruta.Lugar(0.0, 0.0, it) })
@@ -160,11 +167,11 @@ object LinkAlojamiento {
 
     /** ¿Es un buscador/comparador (muchos alojamientos) y no la página de uno solo? */
     fun esComparador(link: String): Boolean = dominio(link).lowercase().let { d ->
-        listOf("cozycozy", "kayak", "trivago", "hotelscombined", "momondo", "skyscanner").any { it in d } || ("google." in d && "/travel" in link) }
+        listOf("cozycozy", "kayak", "trivago", "hotelscombined", "momondo", "skyscanner", "hometogo", "home.tg").any { it in d } || ("google." in d && "/travel" in link) }
 
     /** "La Serena, 03/01 - 09/01 · cozycozy" → "La Serena" (el lugar que buscaste en un comparador). */
     fun lugarDeTitulo(titulo: String): String? = titulo.split(',', '|', '·', '-', '–').firstOrNull()?.trim()
-        ?.takeIf { it.length in 3..60 && it.any(Char::isLetter) && !Regex("""(?i)cozycozy|kayak|trivago|google|hotel(es)?\b""").containsMatchIn(it) }
+        ?.takeIf { it.length in 3..60 && it.any(Char::isLetter) && !Regex("""(?i)cozycozy|kayak|trivago|hometogo|google|hotel(es)?\b""").containsMatchIn(it) }
 
     /** "2027-01-10", "10/01/2027" o "2027/01/10" → "2027-01-10". null = no es una fecha. */
     fun fecha(t: String): String? {
