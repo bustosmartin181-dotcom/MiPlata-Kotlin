@@ -67,6 +67,7 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "14.8" to listOf("🛣️ Peajes a Viña del Mar / Valparaíso: Las Cuevas, Panquehue, Las Vegas y Lateral Quillota (y Guardia Vieja a la vuelta). Si no hay lista para tu camino, te lo dice en vez de dejarlo vacío"),
     "14.7" to listOf("🏡 Links de HomeToGo (también los cortos home.tg): la app toma la fecha de llegada, las noches y los huéspedes"),
     "14.6" to listOf("🧮 En el resumen del viaje, cada gasto dice de dónde sale (km, litros y precio; noches × precio; por día × días…), y también va en el informe de WhatsApp", "🏡 Si tocás Compartir y falta el precio del alojamiento, te avisa y te deja leerlo de una captura o cargarlo antes de mandar"),
     "14.5" to listOf("🧾 Panel del viaje con plata en vez de porcentajes: cuánto sale el alojamiento, la comida y la nafta. Si falta el precio del alojamiento o de la nafta, te lo avisa", "⛽ Si no encuentra el precio de la súper, pone uno estimado de Mendoza para que la nafta nunca quede en \$0", "💰 Con pocos días para salir, te dice cuánto juntar por semana", "🏡 El alojamiento de Cozycozy ya no aparece como \"¡Hola! Mira lo que he encontrado…\""),

@@ -26,8 +26,8 @@ class PeajesRutaTest {
 
     @Test fun otroCaminoNoTieneLista() {
         assertNull(PeajesRuta.para("Agua Negra", serena.first, serena.second))
-        assertNull(PeajesRuta.para("", serena.first, serena.second))
-        assertNull(PeajesRuta.para("Cristo Redentor", -33.02, -71.55))   // Viña del Mar: otro camino
+
+        assertNull(PeajesRuta.para("Cristo Redentor", -36.8, -73.05))   // Concepción: sin lista
     }
 
     @Test fun midoLosKmHastaLaFrontera() {
@@ -78,5 +78,16 @@ class PeajesRutaTest {
         val vj = Vacaciones.desde(o).viaje!!
         assertEquals(200.0, vj.kmAr, 1e-9); assertEquals("Cristo Redentor", vj.frontera)
         assertEquals(1600.0, vj.precioAfuera, 1e-9); assertTrue(vj.peajesAuto)
+    }
+}
+
+class PeajesVinaTest {
+    @Test fun vinaTieneSusPeajes() {
+        val l = PeajesRuta.para("Cristo Redentor", -33.02, -71.55)!!
+        assertEquals(4 to 4, PeajesRuta.cantidad(l))
+        assertEquals(2_150.0 + 2_900 + 2_850, PeajesRuta.suma(l, "CLP", false), 1e-9)
+        /* sin medir todavía por dónde cruza: se supone el Cristo Redentor */
+        assertNotNull(PeajesRuta.para("", -33.02, -71.55))
+        assertNull(PeajesRuta.para("Agua Negra", -33.02, -71.55))
     }
 }
