@@ -55,8 +55,8 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     val hoy: String = Fechas.hoy()
 
     /* 📍 destino y fechas */
-    var destino by mutableStateOf(g.destino)
-    var desde by mutableStateOf(g.desde)
+    var destino: String by mutableStateOf(g.destino)
+    var desde: String by mutableStateOf(g.desde)
     var lugarDestino by mutableStateOf(g.lugarDestino)
     var lugarDesde by mutableStateOf(g.lugarDesde)
     var fechaIda by mutableStateOf(g.fechaIda)
