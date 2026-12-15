@@ -171,8 +171,8 @@ $contexto"""
     internal const val FALTA_CLAVE = "Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial."
 
     /** 🤖 Vacaciones: estima comida, salidas, alojamiento, peajes y nafta buscando en Google. Llamar fuera del hilo principal. */
-    fun estimarViaje(ctx: Context, desde: String, destino: String, dias: Int, kmIda: Double): EstimacionViaje {
-        val pregunta = EstimacionViaje.pregunta(desde, destino, dias, kmIda)
+    fun estimarViaje(ctx: Context, desde: String, destino: String, dias: Int, kmIda: Double, hoy: String = "", cambio: String = ""): EstimacionViaje {
+        val pregunta = EstimacionViaje.pregunta(desde, destino, dias, kmIda, hoy, cambio)
         val (respuesta, fuentes) = try { conGoogle(ctx, pregunta) } catch (e: ErrorIA) {
             val estimaPoe = { Poe.generar(ctx, null, listOf(Mensaje(true, pregunta)), temperatura = 0.2, maxTokens = 4096) }
             if (e !is ErrorLimite && e !is ErrorModelo) {
