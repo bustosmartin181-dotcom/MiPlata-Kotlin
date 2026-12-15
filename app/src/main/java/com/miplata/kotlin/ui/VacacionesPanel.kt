@@ -112,75 +112,133 @@ internal fun Mosaico(icono: String, titulo: String, renglones: List<Pair<String,
     }
 }
 
-/** 💱 "¿Cuánto me sale?": escribís un precio de allá y ves cuánto es en pesos con tarjeta, pagando en dólares y en dólares. */
+/** 💱 "¿Cuánto me sale?": escribís un precio de allá (o tus pesos, con ⇅) y ves cuánto es ya con impuestos,
+    comparando llevar dólares y cambiarlos allá, la tarjeta pagada en dólares y la tarjeta en pesos (+30%).
+    Las cotizaciones quedan a la vista y se tocan para cambiarlas. */
 @Composable
 internal fun ConversorDivisas(cot: Divisas.Cotizaciones?, monedaInicial: String, buscando: Boolean, aviso: String?,
                               alActualizar: () -> Unit, alCargarAMano: (Divisas.Cotizaciones) -> Unit) {
     val k = LocalColores.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val hoy = com.miplata.kotlin.nucleo.Fechas.hoy()
     var monto by remember { mutableStateOf("") }
+    var alReves by remember { mutableStateOf(false) }   // true = escribís pesos argentinos y ves cuánto es allá
     var mon by remember(monedaInicial) { mutableStateOf(if (monedaInicial == "ARS") "USD" else monedaInicial) }
-    var aMano by remember { mutableStateOf(false) }
-    val forma = RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().clip(forma).background(k.tarjeta).border(1.dp, k.verde.copy(alpha = 0.35f), forma).padding(16.dp),
+    val m = Divisas.moneda(mon)
+    val forma = RoundedCornerShape(26.dp)
+    /* lo que te dan allá por 1 dólar: lo guardado a mano, o el del mercado menos lo que suele cobrar la casa de cambio */
+    var porDolarAlla by remember(mon, cot != null) { mutableStateOf(
+        prefsDivisas(ctx).getString("alla_$mon", null)?.toDoubleOrNull() ?: cot?.let { Divisas.porDolarCasa(mon, it) } ?: 0.0) }
+
+    Column(Modifier.fillMaxWidth().clip(forma).background(k.tarjeta).border(1.dp, k.verde.copy(alpha = 0.4f), forma).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("💱 ¿Cuánto me sale?", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = k.texto, modifier = Modifier.weight(1f))
+            Text("💱 ¿Cuánto me sale?", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = k.texto, modifier = Modifier.weight(1f))
             when {
                 buscando -> Text("buscando…", fontSize = 11.sp, color = k.suave)
-                cot != null -> Text("● " + if (cot.fecha == com.miplata.kotlin.nucleo.Fechas.hoy()) "al día de hoy" else "del ${com.miplata.kotlin.nucleo.Fechas.diaYMes(cot.fecha)}",
-                    fontSize = 11.sp, color = if (cot.fecha == com.miplata.kotlin.nucleo.Fechas.hoy()) k.verde else k.naranja, fontWeight = FontWeight.Bold,
+                cot != null -> Text("● " + if (cot.fecha == hoy) "al día de hoy" else if (cot.fecha.isBlank()) "guardado" else "del ${com.miplata.kotlin.nucleo.Fechas.diaYMes(cot.fecha)}",
+                    fontSize = 11.sp, color = if (cot.fecha == hoy) k.verde else k.naranja, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable(onClick = alActualizar))
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Divisas.MONEDAS.filter { it.codigo != "ARS" }.forEach { m ->
-                FilterChip(selected = mon == m.codigo, onClick = { mon = m.codigo }, label = { Text("${m.bandera} ${m.codigo}") })
+            Divisas.MONEDAS.filter { it.codigo != "ARS" }.forEach { mo ->
+                FilterChip(selected = mon == mo.codigo, onClick = { mon = mo.codigo }, label = { Text("${mo.bandera} ${mo.codigo}") })
             }
         }
-        val m = Divisas.moneda(mon)
-        OutlinedTextField(monto, { t -> monto = t.filter { it.isDigit() || it == ',' || it == '.' } }, Modifier.fillMaxWidth(),
-            label = { Text("Precio allá, en ${m.nombre.lowercase()}") }, singleLine = true,
-            leadingIcon = { Text(m.bandera, fontSize = 20.sp) }, suffix = { Text(m.codigo, fontWeight = FontWeight.Bold) },
-            textStyle = LocalTextStyle.current.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+
+        val ops = cot?.let { Divisas.opciones(mon, it, it.oficial, porDolarAlla) }.orEmpty()
+        val mejor = ops.minByOrNull { it.pesosPorUnidad }
         val n = aNumero(monto)
-        val c = cot?.let { Divisas.cuanto(if (n > 0) n else 1.0, mon, it) }
-        if (c != null) {
-            if (n <= 0) Text("Escribí un precio. Mientras, así está 1 ${m.codigo}:", fontSize = 12.sp, color = k.suave)
-            FilaCambio("💳 Tarjeta en pesos", "oficial + ${(Divisas.PERCEPCION * 100).toInt()}% de percepción", montoMoneda(c.tarjetaEnPesos, "ARS"), k.rojo)
-            FilaCambio("💵 Tarjeta pagada en dólares", "sin el ${(Divisas.PERCEPCION * 100).toInt()}%", montoMoneda(c.tarjetaEnDolares, "ARS"), k.verde)
-            if (mon != "USD") FilaCambio("🇺🇸 En dólares", null, montoMoneda(c.dolares, "USD"), k.texto)
-            Text("El 30% se puede descontar de Ganancias o Bienes Personales, o pedir que te lo devuelvan." +
-                (if (cot?.aproximado == true) " ⚠️ Sin el dólar del banco: es aproximado." else ""), fontSize = 11.sp, color = k.suave)
-        } else if (!buscando) Text(aviso ?: "Sin cotización para ${m.nombre.lowercase()}. Tocá \"Actualizar\" o cargala a mano.", fontSize = 12.sp, color = k.naranja)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = alActualizar, enabled = !buscando) { Text("🔄 Actualizar") }
-            TextButton(onClick = { aMano = !aMano }) { Text(if (aMano) "Listo" else "✍️ Cambio a mano") }
+        fun resultado(o: Divisas.Opcion): String = if (n <= 0) "—" else if (alReves) montoMoneda(n / o.pesosPorUnidad, mon) else montoMoneda(n * o.pesosPorUnidad, "ARS")
+
+        /* arriba lo que escribís, abajo el resultado más conveniente; ⇅ los da vuelta */
+        OutlinedTextField(monto, { t -> monto = t.filter { it.isDigit() || it == ',' || it == '.' } }, Modifier.fillMaxWidth(),
+            label = { Text(if (alReves) "Tengo en pesos argentinos" else "Precio allá") }, singleLine = true,
+            leadingIcon = { Text(if (alReves) "🇦🇷" else m.bandera, fontSize = 22.sp) },
+            suffix = { Text(if (alReves) "ARS" else m.codigo, fontWeight = FontWeight.Bold) },
+            textStyle = LocalTextStyle.current.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            FilledIconButton(onClick = { alReves = !alReves; monto = "" }, Modifier.size(40.dp)) { Text("⇅", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
         }
-        if (aMano) {
-            var dolar by remember { mutableStateOf(textoMonto(cot?.oficial ?: 0.0)) }
-            var porUnidad by remember(mon) { mutableStateOf(cot?.pesos(mon)?.takeIf { it > 0 }?.let { "%.4f".format(it).trimEnd('0').trimEnd('.', ',').replace('.', ',') } ?: "") }
-            CampoMonto(dolar, { dolar = it }, "Dólar oficial (venta) en el banco")
-            if (mon != "USD") OutlinedTextField(porUnidad, { porUnidad = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("1 ${m.codigo} en pesos argentinos") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            Button(onClick = {
-                val d = aNumero(dolar); if (d <= 0) return@Button
-                val mapa = (cot?.pesosPor ?: emptyMap()).toMutableMap().apply { put("USD", d); aDecimal(porUnidad).takeIf { it > 0 && mon != "USD" }?.let { put(mon, it) } }
-                alCargarAMano(Divisas.Cotizaciones(mapa, com.miplata.kotlin.nucleo.Fechas.hoy())); aMano = false
-            }, Modifier.fillMaxWidth()) { Text("Usar este cambio") }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.fondo).border(1.dp, k.linea, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(if (alReves) "Te alcanza para, en ${m.nombre.lowercase()}" else "En pesos argentinos, con impuestos", fontSize = 12.sp, color = k.suave)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text((if (alReves) m.bandera else "🇦🇷") + "  " + (mejor?.let { resultado(it) } ?: "—"), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
+                    color = k.texto, modifier = Modifier.weight(1f))
+                if (mejor != null && n > 0) Text("lo más barato", fontSize = 12.sp, color = k.suave, fontWeight = FontWeight.SemiBold)
+            }
         }
+
+        if (ops.isNotEmpty()) {
+            Text("CÓMO TE CONVIENE PAGARLO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = k.suave, modifier = Modifier.padding(top = 4.dp))
+            ops.sortedBy { it.pesosPorUnidad }.forEach { o ->
+                val esMejor = o == mejor && ops.size > 1
+                val (titulo, nota) = when (o.forma) {
+                    Divisas.Forma.EFECTIVO -> if (mon == "USD") "💵 Llevar dólares comprados en el banco" to "sin percepción"
+                        else "💵 Llevar dólares y cambiarlos allá" to "dólar del banco ${dinero(cot!!.oficial)} · te dan ${montoMoneda(porDolarAlla, mon)} por dólar"
+                    Divisas.Forma.TARJETA_DOLARES -> "💳 Tarjeta, pagando el resumen en dólares" to "sin el 30% · necesitás dólares en el banco"
+                    Divisas.Forma.TARJETA_PESOS -> "💳 Tarjeta en pesos" to "ya con el ${(Divisas.PERCEPCION * 100).toInt()}% de percepción"
+                }
+                val f = RoundedCornerShape(16.dp)
+                Row(Modifier.fillMaxWidth().clip(f).background(if (esMejor) k.verde.copy(alpha = 0.12f) else k.fondo)
+                    .then(if (esMejor) Modifier.border(1.5.dp, k.verde, f) else Modifier).padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(titulo, fontSize = 14.sp, color = k.texto, modifier = Modifier.weight(1f, fill = false))
+                            if (esMejor) Text("CONVIENE", fontSize = 10.sp, fontWeight = FontWeight.Black, color = k.sobreVerde,
+                                modifier = Modifier.padding(start = 6.dp).background(k.verde, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                        }
+                        Text(nota, fontSize = 11.sp, color = k.suave)
+                    }
+                    Text(if (n > 0) resultado(o) else "1 ${m.codigo} = " + pesosCentavos(o.pesosPorUnidad), fontSize = if (n > 0) 18.sp else 13.sp,
+                        fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp),
+                        color = when { esMejor -> k.verde; o.forma == Divisas.Forma.TARJETA_PESOS -> k.rojo; else -> k.texto })
+                }
+            }
+        } else if (!buscando) Text(aviso ?: "Sin cotización para ${m.nombre.lowercase()}: cargala abajo o tocá \"Actualizar\".", fontSize = 12.sp, color = k.naranja)
+
+        /* las cotizaciones, a la vista: se tocan y se cambian */
+        Text("COTIZACIONES (TOCÁ PARA CAMBIARLAS)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = k.suave, modifier = Modifier.padding(top = 4.dp))
+        val cargado = cot != null
+        var txtDolar by remember(cargado) { mutableStateOf(cot?.oficial?.let { textoMonto(Math.round(it * 100) / 100.0) } ?: "") }
+        FilaCotizacion("🇺🇸 1 dólar en el banco", txtDolar, "$", null) { t ->
+            txtDolar = t; val d = aDecimalPesos(t)
+            if (d > 0) alCargarAMano(cot?.let { Divisas.conOficial(it, d, hoy) } ?: Divisas.Cotizaciones(mapOf("USD" to d), hoy))
+        }
+        if (mon != "USD") {
+            var txtAlla by remember(mon, cargado) { mutableStateOf(if (porDolarAlla > 0) textoMonto(porDolarAlla) else "") }
+            FilaCotizacion("${m.bandera} Allá te dan por 1 dólar", txtAlla, null, m.codigo) { t ->
+                txtAlla = t; val d = aDecimalPesos(t)
+                if (d > 0) { porDolarAlla = d; prefsDivisas(ctx).edit().putString("alla_$mon", d.toString()).apply() }
+            }
+            var txtUnidad by remember(mon, cargado, cot?.oficial) { mutableStateOf(cot?.pesos(mon)?.takeIf { it > 0 }?.let {
+                "%.4f".format(java.util.Locale.US, it).trimEnd('0').trimEnd('.').replace('.', ',') } ?: "") }
+            FilaCotizacion("${m.bandera} 1 ${m.codigo} en pesos (oficial)", txtUnidad, "$", null) { t ->
+                txtUnidad = t; val d = aDecimal(t)
+                if (d > 0) alCargarAMano(Divisas.Cotizaciones((cot?.pesosPor ?: emptyMap()) + (mon to d), hoy, cot?.aproximado == true))
+            }
+        }
+        Text("Si en la casa de cambio te dicen otro número, cambialo y se recalcula todo. El 30% de la tarjeta se puede descontar de Ganancias o Bienes Personales, o pedir que te lo devuelvan." +
+            (if (cot?.aproximado == true) " ⚠️ No pude traer el dólar del banco: es aproximado." else ""), fontSize = 11.sp, color = k.suave)
+        TextButton(onClick = alActualizar, enabled = !buscando) { Text(if (buscando) "Buscando…" else "🔄 Traer las cotizaciones de hoy") }
     }
 }
 
+/** "3.500,50" o "1450" o "1,53": miles con punto solo si hay coma o más de 2 cifras después del punto. */
+internal fun aDecimalPesos(t: String): Double = if (t.contains(',') || Regex("""\.\d{3}(\D|$)""").containsMatchIn(t)) aNumero(t) else aDecimal(t)
+
 @Composable
-private fun FilaCambio(titulo: String, nota: String?, valor: String, color: Color) {
+private fun FilaCotizacion(etiqueta: String, valor: String, prefijo: String?, sufijo: String?, alCambiar: (String) -> Unit) {
     val k = LocalColores.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(titulo, fontSize = 15.sp, color = k.texto)
-            nota?.let { Text(it, fontSize = 11.sp, color = k.suave) }
-        }
-        Text(valor, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = color)
+        Text(etiqueta, fontSize = 14.sp, color = k.texto, modifier = Modifier.weight(1f))
+        OutlinedTextField(valor, { t -> alCambiar(t.filter { it.isDigit() || it == ',' || it == '.' }) }, Modifier.width(150.dp), singleLine = true,
+            prefix = if (prefijo != null) { { Text(prefijo) } } else null, suffix = { Text(sufijo?.let { "$it ✏️" } ?: "✏️", fontSize = 12.sp) },
+            textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
     }
 }
 

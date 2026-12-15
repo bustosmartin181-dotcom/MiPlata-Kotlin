@@ -76,4 +76,29 @@ class DivisasTest {
         assertEquals(0, v.diasHasta("2027-01-10"))
         assertNull(v.diasHasta("2027-01-11")); assertNull(Vacaciones().diasHasta("2026-12-15"))
     }
+
+    @Test fun lasTresFormasDePagar() {
+        /* llevás dólares a $1.450 y en Chile te dan 940 por dólar */
+        val ops = Divisas.opciones("CLP", cot, 1450.0, 940.0).associate { it.forma to it.pesosPorUnidad }
+        assertEquals(1450 / 940.0, ops[Divisas.Forma.EFECTIVO]!!, 1e-9)
+        assertEquals(1450 / 950.0, ops[Divisas.Forma.TARJETA_DOLARES]!!, 1e-9)
+        assertEquals(1450 / 950.0 * 1.3, ops[Divisas.Forma.TARJETA_PESOS]!!, 1e-9)
+        /* si allá te dan más que el mercado, el efectivo pasa a ser lo más barato */
+        assertEquals(Divisas.Forma.EFECTIVO, Divisas.opciones("CLP", cot, 1450.0, 980.0).minByOrNull { it.pesosPorUnidad }!!.forma)
+        /* sin saber cuánto te dan allá, el efectivo no aparece */
+        assertEquals(2, Divisas.opciones("CLP", cot, 1450.0, 0.0).size)
+        /* en dólares: efectivo = el dólar del banco */
+        assertEquals(1450.0, Divisas.opciones("USD", cot, 1450.0, 0.0).first { it.forma == Divisas.Forma.EFECTIVO }.pesosPorUnidad, 1e-9)
+    }
+
+    @Test fun casaDeCambioPorDefecto() {
+        assertEquals(950.0, Divisas.porDolarMercado("CLP", cot), 1e-6)
+        assertEquals(931.0, Divisas.porDolarCasa("CLP", cot), 1e-6)
+    }
+
+    @Test fun cambiarElOficialMueveTodo() {
+        val c = Divisas.conOficial(cot, 1500.0, "hoy")
+        assertEquals(1500.0, c.oficial, 1e-9)
+        assertEquals(950.0, Divisas.porDolarMercado("CLP", c), 1e-6)
+    }
 }
