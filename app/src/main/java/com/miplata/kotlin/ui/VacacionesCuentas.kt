@@ -147,7 +147,7 @@ internal fun ResumenPorRubro(v: Vacaciones) {
     /* 💵 cuántos dólares comprar */
     if (usd != null && v.usaOtraMoneda) {
         val acaSin = partes.filter { it.nombre == "Nafta en Argentina" || it.nombre == "Nafta" || it.nombre == "Noches en el camino" }.sumOf { it.sinTarjeta }
-        val afuera = (totalSin - acaSin).coerceAtLeast(0.0)
+        val afuera = (com.miplata.kotlin.nucleo.InformeViaje.dolaresParaAfuera(v) ?: 0.0) * v.dolar
         Column(Modifier.fillMaxWidth().background(k.verde.copy(alpha = 0.12f), RoundedCornerShape(18.dp)).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("💵 Dólares para comprar", fontWeight = FontWeight.Bold, color = k.texto)
@@ -174,5 +174,23 @@ internal fun ResumenPorRubro(v: Vacaciones) {
             if (v.imprevistos > 0) add("Sumé ${v.imprevistos}% de imprevistos por las dudas.")
         }
         notas.forEach { Text("• $it", fontSize = 12.sp, color = k.texto) }
+    }
+}
+
+/** 📤 Compartir ESTE viaje: el informe completo por WhatsApp (o por donde quieras). */
+@Composable
+internal fun CompartirViaje(v: Vacaciones, hoy: String) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun mandar(porWhatsApp: Boolean) {
+        val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_TEXT, com.miplata.kotlin.nucleo.InformeViaje.texto(v, hoy))
+        if (porWhatsApp) i.setPackage("com.whatsapp")
+        runCatching { ctx.startActivity(if (porWhatsApp) i else android.content.Intent.createChooser(i, "Compartir el viaje")) }
+            .onFailure { if (porWhatsApp) mandar(false) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { mandar(true) }, Modifier.weight(1.4f).height(50.dp), enabled = v.destino.isNotBlank()) {
+            Text("📤 Mandar por WhatsApp", fontWeight = FontWeight.SemiBold) }
+        OutlinedButton(onClick = { mandar(false) }, Modifier.weight(1f).height(50.dp), enabled = v.destino.isNotBlank()) { Text("Compartir…") }
     }
 }
