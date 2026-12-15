@@ -183,3 +183,21 @@ private fun FilaCambio(titulo: String, nota: String?, valor: String, color: Colo
         Text(valor, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = color)
     }
 }
+
+/** 🧳 Mis viajes: el abierto (marcado) y los otros posibles. Tocás uno para abrirlo, "＋ Otro" arma uno nuevo
+    y "Copiar" duplica el abierto para comparar variantes (otras fechas, otro alojamiento…). */
+@Composable
+internal fun MisViajes(destino: String, total: Double, otros: List<com.miplata.kotlin.nucleo.Vacaciones>, alElegir: (Int?) -> Unit) {
+    val k = LocalColores.current
+    fun etiqueta(d: String, t: Double) = (if (d.isBlank()) "Viaje nuevo" else com.miplata.kotlin.nucleo.Ruta.corto(d).substringBefore(',')) +
+        if (t > 0) " · ${dinero(t)}" else ""
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("🧳 MIS VIAJES" + if (otros.isNotEmpty()) " (${otros.size + 1})" else "", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = k.suave)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = true, onClick = {}, label = { Text(etiqueta(destino, total), fontWeight = FontWeight.SemiBold) })
+            otros.forEachIndexed { i, o -> FilterChip(selected = false, onClick = { alElegir(i) }, label = { Text(etiqueta(o.destino, o.total)) }) }
+            if (destino.isNotBlank()) AssistChip(onClick = { alElegir(com.miplata.kotlin.nucleo.Vacaciones.COPIAR) }, label = { Text("⧉ Copiar") })
+            AssistChip(onClick = { alElegir(null) }, label = { Text("＋ Otro viaje", color = k.verde, fontWeight = FontWeight.SemiBold) })
+        }
+    }
+}

@@ -247,10 +247,16 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             saldoDe = { n -> S.cuentas.firstOrNull { it.n.trim().equals(n.trim(), true) }?.m ?: 0.0 },
             alApartar = { cta, mover -> h.p?.let { almacen.apartarPlan(it.id, cta, mover) }; alCambiar()
                 aviso(if (cta == null) "La plata del plan queda en Mercado Pago" else "💰 La plata del plan queda guardada en $cta") })
-        HojaPlan.Vacas -> HojaVacaciones(S, { hoja = null },
-            alGuardar = { almacen.guardarVacaciones(it); alCambiar(); hoja = null; aviso("Simulación guardada 🏖️") },
+        /* la hoja se arma de nuevo cuando cambiás de viaje (cambia el viaje abierto guardado) */
+        HojaPlan.Vacas -> key(S.crudo[com.miplata.kotlin.nucleo.Vacaciones.CLAVE].toString() + S.crudo[com.miplata.kotlin.nucleo.Vacaciones.CLAVE_OTROS].toString()) {
+            HojaVacaciones(S, { hoja = null },
+            alGuardar = { almacen.guardarVacaciones(it); alCambiar(); hoja = null; aviso("Viaje guardado 🏖️") },
             alCargar = { almacen.cargarVacaciones(it); alCambiar(); hoja = null
-                aviso("Vacaciones cargadas: ${dinero(it.total)}" + if (it.aparte) " · tu día no cambia" else " · se reparten en los días que quedan") })
+                aviso("Vacaciones cargadas: ${dinero(it.total)}" + if (it.aparte) " · tu día no cambia" else " · se reparten en los días que quedan") },
+            alCambiarDeViaje = { actual, i -> almacen.cambiarDeViaje(actual, i); alCambiar()
+                aviso(when (i) { null -> "Viaje guardado. Armá el nuevo 🧳"; com.miplata.kotlin.nucleo.Vacaciones.COPIAR -> "Copia lista: cambiale lo que quieras"; else -> "Viaje guardado 🧳" }) },
+            alBorrarViaje = { almacen.borrarViaje(); alCambiar(); aviso("Viaje borrado") })
+        }
         HojaPlan.Agui -> HojaAguinaldo(S, { hoja = null },
             alGuardar = { t, p -> almacen.guardarAguinaldo(t, p); alCambiar(); aviso("Aguinaldo guardado 💰") },
             alUsar = { parte, n, m, como -> almacen.usarAguinaldo(parte, n, m, como); alCambiar()
