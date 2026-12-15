@@ -421,15 +421,26 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
 
             /* ---------------- 1) ¿A dónde y cuándo? ---------------- */
             1 -> {
-                if (otrosViajes.isNotEmpty()) MisViajes(destino, v.total, otrosViajes) { alCambiarDeViaje(v, it) }
+                /* siempre a la vista: así se ve "＋ Otro viaje" y se puede volver a los otros */
+                MisViajes(destino, v.total, otrosViajes) { alCambiarDeViaje(v, it) }
                 Tarjeta {
                     CampoLugar(destino, lugarDestino, "📍 ¿A dónde van?", "Escribí y elegí de la lista", cerca = lugarDesde?.let { it.lat to it.lon },
                         alEscribir = { destino = it; lugarDestino = null; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },
                         alElegir = { monedaDelDestino(it); destino = it.nombre; lugarDestino = it; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },
                         alPegarAlojamiento = { c, l -> linkAloj = c.link; nombreAloj = c.nombre; alojBuscado = true
                             alojLat = l?.lat ?: 0.0; alojLon = l?.lon ?: 0.0 })
-                    if (lugarDestino == null) Text("¿Ya tenés el alojamiento? Pegá acá el link de Airbnb o Booking: la app saca a dónde van y lo guarda. " +
-                        "¿Un complejo que no aparece en la lista? Sirve también el link de Google Maps (Compartir → Copiar).", fontSize = 12.sp, color = k.suave)
+                    if (lugarDestino == null && !destino.contains("://")) {
+                        /* 🏡 un botón a la vista para pegar el link del alojamiento (o de Google Maps) en el campo de arriba */
+                        OutlinedButton(onClick = {
+                            val t = portapapeles.getText()?.text.orEmpty()
+                            val c = LinkAlojamiento.extraer(t)
+                            if (c == null && !Ruta.esLinkOCoordenadas(t)) avisoLink = "No hay ningún link copiado. En Airbnb abrí la propiedad, tocá Compartir → Copiar link y volvé a tocar acá."
+                            else { avisoLink = null; destino = t.trim(); lugarDestino = null; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null }
+                        }, Modifier.fillMaxWidth()) { Text("📋 Pegar el link de Airbnb o Booking", fontWeight = FontWeight.SemiBold) }
+                        avisoLink?.let { Text(it, fontSize = 12.sp, color = k.naranja) }
+                        Text("Con el link solo, la app sabe a dónde van y guarda el alojamiento. También sirve el link de Google Maps de un complejo que no aparece en la lista.",
+                            fontSize = 12.sp, color = k.suave)
+                    }
                     if (linkAloj.isNotBlank()) {
                         val s = LinkAlojamiento.sitio(linkAloj)
                         Text("🏡 Alojamiento guardado: " + LinkAlojamiento.partes(nombreAloj).first.ifBlank { "en ${s.nombre}" } +
