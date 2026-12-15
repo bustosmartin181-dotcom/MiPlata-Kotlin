@@ -26,6 +26,7 @@ import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.GuiaGastos
 import com.miplata.kotlin.nucleo.LinkAlojamiento
 import com.miplata.kotlin.nucleo.NaftaRuta
+import com.miplata.kotlin.nucleo.PeajesChile
 import com.miplata.kotlin.nucleo.PeajesRuta
 import com.miplata.kotlin.nucleo.Rubro
 import com.miplata.kotlin.nucleo.Ruta
@@ -134,6 +135,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var precioAfuera by remember { mutableStateOf(textoMonto(vjG.precioAfuera.takeIf { it > 0 }
         ?: if (g.fuera && g.moneda == "CLP") PeajesRuta.BENCINA_CL else 0.0)) }
     var midioFrontera by remember { mutableStateOf(false) }
+    var peajesRuta by remember { mutableStateOf(vjG.peajesRuta) }
     var nochePaso by remember { mutableStateOf(textoMonto(g.nochePaso)) }
     var aloj by remember { mutableStateOf(textoMonto(montoDe("Alojamiento"))) }
     var comida by remember { mutableStateOf(textoMonto(montoDe("Comida"))) }
@@ -189,7 +191,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     val alojMon = alojElegida.takeIf { it in monedasAloj } ?: "ARS"
     fun armar(): Vacaciones {
         val viaje = if (enAuto) Viaje(Viaje.AUTO, kmIda, aDecimal(kml), aNumero(precioLitro), idaYVuelta, aNumero(peajes),
-            kmAr.takeIf { fuera } ?: 0.0, frontera.takeIf { fuera } ?: "", aNumero(precioAfuera), peajesAuto) else Viaje(Viaje.AVION)
+            kmAr.takeIf { fuera } ?: 0.0, frontera.takeIf { fuera } ?: "", aNumero(precioAfuera), peajesAuto, peajesRuta) else Viaje(Viaje.AVION)
         val rubros = listOf(Rubro("Viaje", if (enAuto) 0.0 else aNumero(pasajes), false, viaje),
             Rubro(ALOJ, aNumero(aloj), true, moneda = alojMon), Rubro(COMIDA, aNumero(comida), true, extranjera = alla),
             Rubro(SALIDAS, aNumero(salidas), true, extranjera = alla)) +
@@ -244,6 +246,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             midioFrontera = true
             val fr = withContext(Dispatchers.Default) { runCatching { PeajesRuta.frontera(NaftaRuta.adelgazar(res.puntos, 1.0), res.kmIda) }.getOrNull() }
             kmAr = fr?.second ?: 0.0; frontera = fr?.first?.nombre ?: ""
+            /* 🇨🇱 qué peajes de Chile cruza la ruta (todas las plazas troncales del MOP) */
+            peajesRuta = withContext(Dispatchers.Default) { runCatching { PeajesChile.enRuta(res.puntos).map { it.nombre } }.getOrDefault(emptyList()) }
             val plan = withContext(Dispatchers.IO) { runCatching { ViajeRuta.planificar(res, horasMax, cadaHoras) }.getOrNull() }
             etapas = plan?.etapas.orEmpty(); huecos = plan?.huecos.orEmpty(); buscoEstaciones = plan?.buscoEstaciones == true
             descansos = plan?.paradas.orEmpty(); kmEst = plan?.kmEstaciones.orEmpty()

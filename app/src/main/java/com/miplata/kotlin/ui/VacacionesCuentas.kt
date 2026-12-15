@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miplata.kotlin.nucleo.Divisas
+import com.miplata.kotlin.nucleo.PeajesChile
 import com.miplata.kotlin.nucleo.PeajesRuta
 import com.miplata.kotlin.nucleo.Vacaciones
 
@@ -51,8 +52,9 @@ internal fun TarjetaPeajes(v: Vacaciones, peajes: String, alCambiarPeajes: (Stri
                         }, fontSize = 12.sp, color = k.suave)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(montoMoneda(p.monto, p.moneda), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = k.texto)
-                        if (p.moneda != "ARS" && v.cambio > 0) Text("≈ " + dinero(PeajesRuta.enPesos(p, v.cambio)), fontSize = 12.sp, color = k.suave)
+                        Text(if (p.sinPrecio) "sin precio" else montoMoneda(p.monto, p.moneda), fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                            color = if (p.sinPrecio) k.naranja else k.texto)
+                        if (!p.sinPrecio && p.moneda != "ARS" && v.cambio > 0) Text("≈ " + dinero(PeajesRuta.enPesos(p, v.cambio)), fontSize = 12.sp, color = k.suave)
                     }
                 }
             }
@@ -64,7 +66,10 @@ internal fun TarjetaPeajes(v: Vacaciones, peajes: String, alCambiarPeajes: (Stri
             Text("💵 Llevá en efectivo ${montoMoneda(clp, "CLP")}" + (if (ars > 0) " y ${dinero(ars)}" else "") +
                 ": en Chile se pagan en pesos chilenos, mejor con billetes chicos. Los pasé a pesos al cambio oficial, sin el 30% (no es con tarjeta).",
                 fontSize = 12.sp, color = k.texto)
-            Text(PeajesRuta.FUENTE, fontSize = 11.sp, color = k.suave)
+            lista.count { it.sinPrecio }.takeIf { it > 0 }?.let { n ->
+                Text("⚠️ $n peaje${if (n > 1) "s" else ""} del camino sin precio en mi lista: no ${if (n > 1) "están sumados" else "está sumado"}. Llevá un poco más de efectivo.",
+                    fontSize = 12.sp, color = k.naranja) }
+            Text(if (vj.peajesRuta.isNotEmpty()) "📍 Los encontré sobre tu ruta, con la ubicación de cada plaza. " + PeajesChile.FUENTE else PeajesRuta.FUENTE, fontSize = 11.sp, color = k.suave)
             Text(PeajesRuta.NOTA_MENDOZA, fontSize = 11.sp, color = k.suave)
             TextButton(onClick = { alAuto(false) }, contentPadding = PaddingValues(0.dp)) { Text("✏️ Prefiero cargarlos a mano", fontSize = 13.sp) }
         } else {
