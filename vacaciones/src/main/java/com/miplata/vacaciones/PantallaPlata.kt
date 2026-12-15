@@ -20,6 +20,7 @@ import com.miplata.kotlin.ui.aNumero
 import com.miplata.kotlin.ui.bien
 import com.miplata.kotlin.ui.dinero
 import com.miplata.kotlin.ui.dolaresTxt
+import com.miplata.kotlin.ui.montoMoneda
 import com.miplata.kotlin.ui.textoMonto
 
 /* 💰 5 · La plata: quién pone cuánto contra lo que sale el viaje. Tu aguinaldo se lee solo de Mi plata;
@@ -80,6 +81,19 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
             if (partes.isEmpty()) Text("Todavía no hay gastos cargados.", fontSize = 13.sp, color = k.suave)
             partes.forEachIndexed { i, p ->
                 Fila("${p.icono} ${p.nombre}", dinero(p.pesos), p.detalle.takeIf { it.length < 70 }, linea = i < partes.lastIndex)
+            }
+        }
+
+        /* 💵 la plata para separar en efectivo (con plan de carga) */
+        val ctxP = androidx.compose.ui.platform.LocalContext.current
+        InformeViaje.efectivo(v, pesosAca(ctxP, v.moneda))?.let { ef ->
+            val mo = com.miplata.kotlin.nucleo.Divisas.moneda(v.moneda)
+            Caja {
+                Etiqueta("💵 Plata para separar en efectivo")
+                Fila("🇦🇷 Pesos", dinero(ef.pesos), "nafta" + if (ef.pesos > v.naftaAca) " + peajes de Argentina" else "")
+                if (ef.alla > 0) Fila("${mo.bandera} ${mo.nombre}", montoMoneda(ef.alla, v.moneda),
+                    "peajes" + (if (v.litrosAfuera > 0) " + bencina" else "") + " · comprándolos acá: unos ${dinero(ef.pesosParaComprarAlla)}")
+                ef.dolares?.let { Fila("🇺🇸 Dólares", dolaresTxt(it), "para lo demás", linea = false) }
             }
         }
 
