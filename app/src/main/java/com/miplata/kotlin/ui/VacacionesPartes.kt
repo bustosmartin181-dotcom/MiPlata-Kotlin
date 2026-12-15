@@ -138,6 +138,8 @@ internal fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, a
                        alEscribir: (String) -> Unit, alElegir: (Ruta.Lugar) -> Unit,
                        alPegarAlojamiento: ((com.miplata.kotlin.nucleo.LinkAlojamiento.Compartido, com.miplata.kotlin.nucleo.LinkAlojamiento.Lectura, Ruta.Lugar?) -> Unit)? = null) {
     val k = LocalColores.current
+    var lista by remember { mutableStateOf<List<Ruta.Lugar>>(emptyList()) }
+    var escribiendo by remember { mutableStateOf(false) }
     /* 🏡 ¿Pegaste el link de un alojamiento (Airbnb, Booking…)? Con eso solo, la app sabe a dónde van y dónde duermen */
     val aloj = if (alPegarAlojamiento == null || elegido != null || Ruta.esLinkOCoordenadas(texto)) null
         else com.miplata.kotlin.nucleo.LinkAlojamiento.extraer(texto)
@@ -164,8 +166,6 @@ internal fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, a
             escribiendo = true; alEscribir(ciudad ?: "")
         }
     }
-    var lista by remember { mutableStateOf<List<Ruta.Lugar>>(emptyList()) }
-    var escribiendo by remember { mutableStateOf(false) }
     LaunchedEffect(texto, escribiendo) {
         if (!escribiendo || elegido != null || texto.trim().length < 3 || Ruta.esLinkOCoordenadas(texto) || texto.contains("://")) { lista = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(450)   // espera a que dejes de escribir
