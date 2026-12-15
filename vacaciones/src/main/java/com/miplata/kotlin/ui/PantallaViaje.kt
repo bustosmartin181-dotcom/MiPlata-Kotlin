@@ -245,6 +245,14 @@ fun PantallaViaje(crudo: kotlinx.serialization.json.JsonObject?, fondo: Double,
         val res = ruta ?: return
         alcance.launch { descansos = withContext(Dispatchers.IO) { runCatching { ViajeRuta.paradas(res, horasMax, c, kmEst, huecos) }.getOrDefault(emptyList()) } }
     }
+    /* 🌎 Viajes guardados sin país (por ejemplo, traídos de Mis cosas antes de que se midiera la frontera):
+       se vuelve a medir la ruta una vez, y con eso salen el país, la moneda de allá, los km hasta la frontera y los peajes del MOP. */
+    LaunchedEffect(Unit) {
+        if (destino.isBlank() || fuera || destino in RevisionPais.hechos) return@LaunchedEffect
+        RevisionPais.hechos += destino
+        if (enAuto) calcularRuta()
+        else lugarDestino?.let { monedaDelDestino(it) }
+    }
     LaunchedEffect(paso) { if (paso == 2 && enAuto && destino.isNotBlank() && !calculando &&
         (kmIda <= 0 || (fuera && (kmAr <= 0 || peajesRuta.isEmpty()) && !midioFrontera))) calcularRuta() }
 
@@ -316,7 +324,12 @@ fun PantallaViaje(crudo: kotlinx.serialization.json.JsonObject?, fondo: Double,
         estimando = true; avisoIA = null; notaIA = null
         alcance.launch {
             val r = withContext(Dispatchers.IO) { runCatching {
-                com.miplata.kotlin.ia.Gemini.estimarViaje(ctx, desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, destino.trim(), dias, kmIda) } }
+                /* la fecha de hoy y el cambio real de la app: así la IA no inventa una cotización ni usa precios viejos */
+                val cambioTxt = listOfNotNull(
+                    if (moneda != "ARS" && moneda != "USD" && v.cambio > 0) "1 $moneda = ${pesosCentavos(v.cambio).replace("$", "$ ")}" else null,
+                    if (v.dolar > 0) "1 US$ = ${pesosCentavos(v.dolar).replace("$", "$ ")}" else null).joinToString(" y ")
+                    .let { if (it.isBlank()) "" else "$it (dólar oficial del banco, sin impuestos)" }
+                com.miplata.kotlin.ia.Gemini.estimarViaje(ctx, desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, destino.trim(), dias, kmIda, hoy, cambioTxt) } }
             estimando = false
             r.onSuccess { e ->
                 /* la IA da pesos argentinos: si cargás los gastos en la moneda de allá, se pasan al cambio de hoy */
@@ -702,7 +715,7 @@ fun PantallaViaje(crudo: kotlinx.serialization.json.JsonObject?, fondo: Double,
                 Tarjeta {
                     Text("💱 LA PLATA DE ALLÁ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = k.suave)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Divisas.MONEDAS.forEach { m -> FilterChip(selected = moneda == m.codigo, onClick = { moneda = m.codigo },
+                        Divisas.MONEDAS.filter { !fuera || it.codigo != "ARS" }.forEach { m -> FilterChip(selected = moneda == m.codigo, onClick = { moneda = m.codigo },
                             label = { Text("${m.bandera} ${if (m.codigo == "ARS") "Argentina" else m.codigo}") }) }
                     }
                     if (moneda != "ARS") {
@@ -797,3 +810,6 @@ fun PantallaViaje(crudo: kotlinx.serialization.json.JsonObject?, fondo: Double,
 }
 
 /** Las rayitas de arriba: en qué paso estás (tocás una para ir). */
+
+/** Los destinos a los que ya se les averiguó el país en esta apertura de la app (para no medir la ruta cada vez). */
+internal object RevisionPais { val hechos = mutableSetOf<String>() }
