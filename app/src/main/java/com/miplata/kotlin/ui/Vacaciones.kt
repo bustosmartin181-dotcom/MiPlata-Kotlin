@@ -2,6 +2,7 @@ package com.miplata.kotlin.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -10,6 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.miplata.kotlin.nucleo.Aguinaldo
+import com.miplata.kotlin.nucleo.Divisas
 import com.miplata.kotlin.nucleo.Estado
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.NaftaRuta
@@ -34,22 +38,36 @@ import com.miplata.kotlin.nucleo.ViajeRuta
 /** ¿Ya hay unas vacaciones cargadas en este período? */
 fun vacacionesCargadas(S: Estado) = S.items.any { it.n == Vacaciones.NOMBRE_GASTO }
 
-/** La tarjeta de la pantalla Plan que abre la ventanita. */
+/** La tarjeta de la pantalla Plan que abre la ventanita. Con un viaje armado se pinta de atardecer y cuenta los días que faltan. */
 @Composable
 fun TarjetaVacaciones(S: Estado, alAbrir: () -> Unit) {
     val k = LocalColores.current
     val v = Vacaciones.desde(S.crudo)
+    val cargadas = vacacionesCargadas(S)
+    if (v.destino.isNotBlank() && !cargadas) {
+        val faltan = v.diasHasta(Fechas.hoy())
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(DEGRADE_VACACIONES).clickable(onClick = alAbrir).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🏖️ ${Ruta.corto(v.destino)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                Text("Abrir ›", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+            Text(when (faltan) { null -> "${v.diasViaje} días de viaje"; 0 -> "¡Hoy salen! 🎉"; 1 -> "¡Mañana salen! 🧳"; else -> "Faltan $faltan días ✈️" },
+                color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            if (v.total > 0) Text("${dinero(v.total)} · ${v.diasViaje} días para 2", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
     Tarjeta(Modifier.clickable(onClick = alAbrir)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Titulo("🏖️ Vacaciones"); Spacer(Modifier.weight(1f))
             Text("Abrir", color = k.verde, fontWeight = FontWeight.SemiBold)
         }
         Text(when {
-            vacacionesCargadas(S) -> "Cargadas en este período como gasto importante"
-            v.total > 0 && v.destino.isNotBlank() -> "${Ruta.corto(v.destino)} · ${v.diasViaje} días · ${dinero(v.total)}"
+            cargadas -> "Cargadas en este período como gasto importante"
             v.total > 0 -> "Simulación: ${v.diasViaje} días · ${dinero(v.total)}"
-            else -> "Armá el viaje paso a paso y mirá cuánto sale"
-        }, fontSize = 14.sp, color = if (vacacionesCargadas(S)) k.verde else k.suave, fontWeight = FontWeight.SemiBold)
+            else -> "Armá el viaje y mirá cuánto sale, con cambio de divisas"
+        }, fontSize = 14.sp, color = if (cargadas) k.verde else k.suave, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -68,7 +86,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     fun montoDe(empieza: String) = g.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith(empieza, true) }?.monto ?: 0.0
     val vjG = g.viaje ?: Viaje()
 
-    var paso by remember { mutableIntStateOf(1) }
+    /* 0 = el panel del viaje; 1 a 4 = los pasos. Un viaje nuevo arranca por el paso 1. */
+    var paso by remember { mutableIntStateOf(if (g.destino.isBlank()) 1 else 0) }
     /* 1) destino y fechas */
     var destino by remember { mutableStateOf(g.destino) }
     var desde by remember { mutableStateOf(g.desde) }
@@ -115,6 +134,13 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var avisoAloj by remember { mutableStateOf<String?>(null) }
     /* 4) el resumen */
     var aparte by remember { mutableStateOf(g.aparte) }
+    /* 💱 la plata de allá */
+    var moneda by remember { mutableStateOf(g.moneda) }
+    var gastosAlla by remember { mutableStateOf(g.rubros.any { it.extranjera }) }
+    var conTarjeta by remember { mutableStateOf(g.conTarjeta) }
+    var cot by remember { mutableStateOf<Divisas.Cotizaciones?>(null) }
+    var buscandoCot by remember { mutableStateOf(false) }
+    var avisoCot by remember { mutableStateOf<String?>(null) }
 
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -122,17 +148,46 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     val yaCargada = vacacionesCargadas(S)
     val hoy = Fechas.hoy()
 
+    val alla = gastosAlla && moneda != "ARS"
     fun armar(): Vacaciones {
         val viaje = if (enAuto) Viaje(Viaje.AUTO, kmIda, aDecimal(kml), aNumero(precioLitro), idaYVuelta, aNumero(peajes)) else Viaje(Viaje.AVION)
         val rubros = listOf(Rubro("Viaje", if (enAuto) 0.0 else aNumero(pasajes), false, viaje),
-            Rubro(ALOJ, aNumero(aloj), true), Rubro(COMIDA, aNumero(comida), true), Rubro(SALIDAS, aNumero(salidas), true)) +
-            otros.filter { it.n.isNotBlank() || aNumero(it.m) > 0 }.map { Rubro(it.n.trim(), aNumero(it.m), it.d) }
+            Rubro(ALOJ, aNumero(aloj), true, extranjera = alla), Rubro(COMIDA, aNumero(comida), true, extranjera = alla),
+            Rubro(SALIDAS, aNumero(salidas), true, extranjera = alla)) +
+            otros.filter { it.n.isNotBlank() || aNumero(it.m) > 0 }.map { Rubro(it.n.trim(), aNumero(it.m), it.d, extranjera = alla) }
         return Vacaciones(dias, rubros, imp, aparte, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, g.presupuesto,
             lugarDestino?.lat ?: 0.0, lugarDestino?.lon ?: 0.0, lugarDesde?.lat ?: 0.0, lugarDesde?.lon ?: 0.0, fechaIda, conMascota,
             horasMax, if (enAuto) horasIda else 0.0, etapas, huecos, aNumero(nochePaso), fuera,
-            cadaHoras = cadaHoras, paradas = if (enAuto) descansos else emptyList())
+            cadaHoras = cadaHoras, paradas = if (enAuto) descansos else emptyList(),
+            moneda = moneda, cambio = cot?.pesos(moneda)?.takeIf { it > 0 } ?: g.cambio.takeIf { moneda == g.moneda } ?: 0.0,
+            dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta)
     }
     val v = armar()
+    /** Un monto de los gastos de allá pasado a pesos (con el 30% si va con tarjeta). */
+    fun enPesos(x: Double) = if (alla) x * v.factorMoneda else x
+    val simbolo = if (alla) Divisas.moneda(moneda).simbolo else "$"
+
+    /** Trae las cotizaciones de hoy (y las guarda en el teléfono para usarlas sin internet). */
+    fun actualizarCotizaciones() {
+        buscandoCot = true; avisoCot = null
+        alcance.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Divisas.bajar(hoy) } }
+            buscandoCot = false
+            r.onSuccess { cot = it; guardarCotizaciones(ctx, it) }.onFailure { avisoCot = it.message }
+        }
+    }
+    LaunchedEffect(Unit) {
+        cot = cotizacionesGuardadas(ctx) ?: g.takeIf { it.dolar > 0 }?.let { gg ->
+            Divisas.Cotizaciones(buildMap { put("USD", gg.dolar); if (gg.cambio > 0 && gg.moneda != "ARS") put(gg.moneda, gg.cambio) }, "") }
+        if (cot?.fecha != hoy) actualizarCotizaciones()
+    }
+    /** Con el destino elegido de la lista, la moneda de allá sale sola (Chile → pesos chilenos). */
+    fun monedaDelDestino(l: Ruta.Lugar) {
+        alcance.launch {
+            val pais = withContext(Dispatchers.IO) { Ruta.pais(l.lat, l.lon) } ?: return@launch
+            moneda = Divisas.dePais(pais); fuera = pais != "AR"
+        }
+    }
 
     /** Mide la ruta, arma los días de manejo y busca estaciones y el precio de la súper. */
     fun calcularRuta() {
@@ -148,6 +203,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
             descansos = plan?.paradas.orEmpty(); kmEst = plan?.kmEstaciones.orEmpty()
             val pais = withContext(Dispatchers.IO) { Ruta.pais(res.hasta.lat, res.hasta.lon) }
             fuera = pais != null && pais != "AR"
+            if (pais != null) moneda = Divisas.dePais(pais)
             calculando = false
             if (aNumero(precioLitro) <= 0 && res.puntos.isNotEmpty()) {
                 avisoNafta = "Buscando el precio de la súper en el camino…"
@@ -187,9 +243,12 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 com.miplata.kotlin.ia.Gemini.estimarViaje(ctx, desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, destino.trim(), dias, kmIda) } }
             estimando = false
             r.onSuccess { e ->
-                if (e.alojamientoNoche > 0) { aloj = textoMonto(e.alojamientoNoche); if (aNumero(nochePaso) <= 0) nochePaso = textoMonto(e.alojamientoNoche) }
-                if (e.comidaDia > 0) comida = textoMonto(e.comidaDia)
-                if (e.salidasDia > 0) salidas = textoMonto(e.salidasDia)
+                /* la IA da pesos argentinos: si cargás los gastos en la moneda de allá, se pasan al cambio de hoy */
+                val porUnidad = if (alla) v.factorMoneda else 1.0
+                fun aAlla(x: Double) = textoMonto(Math.round(x / porUnidad).toDouble())
+                if (e.alojamientoNoche > 0) { aloj = aAlla(e.alojamientoNoche); if (aNumero(nochePaso) <= 0) nochePaso = textoMonto(e.alojamientoNoche) }
+                if (e.comidaDia > 0) comida = aAlla(e.comidaDia)
+                if (e.salidasDia > 0) salidas = aAlla(e.salidasDia)
                 if (enAuto && e.peajesIda > 0) peajes = textoMonto(e.peajesIda * if (idaYVuelta) 2 else 1)
                 if (enAuto && aNumero(precioLitro) <= 0 && e.naftaSuper > 0) precioLitro = textoMonto(e.naftaSuper)
                 notaIA = (if (com.miplata.kotlin.ia.Gemini.SIN_BUSQUEDA in e.fuentes) "⚠️ Hoy se agotaron las búsquedas gratis: la IA estimó sin buscar en internet. Tomalo como referencia. "
@@ -220,15 +279,71 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
         confirmButton = { TextButton(onClick = { verSitios = false }) { Text("Listo") } })
 
     Hoja(alCerrar, "🏖️ Vacaciones") {
-        Pasos(paso, listOf("¿A dónde?", "La ruta", "Los gastos", "El resumen")) { if (it < paso || destino.isNotBlank()) paso = it }
+        if (paso > 0) {
+            if (destino.isNotBlank()) TextButton(onClick = { paso = 0 }, contentPadding = PaddingValues(0.dp)) { Text("← Panel del viaje", fontWeight = FontWeight.SemiBold) }
+            Pasos(paso, listOf("¿A dónde?", "La ruta", "Los gastos", "El resumen")) { if (it < paso || destino.isNotBlank()) paso = it }
+        }
 
         when (paso) {
+            /* ---------------- 0) El panel del viaje ---------------- */
+            0 -> {
+                val faltan = v.diasHasta(hoy)
+                val bandera = Divisas.MONEDAS.firstOrNull { it.codigo == moneda && moneda != "USD" && moneda != "ARS" }?.bandera ?: ""
+                HeroViaje(
+                    ruta = "${Ruta.corto(desde.ifBlank { Vacaciones.DESDE_FABRICA })} → ${Ruta.corto(destino)} $bandera".trim(),
+                    faltan = faltan,
+                    chips = listOfNotNull(
+                        if (v.fechaVuelta.isNotEmpty()) "${Fechas.diaYMes(fechaIda)} → ${Fechas.diaYMes(v.fechaVuelta)}" else null,
+                        "$dias noche${if (dias > 1) "s" else ""}",
+                        if (v.nochesPaso > 0) "+${v.nochesPaso} en ruta" else null,
+                        if (enAuto) "🚗 en auto" else "✈️ en avión",
+                        if (conMascota) "🐶" else null),
+                    totalPesos = v.total, monedaViaje = moneda, cot = cot, alTocar = { paso = 1 })
+
+                val viajeT = v.rubros.filter { it.viaje != null }.sumOf { v.totalRubro(it) }
+                val alojT = v.rubros.filter { it.n == ALOJ }.sumOf { v.totalRubro(it) } + v.totalNochesPaso
+                val comT = v.rubros.filter { it.n == COMIDA || it.n == SALIDAS }.sumOf { v.totalRubro(it) }
+                fun pct(x: Double) = if (v.total > 0) "${Math.round(x * 100 / v.total)}%" else "—"
+                val agui = Aguinaldo.desde(S.crudo); val parteV = agui.parteVacaciones
+                val cubre = if (aparte && agui.cobrado > 0 && parteV != null) minOf(agui.quedaDe(parteV), v.total).coerceAtLeast(0.0) else 0.0
+                val falta = v.total - cubre
+                val meses = v.mesesHasta(hoy)
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Mosaico("🗺️", if (enAuto) "La ruta" else "El viaje", when {
+                        !enAuto -> listOf("Pasajes: ${dinero(aNumero(pasajes))}" to null)
+                        kmIda <= 0 -> listOf("Tocá para calcularla" to k.naranja)
+                        else -> listOf("${kmTxt(kmIda)} km · ${v.diasManejoIda.coerceAtLeast(1)} día${if (v.diasManejoIda > 1) "s" else ""} de ida" to null,
+                            if (huecos.isNotEmpty()) "⛽ Cargá en ${huecos.first().lugar}" to k.naranja
+                            else if (buscoEstaciones) "✓ nafta asegurada" to k.verde else "⛽ ${dinero(viajeT)} de nafta" to null)
+                    }, Modifier.weight(1f)) { paso = 2 }
+                    Mosaico("🧾", "Los gastos", if (v.total <= 0) listOf("Cargalos o buscá precios" to k.naranja)
+                        else listOf("Alojamiento ${pct(alojT)}" to null, "Comida y salidas ${pct(comT)}" to null), Modifier.weight(1f)) { paso = 3 }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (fuera) Mosaico("🛂", "Frontera", listOf("Papeles para cruzar" to null, "Carta Verde y documentos" to null), Modifier.weight(1f)) { paso = 2 }
+                    else Mosaico("📍", "¿A dónde?", listOf(Ruta.corto(destino) to null, (if (fechaIda.isBlank()) "Falta la fecha" else "Sale el ${Fechas.diaYMes(fechaIda)}") to
+                        (if (fechaIda.isBlank()) k.naranja else null)), Modifier.weight(1f)) { paso = 1 }
+                    Mosaico("💰", "Cómo pagarlo", when {
+                        v.total <= 0 -> listOf("Primero, los gastos" to null)
+                        falta <= 0.5 -> listOf("✓ El aguinaldo cubre todo" to k.verde)
+                        else -> listOfNotNull((if (cubre > 0) "Aguinaldo cubre ${Math.round(cubre * 100 / v.total)}%" else "Faltan ${dinero(falta)}") to null,
+                            meses?.let { "Juntá ${dinero(Math.ceil(falta / it))}/mes" to k.naranja })
+                    }, Modifier.weight(1f)) { paso = 4 }
+                }
+
+                ConversorDivisas(cot, moneda, buscandoCot, avisoCot, alActualizar = { actualizarCotizaciones() },
+                    alCargarAMano = { cot = it; guardarCotizaciones(ctx, it) })
+
+                Button(onClick = { alGuardar(v) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Guardar el viaje", fontWeight = FontWeight.SemiBold) }
+            }
+
             /* ---------------- 1) ¿A dónde y cuándo? ---------------- */
             1 -> {
                 Tarjeta {
                     CampoLugar(destino, lugarDestino, "📍 ¿A dónde van?", "Escribí y elegí de la lista", cerca = lugarDesde?.let { it.lat to it.lon },
                         alEscribir = { destino = it; lugarDestino = null; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },
-                        alElegir = { destino = it.nombre; lugarDestino = it; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null })
+                        alElegir = { monedaDelDestino(it); destino = it.nombre; lugarDestino = it; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null })
                     if (lugarDestino == null) Text("¿Un complejo o una cabaña que no aparece en la lista? En Google Maps abrí el lugar, tocá Compartir → Copiar y pegá el link acá.", fontSize = 12.sp, color = k.suave)
                     SalidaDesde(desde, lugarDesde) { texto, lugar -> desde = texto; lugarDesde = lugar; kmIda = 0.0; ruta = null }
                 }
@@ -352,6 +467,30 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 avisoIA?.let { Text(it, fontSize = 13.sp, color = k.rojo) }
                 notaIA?.let { Text(it, fontSize = 12.sp, color = k.naranja) }
 
+                /* 💱 en qué moneda cargás lo de allá y cómo lo pagás */
+                Tarjeta {
+                    Text("💱 LA PLATA DE ALLÁ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = k.suave)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Divisas.MONEDAS.forEach { m -> FilterChip(selected = moneda == m.codigo, onClick = { moneda = m.codigo },
+                            label = { Text("${m.bandera} ${if (m.codigo == "ARS") "Argentina" else m.codigo}") }) }
+                    }
+                    if (moneda != "ARS") {
+                        Interruptor("Cargar los gastos de allá en ${Divisas.moneda(moneda).nombre.lowercase()}", gastosAlla, { gastosAlla = it },
+                            "Alojamiento, comida, salidas y otros. La app los pasa a pesos.")
+                        Text("¿Cómo pagan allá?", fontSize = 13.sp, color = k.suave)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = conTarjeta, onClick = { conTarjeta = true }, label = { Text("💳 Tarjeta en pesos (+30%)") })
+                            FilterChip(selected = !conTarjeta, onClick = { conTarjeta = false }, label = { Text("💵 Con dólares") })
+                        }
+                        val c1 = cot?.let { Divisas.cuanto(1.0, moneda, it) }
+                        Text(when {
+                            c1 == null -> if (buscandoCot) "Buscando el cambio de hoy…" else (avisoCot ?: "Sin cambio para ${moneda}: cargalo a mano en el panel.")
+                            moneda == "USD" -> "1 US$ = ${pesosCentavos(if (conTarjeta) c1.tarjetaEnPesos else c1.tarjetaEnDolares)}" + if (conTarjeta) " con el 30%" else " (oficial)"
+                            else -> "1.000 $moneda = ${dinero(1000 * if (conTarjeta) c1.tarjetaEnPesos else c1.tarjetaEnDolares)}" + if (conTarjeta) " con el 30%" else " pagando con dólares"
+                        }, fontSize = 12.sp, color = if (c1 == null) k.naranja else k.suave)
+                    }
+                }
+
                 Tarjeta {
                     v.viaje?.let { vj ->
                         if (enAuto) {
@@ -364,8 +503,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                         CampoMonto(nochePaso, { nochePaso = it }, "🛏️ Dormir en el camino (por noche)")
                         Text("${v.nochesPaso} noche${if (v.nochesPaso > 1) "s" else ""} de paso = ${dinero(v.totalNochesPaso)}", fontSize = 12.sp, color = k.suave)
                     }
-                    CampoMonto(aloj, { aloj = it }, "🏡 Alojamiento allá (por noche)")
-                    Text("$dias noche${if (dias > 1) "s" else ""} = ${dinero(aNumero(aloj) * dias)}", fontSize = 12.sp, color = k.suave)
+                    CampoMonto(aloj, { aloj = it }, "🏡 Alojamiento allá (por noche)", prefijo = simbolo)
+                    Text("$dias noche${if (dias > 1) "s" else ""} = ${dinero(enPesos(aNumero(aloj) * dias))}", fontSize = 12.sp, color = k.suave)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { verSitios = true }, Modifier.weight(1f)) { Text("Ver sitios", fontSize = 13.sp) }
                         OutlinedButton(onClick = {
@@ -387,20 +526,20 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                                     when (o.mascotas) { true -> " · 🐶 sí"; false -> " · sin mascotas"; null -> "" } + " · " + dinero(o.precioNoche) + "/noche",
                                     fontSize = 12.sp, color = k.suave)
                             }
-                            TextButton(onClick = { aloj = textoMonto(o.precioNoche); opciones = emptyList() }) { Text("Usar") }
+                            TextButton(onClick = { aloj = textoMonto(if (alla) Math.round(o.precioNoche / v.factorMoneda).toDouble() else o.precioNoche); opciones = emptyList() }) { Text("Usar") }
                         }
                     }
-                    CampoMonto(comida, { comida = it }, "🍽️ Comida para 2 (por día)")
-                    Text("${v.diasViaje} días = ${dinero(aNumero(comida) * v.diasViaje)}", fontSize = 12.sp, color = k.suave)
-                    CampoMonto(salidas, { salidas = it }, "🎡 Salidas y paseos (por día)")
-                    Text("$dias días allá = ${dinero(aNumero(salidas) * dias)}", fontSize = 12.sp, color = k.suave)
+                    CampoMonto(comida, { comida = it }, "🍽️ Comida para 2 (por día)", prefijo = simbolo)
+                    Text("${v.diasViaje} días = ${dinero(enPesos(aNumero(comida) * v.diasViaje))}", fontSize = 12.sp, color = k.suave)
+                    CampoMonto(salidas, { salidas = it }, "🎡 Salidas y paseos (por día)", prefijo = simbolo)
+                    Text("$dias días allá = ${dinero(enPesos(aNumero(salidas) * dias))}", fontSize = 12.sp, color = k.suave)
                 }
 
                 otros.forEachIndexed { i, o ->
                     Tarjeta {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(o.n, { o.n = it }, Modifier.weight(1.3f), label = { Text("Gasto") }, singleLine = true)
-                            CampoMonto(o.m, { o.m = it }, "Monto", Modifier.weight(1f))
+                            CampoMonto(o.m, { o.m = it }, "Monto", Modifier.weight(1f), prefijo = simbolo)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(selected = !o.d, onClick = { o.d = false }, label = { Text("Una vez") })
@@ -474,7 +613,11 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                     Text("Cargar como gasto importante de este período")
                 }
                 Text("Cargalo cuando arranque el período de las vacaciones. Mientras tanto, guardá el viaje.", fontSize = 12.sp, color = k.suave)
-                TextButton(onClick = { paso = 3 }) { Text("← Volver a los gastos") }
+                Row {
+                    TextButton(onClick = { paso = 3 }) { Text("← Volver a los gastos") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { paso = 0 }) { Text("Ver el panel →") }
+                }
             }
         }
     }
