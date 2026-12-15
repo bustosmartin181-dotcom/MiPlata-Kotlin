@@ -7,18 +7,26 @@ import kotlinx.serialization.json.*
    los peajes de la lista) queda como está. Al importar se lee con cuidado: lo que no se entiende se ignora. */
 object ViajeJson {
     val INSTRUCCIONES = """
-        Sos un asistente de viajes. Abajo va un viaje en JSON. Actualizá con datos de HOY (buscá en internet) los valores que estén
-        viejos: dolarOficialVenta (dólar oficial en bancos de Argentina, venta), pesosPorUnidadMonedaAlla (cuántos pesos argentinos
-        vale 1 unidad de la moneda de allá, al oficial), auto.precioLitroArgentina (nafta súper en la zona de salida),
-        auto.precioLitroAlla (bencina 93 en el destino, en su moneda) y los montos de gastos si te parecen fuera de precio.
-        NO cambies destino, desde, fechaIda, noches ni los nombres. Devolveme SOLO el JSON completo, con la misma forma
-        y las mismas claves, sin texto antes ni después. Si cambiás algo, agregá una frase en "notasGemini" explicando de dónde sacaste el dato.
+        Sos un asistente de viajes. Abajo va un viaje armado con la app Mis vacaciones, en JSON, con los valores que la app usa
+        para calcular. Buscá en internet los datos de HOY y actualizá los que estén viejos:
+        - dolarOficialVenta: dólar oficial en bancos de Argentina (venta, Banco Nación).
+        - pesosPorUnidadMonedaAlla: cuántos pesos argentinos vale 1 unidad de la moneda de allá, al oficial.
+        - casaDeCambio.monedaAllaPorDolarEnCasaDeCambioAlla: cuánta moneda de allá te dan por 1 dólar en una casa de cambio del destino.
+        - casaDeCambio.pesosArgentinosPor1MonedaAllaComprandoEnArgentina: cuántos pesos argentinos cuesta 1 unidad de la moneda de allá en una casa de cambio de Mendoza (en efectivo).
+        - auto.precioLitroArgentina: nafta súper en la zona de salida. auto.precioLitroAlla: bencina 93 en el destino, en su moneda.
+        - peajes[].tarifa: tarifa de auto de cada peaje, en su moneda (si es null, buscala).
+        - gastos[].monto: solo si te parece fuera de precio.
+        NO cambies destino, desde, fechaIda, noches, los nombres ni los km. No agregues ni saques peajes. Devolveme SOLO el JSON completo,
+        con la misma forma y las mismas claves, sin texto antes ni después. En "notasGemini" contá en pocas frases qué cambiaste y de dónde sacaste cada dato.
     """.trimIndent()
+
+    /** Valores de la pantalla Cambio que no se guardan en el viaje (0 = no se sabe). */
+    data class Extras(val porDolarAlla: Double = 0.0, val pesosAca: Double = 0.0)
 
     private val bonito = Json { prettyPrint = true }
 
     /** El viaje como JSON para editar. */
-    fun exportar(v: Vacaciones): JsonObject {
+    fun exportar(v: Vacaciones, extras: Extras = Extras()): JsonObject {
         val vj = v.viaje
         return buildJsonObject {
             put("app", "Mis vacaciones"); put("version", 1)
@@ -31,6 +39,17 @@ object ViajeJson {
                 put("precioLitroArgentina", vj.precioLitro); put("precioLitroAlla", vj.precioAfuera)
                 put("peajesCargadosAMano", vj.peajes); put("idaYVuelta", vj.idaYVuelta)
             }
+            if (v.usaOtraMoneda) putJsonObject("casaDeCambio") {
+                put("monedaAllaPorDolarEnCasaDeCambioAlla", extras.porDolarAlla)
+                put("pesosArgentinosPor1MonedaAllaComprandoEnArgentina", extras.pesosAca)
+            }
+            v.peajesDelCamino?.let { lista -> putJsonArray("peajes") {
+                lista.forEach { p -> addJsonObject {
+                    put("nombre", p.nombre); put("donde", p.donde); put("moneda", p.moneda)
+                    put("tarifa", if (p.sinPrecio) null else p.monto)
+                    put("sentido", when (p.sentido) { PeajesRuta.Sentido.IDA -> "solo ida"; PeajesRuta.Sentido.VUELTA -> "solo vuelta"; else -> "ida y vuelta" })
+                } }
+            } }
             putJsonArray("gastos") {
                 v.rubros.filter { it.viaje == null || it.viaje.medio == Viaje.AVION }.forEach { r ->
                     addJsonObject {
@@ -45,7 +64,7 @@ object ViajeJson {
     }
 
     /** Lo que se copia/comparte: las instrucciones y el JSON, listos para pegar en Gemini. */
-    fun paraGemini(v: Vacaciones): String = INSTRUCCIONES + "\n\n" + bonito.encodeToString(JsonObject.serializer(), exportar(v))
+    fun paraGemini(v: Vacaciones, extras: Extras = Extras()): String = INSTRUCCIONES + "\n\n" + bonito.encodeToString(JsonObject.serializer(), exportar(v, extras))
 
     /** El primer { … } del texto (Gemini a veces lo devuelve entre ``` o con una frase antes). */
     fun extraerJson(texto: String): JsonObject? {
@@ -55,7 +74,7 @@ object ViajeJson {
     }
 
     sealed class Resultado {
-        data class Bien(val viaje: Vacaciones, val cambios: List<String>, val notas: String) : Resultado()
+        data class Bien(val viaje: Vacaciones, val cambios: List<String>, val notas: String, val extras: Extras = Extras()) : Resultado()
         data class Mal(val motivo: String) : Resultado()
     }
 
@@ -74,7 +93,7 @@ object ViajeJson {
     private fun ok(n: Double?, max: Double = 1e12) = n?.takeIf { it >= 0 && it < max && !it.isNaN() }
 
     /** Aplica el JSON (editado) sobre el viaje actual. No toca destino, fechas ni la ruta. */
-    fun importar(actual: Vacaciones, texto: String): Resultado {
+    fun importar(actual: Vacaciones, texto: String, extrasActuales: Extras = Extras()): Resultado {
         val o = extraerJson(texto) ?: return Resultado.Mal("No encontré un JSON en lo que pegaste. Copiá toda la respuesta de Gemini.")
         if (o["gastos"] == null && o["auto"] == null && o["dolarOficialVenta"] == null)
             return Resultado.Mal("Ese JSON no parece de un viaje de Mis vacaciones.")
@@ -119,12 +138,35 @@ object ViajeJson {
             }
             v = v.copy(rubros = rubros)
         }
-        return Resultado.Bien(v, cambios(actual, v), o.t("notasGemini").orEmpty().trim())
+        /* las tarifas de los peajes: solo los que ya están en el camino; se guardan si difieren de la lista de la app */
+        (o["peajes"] as? JsonArray)?.let { lista ->
+            val fabrica = v.peajesDeFabrica.orEmpty()
+            var tarifas = v.tarifas
+            lista.mapNotNull { it as? JsonObject }.forEach { p ->
+                val nombre = p.t("nombre")?.trim() ?: return@forEach
+                val base = fabrica.firstOrNull { it.nombre.equals(nombre, true) } ?: return@forEach
+                val nueva = ok(p.d("tarifa"), if (base.moneda == "ARS") 1e6 else 1e7) ?: return@forEach
+                tarifas = if (!base.sinPrecio && Math.abs(nueva - base.monto) < 0.5) tarifas - base.nombre else tarifas + (base.nombre to nueva)
+            }
+            v = v.copy(tarifas = tarifas)
+        }
+        /* la casa de cambio */
+        var extras = extrasActuales
+        (o["casaDeCambio"] as? JsonObject)?.let { c ->
+            extras = Extras(ok(c.d("monedaAllaPorDolarEnCasaDeCambioAlla"), 1e7)?.takeIf { it > 0 } ?: extras.porDolarAlla,
+                ok(c.d("pesosArgentinosPor1MonedaAllaComprandoEnArgentina"), 1e6)?.takeIf { it > 0 } ?: extras.pesosAca)
+        }
+        val lista = cambios(actual, v).toMutableList()
+        fun ver(nombre: String, a: Double, b: Double) { if (Math.abs(a - b) > 1e-9) lista += "$nombre: ${n(a)} → ${n(b)}" }
+        ver("🏦 ${actual.moneda} por dólar en la casa de cambio de allá", extrasActuales.porDolarAlla, extras.porDolarAlla)
+        ver("🏦 1 ${actual.moneda} comprado acá, en pesos", extrasActuales.pesosAca, extras.pesosAca)
+        return Resultado.Bien(v, lista, o.t("notasGemini").orEmpty().trim(), extras)
     }
+
+    private fun n(x: Double) = if (x % 1.0 == 0.0) String.format(java.util.Locale.US, "%,d", x.toLong()).replace(',', '.') else String.format(java.util.Locale.US, "%,.2f", x).replace(',', 'x').replace('.', ',').replace('x', '.')
 
     /** Lo que cambió, en palabras ("⛽ Litro de súper: $ 2.150 → $ 2.230"). */
     fun cambios(antes: Vacaciones, despues: Vacaciones): List<String> {
-        fun n(x: Double) = if (x % 1.0 == 0.0) String.format(java.util.Locale.US, "%,d", x.toLong()).replace(',', '.') else String.format(java.util.Locale.US, "%,.2f", x).replace(',', 'x').replace('.', ',').replace('x', '.')
         val out = mutableListOf<String>()
         fun ver(nombre: String, a: Double, b: Double) { if (Math.abs(a - b) > 1e-9) out += "$nombre: ${n(a)} → ${n(b)}" }
         ver("💵 Dólar oficial", antes.dolar, despues.dolar)
@@ -136,6 +178,12 @@ object ViajeJson {
             ver("🚗 Km por litro", a.kmPorLitro, b.kmPorLitro); ver("⛽ Tanque (L)", a.tanque, b.tanque)
             ver("⛽ Litro en Argentina", a.precioLitro, b.precioLitro); ver("⛽ Litro allá", a.precioAfuera, b.precioAfuera)
             ver("🛣️ Peajes a mano", a.peajes, b.peajes)
+        }
+        val pa = antes.peajesDelCamino.orEmpty()
+        despues.peajesDelCamino.orEmpty().forEach { p ->
+            val q = pa.firstOrNull { it.nombre == p.nombre } ?: return@forEach
+            if (q.sinPrecio != p.sinPrecio || Math.abs(q.monto - p.monto) > 1e-9)
+                out += "🛣️ ${p.nombre}: ${if (q.sinPrecio) "sin precio" else n(q.monto)} → ${if (p.sinPrecio) "sin precio" else n(p.monto)} ${p.moneda}"
         }
         despues.rubros.filter { it.viaje == null }.forEach { r ->
             val viejo = antes.rubros.firstOrNull { it.viaje == null && it.n.trim().equals(r.n.trim(), true) }

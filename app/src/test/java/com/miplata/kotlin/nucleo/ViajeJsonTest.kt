@@ -5,7 +5,7 @@ import org.junit.Test
 
 class ViajeJsonTest {
     private val v = Vacaciones(dias = 5, destino = "Concón, Valparaíso, Chile", desde = "Perdriel", fechaIda = "2027-01-03",
-        moneda = "CLP", cambio = 1.5, dolar = 1450.0, fuera = true,
+        moneda = "CLP", cambio = 1.5, dolar = 1450.0, fuera = true, destLat = -32.93, destLon = -71.52,
         rubros = listOf(
             Rubro("Viaje", 0.0, false, Viaje(Viaje.AUTO, kmIda = 420.0, kmPorLitro = 17.0, precioLitro = 2150.0, kmAr = 210.0, precioAfuera = 1590.0, tanque = 45.0)),
             Rubro("Comida", 40000.0, true, extranjera = true),
@@ -62,5 +62,23 @@ class ViajeJsonTest {
         val r = bien(ViajeJson.importar(v, json))
         assertEquals(1450.0, r.viaje.dolar, 0.0)
         assertEquals(17.0, r.viaje.viaje!!.kmPorLitro, 0.0)
+    }
+
+    @Test fun gemini_corrigeUnPeajeYLaCasaDeCambio() {
+        assertTrue(v.peajesDelCamino!!.any { it.nombre == "Panquehue" })
+        val json = ViajeJson.paraGemini(v, ViajeJson.Extras(porDolarAlla = 900.0, pesosAca = 1.62))
+        assertTrue(json.contains("\"peajes\""))
+        val nuevo = json.replace(Regex("(\"nombre\": \"Panquehue\",[^}]*\"tarifa\": )2150.0"), "$12300")
+            .replace("\"monedaAllaPorDolarEnCasaDeCambioAlla\": 900.0", "\"monedaAllaPorDolarEnCasaDeCambioAlla\": 920")
+        val r = bien(ViajeJson.importar(v, nuevo, ViajeJson.Extras(900.0, 1.62)))
+        assertEquals(2300.0, r.viaje.peajesDelCamino!!.first { it.nombre == "Panquehue" }.monto, 0.0)
+        assertEquals(mapOf("Panquehue" to 2300.0), r.viaje.tarifas)
+        assertEquals(920.0, r.extras.porDolarAlla, 0.0); assertEquals(1.62, r.extras.pesosAca, 0.0)
+        assertTrue(r.cambios.any { it.startsWith("🛣️ Panquehue: 2.150 → 2.300") })
+        /* se guarda y se vuelve a leer */
+        assertEquals(r.viaje.tarifas, Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to r.viaje.aJson()))).tarifas)
+        /* volver al precio de la app borra la corrección */
+        val atras = bien(ViajeJson.importar(r.viaje, ViajeJson.paraGemini(r.viaje).replace("2300.0", "2150")))
+        assertTrue(atras.viaje.tarifas.isEmpty())
     }
 }
