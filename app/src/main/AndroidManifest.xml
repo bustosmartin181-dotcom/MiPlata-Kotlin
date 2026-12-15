@@ -18,6 +18,8 @@
     <!-- El botón flotante 💱 encima de otras apps (viene prendido; necesita el permiso de Android) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Actualizarse sola: bajar el APK nuevo de GitHub y abrir el instalador de Android -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <queries>
         <package android:name="com.mercadopago.wallet" />
         <!-- para encontrar el reconocimiento de voz del teléfono -->

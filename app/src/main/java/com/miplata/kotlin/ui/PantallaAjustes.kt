@@ -331,6 +331,7 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
         Tarjeta {
             Titulo("Acerca de")
             Renglon("Versión", version, negrita = false)
+            TextButton(onClick = { PedidoActualizacion.pedido++ }) { Text("🔄 Buscar actualización") }
             Renglon("Motor de cálculo", "igual a Mi plata v9.9.36", negrita = false)
         }
     }
