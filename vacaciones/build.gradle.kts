@@ -53,8 +53,8 @@ android {
         getByName("debug") { signingConfig = firma }
     }
 
-    sourceSets["main"].java.srcDirs(
-        "src/main/java",
+    // Con el Kotlin incluido de AGP 9, las carpetas extra de Kotlin van en "kotlin" (en "java" no las compila)
+    sourceSets["main"].kotlin.srcDirs(
         "../app/src/main/java/com/miplata/kotlin/nucleo",
         "../app/src/main/java/com/miplata/kotlin/ia",
     )
