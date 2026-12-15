@@ -67,6 +67,7 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "13.9" to listOf("🧳 Varios viajes posibles en Vacaciones: arriba del panel están tus viajes; con \"＋ Otro viaje\" armás uno nuevo sin perder el anterior, con \"Copiar\" comparás variantes del mismo y con un toque cambiás de uno a otro"),
     "13.8" to listOf("🏖️ Vacaciones con panel del viaje: al abrirla ves cuántos días faltan, el total y todo de un vistazo (ruta, gastos, frontera y cómo pagarlo)",
         "💱 Cambio de divisas: escribí un precio en pesos chilenos, reales, dólares o euros y mirá cuánto te sale en pesos con tarjeta (+30%), pagando con dólares y en dólares",
         "🇨🇱 Los gastos de allá se pueden cargar en la moneda del lugar: la app los pasa a pesos con el cambio de hoy"),

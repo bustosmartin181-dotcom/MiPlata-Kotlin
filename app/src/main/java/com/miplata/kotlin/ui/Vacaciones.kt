@@ -54,7 +54,10 @@ fun TarjetaVacaciones(S: Estado, alAbrir: () -> Unit) {
             }
             Text(when (faltan) { null -> "${v.diasViaje} días de viaje"; 0 -> "¡Hoy salen! 🎉"; 1 -> "¡Mañana salen! 🧳"; else -> "Faltan $faltan días ✈️" },
                 color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            if (v.total > 0) Text("${dinero(v.total)} · ${v.diasViaje} días para 2", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            val otros = Vacaciones.otros(S.crudo).size
+            Text(listOfNotNull(if (v.total > 0) "${dinero(v.total)} · ${v.diasViaje} días para 2" else null,
+                if (otros > 0) "+$otros viaje${if (otros > 1) "s" else ""} más" else null).joinToString(" · "),
+                color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         return
     }
@@ -66,6 +69,7 @@ fun TarjetaVacaciones(S: Estado, alAbrir: () -> Unit) {
         Text(when {
             cargadas -> "Cargadas en este período como gasto importante"
             v.total > 0 -> "Simulación: ${v.diasViaje} días · ${dinero(v.total)}"
+            Vacaciones.otros(S.crudo).isNotEmpty() -> "Tenés ${Vacaciones.otros(S.crudo).size} viaje(s) guardado(s): tocá para verlos"
             else -> "Armá el viaje y mirá cuánto sale, con cambio de divisas"
         }, fontSize = 14.sp, color = if (cargadas) k.verde else k.suave, fontWeight = FontWeight.SemiBold)
     }
@@ -80,7 +84,8 @@ private class Otro(n: String, m: String, d: Boolean) { var n by mutableStateOf(n
 
 /** La ventanita emergente: el viaje por pasos. */
 @Composable
-fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> Unit, alCargar: (Vacaciones) -> Unit) {
+fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> Unit, alCargar: (Vacaciones) -> Unit,
+                   alCambiarDeViaje: (Vacaciones, Int?) -> Unit = { _, _ -> }, alBorrarViaje: () -> Unit = {}) {
     val k = LocalColores.current
     val g = remember { Vacaciones.desde(S.crudo) }
     fun montoDe(empieza: String) = g.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith(empieza, true) }?.monto ?: 0.0
@@ -141,6 +146,9 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var cot by remember { mutableStateOf<Divisas.Cotizaciones?>(null) }
     var buscandoCot by remember { mutableStateOf(false) }
     var avisoCot by remember { mutableStateOf<String?>(null) }
+    /* 🧳 los otros viajes posibles */
+    val otrosViajes = remember { Vacaciones.otros(S.crudo) }
+    var borrando by remember { mutableStateOf(false) }
 
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -287,6 +295,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
         when (paso) {
             /* ---------------- 0) El panel del viaje ---------------- */
             0 -> {
+                MisViajes(destino, v.total, otrosViajes) { alCambiarDeViaje(v, it) }
                 val faltan = v.diasHasta(hoy)
                 val bandera = Divisas.MONEDAS.firstOrNull { it.codigo == moneda && moneda != "USD" && moneda != "ARS" }?.bandera ?: ""
                 HeroViaje(
@@ -336,10 +345,17 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                     alCargarAMano = { cot = it; guardarCotizaciones(ctx, it) })
 
                 Button(onClick = { alGuardar(v) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Guardar el viaje", fontWeight = FontWeight.SemiBold) }
+                TextButton(onClick = { borrando = true }, Modifier.fillMaxWidth()) { Text("🗑️ Borrar este viaje", color = k.rojo) }
+                if (borrando) AlertDialog(onDismissRequest = { borrando = false }, containerColor = k.tarjeta,
+                    title = { Text("¿Borrar el viaje a ${Ruta.corto(destino)}?", fontWeight = FontWeight.Bold) },
+                    text = { Text(if (otrosViajes.isEmpty()) "Queda la hoja en blanco para armar otro." else "Se abre el siguiente viaje que tenés guardado.") },
+                    confirmButton = { TextButton(onClick = { borrando = false; alBorrarViaje() }) { Text("Borrar", color = k.rojo) } },
+                    dismissButton = { TextButton(onClick = { borrando = false }) { Text("No") } })
             }
 
             /* ---------------- 1) ¿A dónde y cuándo? ---------------- */
             1 -> {
+                if (otrosViajes.isNotEmpty()) MisViajes(destino, v.total, otrosViajes) { alCambiarDeViaje(v, it) }
                 Tarjeta {
                     CampoLugar(destino, lugarDestino, "📍 ¿A dónde van?", "Escribí y elegí de la lista", cerca = lugarDesde?.let { it.lat to it.lon },
                         alEscribir = { destino = it; lugarDestino = null; kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null },

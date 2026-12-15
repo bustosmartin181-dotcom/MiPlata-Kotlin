@@ -159,6 +159,37 @@ data class Vacaciones(
 
     companion object {
         const val CLAVE = "vacaciones"
+        /** Los otros viajes posibles guardados (el que está abierto va en CLAVE). */
+        const val CLAVE_OTROS = "viajes"
+        const val COPIAR = -1
+
+        /** Los otros viajes guardados (no el abierto). */
+        fun otros(o: JsonObject?): List<Vacaciones> =
+            (o?.get(CLAVE_OTROS) as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { j -> desde(JsonObject(mapOf(CLAVE to j))) } }
+
+        private fun vacio(v: Vacaciones) = v.destino.isBlank() && v.total <= 0
+
+        /** Cambiar de viaje: el abierto [actual] se guarda en la lista y se abre el [elegido] (índice de otros()).
+            elegido = null → viaje nuevo en blanco; COPIAR → una copia del actual (para comparar variantes).
+            Un viaje vacío no se guarda. Devuelve los dos campos a cambiar en la copia. */
+        fun cambiar(o: JsonObject?, actual: Vacaciones, elegido: Int?): Map<String, JsonElement> {
+            val lista = otros(o).toMutableList()
+            val abrir = when {
+                elegido == null -> Vacaciones()
+                elegido == COPIAR -> actual
+                elegido in lista.indices -> lista.removeAt(elegido)
+                else -> return mapOf(CLAVE to actual.aJson())
+            }
+            if (!vacio(actual)) lista.add(if (elegido != null && elegido >= 0) elegido.coerceAtMost(lista.size) else lista.size, actual)
+            return mapOf(CLAVE to abrir.aJson(), CLAVE_OTROS to JsonArray(lista.map { it.aJson() }))
+        }
+
+        /** Borra el viaje abierto: se abre el primero de los otros (o uno en blanco si no hay). */
+        fun borrar(o: JsonObject?): Map<String, JsonElement> {
+            val lista = otros(o).toMutableList()
+            val abrir = if (lista.isEmpty()) Vacaciones() else lista.removeAt(0)
+            return mapOf(CLAVE to abrir.aJson(), CLAVE_OTROS to JsonArray(lista.map { it.aJson() }))
+        }
         const val NOMBRE_GASTO = "🏖️ Vacaciones"
         const val DESDE_FABRICA = "Ciudad de Mendoza"
         val DE_FABRICA = listOf(

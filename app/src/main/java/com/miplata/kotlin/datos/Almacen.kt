@@ -309,6 +309,11 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     /** 🛒 Lista del súper (no toca tus números: se guarda aparte dentro de la copia). */
     fun guardarSuper(s: com.miplata.kotlin.nucleo.Super) = AccionesSueldo.guardarSuper(this, s)
     fun guardarVacaciones(v: com.miplata.kotlin.nucleo.Vacaciones) = cambiarCampo(com.miplata.kotlin.nucleo.Vacaciones.CLAVE, v.aJson())
+    /** Varios viajes posibles: guarda el abierto y abre otro (null = uno nuevo, Vacaciones.COPIAR = copia del abierto). */
+    fun cambiarDeViaje(actual: com.miplata.kotlin.nucleo.Vacaciones, elegido: Int?) =
+        cambiarTodo { JsonObject(it + com.miplata.kotlin.nucleo.Vacaciones.cambiar(it, actual, elegido)) }
+    /** Borra el viaje abierto (abre el siguiente guardado). */
+    fun borrarViaje() = cambiarTodo { JsonObject(it + com.miplata.kotlin.nucleo.Vacaciones.borrar(it)) }
 
     /** Carga las vacaciones como UN gasto importante del período (no se repite el mes que viene).
         Si se pagan con plata aparte (aguinaldo/ahorro), esa plata entra junto con el gasto y el límite
