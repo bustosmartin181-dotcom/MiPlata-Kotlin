@@ -37,6 +37,11 @@ class LinkAlojamientoTest {
         assertEquals(-40.81 to -65.09, LinkAlojamiento.leerUbicacion("""<a data-atlas-latlng="-40.810,-65.090" href>"""))
         assertEquals(-40.81 to -65.09, LinkAlojamiento.leerUbicacion("""{"@type":"Place","latitude":"-40.810","longitude":"-65.090"}"""))
         assertNull(LinkAlojamiento.leerUbicacion("""{"lat":0.000,"lng":0.000}"""))
+        assertEquals(-40.81 to -65.09, LinkAlojamiento.leerUbicacion("""<meta name="geo.position" content="-40.810;-65.090">"""))
+        assertEquals(-40.81 to -65.09, LinkAlojamiento.leerUbicacion("""<iframe src="https://maps.google.com/maps?q=-40.810,-65.090&z=15">"""))
+        assertEquals(-40.81 to -65.09, LinkAlojamiento.leerUbicacion("""{"coordinates":{"latitude":-40.810,"longitude":-65.090}}"""))
+        assertEquals("Vrbo", LinkAlojamiento.sitio("https://www.vrbo.com/123").nombre)
+        assertEquals("Hoteles.com", LinkAlojamiento.sitio("https://ar.hoteles.com/ho1").nombre)
         assertNull(LinkAlojamiento.leerUbicacion("<html>nada</html>"))
     }
 
