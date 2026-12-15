@@ -222,6 +222,35 @@ data class Vacaciones(
             return cambiar(o2, desde(o), elegido)
         }
 
+        /** Pone en el viaje lo que se leyó del link o de la captura: fecha de salida, noches, nombre y el precio por noche
+            del alojamiento (en su moneda). Lo que no vino queda como estaba. */
+        fun conLectura(v: Vacaciones, l: LinkAlojamiento.Lectura): Vacaciones {
+            val noches = l.noches
+            val precio = l.precioNoche
+            val rubros = if (precio == null) v.rubros else {
+                val i = v.rubros.indexOfFirst { it.viaje == null && it.n.trim().startsWith("Alojamiento", true) }
+                val r = Rubro("Alojamiento (por noche)", precio, true, moneda = l.moneda ?: "")
+                if (i < 0) v.rubros + r else v.rubros.mapIndexed { j, x -> if (j == i) r else x }
+            }
+            return v.copy(
+                fechaIda = l.entrada ?: v.fechaIda,
+                dias = noches ?: v.dias,
+                nombreAloj = v.nombreAloj.ifBlank { l.titulo },
+                destino = v.destino.ifBlank { l.lugar?.nombre?.takeIf { l.lugar.lat == 0.0 && l.lugar.lon == 0.0 } ?: "" },
+                /* un precio en pesos chilenos (o reales…): el viaje pasa a esa moneda para poder pasarlo a pesos */
+                moneda = l.moneda?.takeIf { precio != null && it != "ARS" && it != "USD" } ?: v.moneda,
+                rubros = rubros)
+        }
+
+        /** Lo mismo que [conLectura] pero en un viaje guardado: null = el abierto; un índice de otros() = ese, que pasa a ser el abierto. */
+        fun conLecturaEn(o: JsonObject?, elegido: Int?, l: LinkAlojamiento.Lectura): Map<String, JsonElement> {
+            val lista = otros(o)
+            if (elegido == null || elegido !in lista.indices) return mapOf(CLAVE to conLectura(desde(o), l).aJson())
+            val nueva = lista.mapIndexed { i, v -> if (i == elegido) conLectura(v, l) else v }
+            val o2 = JsonObject((o ?: JsonObject(emptyMap())) + (CLAVE_OTROS to JsonArray(nueva.map { it.aJson() })))
+            return cambiar(o2, desde(o), elegido)
+        }
+
         /** Borra el viaje abierto: se abre el primero de los otros (o uno en blanco si no hay). */
         fun borrar(o: JsonObject?): Map<String, JsonElement> {
             val lista = otros(o).toMutableList()

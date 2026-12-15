@@ -264,7 +264,7 @@ internal fun MisViajes(destino: String, total: Double, otros: List<com.miplata.k
     precio = lo que sale según "Los gastos"; ubicacion = si la ruta va hasta la puerta (y su color). */
 @Composable
 internal fun TarjetaAlojamiento(link: String, nombre: String, precio: String?, ubicacion: Pair<String, Color?>?, aviso: String?,
-                                alPegar: () -> Unit, alQuitar: () -> Unit) {
+                                alPegar: () -> Unit, alQuitar: () -> Unit, alCaptura: (() -> Unit)? = null, leyendo: Boolean = false) {
     val k = LocalColores.current
     val abrir = androidx.compose.ui.platform.LocalUriHandler.current
     val forma = RoundedCornerShape(22.dp)
@@ -312,6 +312,8 @@ internal fun TarjetaAlojamiento(link: String, nombre: String, precio: String?, u
                 colors = ButtonDefaults.buttonColors(containerColor = marca, contentColor = Color.White)) {
                 Text("Abrir en ${s.nombre}  ↗", fontWeight = FontWeight.Bold)
             }
+            if (alCaptura != null) OutlinedButton(onClick = alCaptura, Modifier.fillMaxWidth(), enabled = !leyendo) {
+                Text(if (leyendo) "Leyendo la captura…" else "📷 Leer fechas y precio de una captura") }
         }
         aviso?.let { Text(it, fontSize = 12.sp, color = k.naranja) }
     }
@@ -322,6 +324,22 @@ internal fun TarjetaAlojamiento(link: String, nombre: String, precio: String?, u
 @Composable
 internal fun DialogoLinkCompartido(texto: String, crudo: kotlinx.serialization.json.JsonObject?, alElegir: (Int?) -> Unit, alCerrar: () -> Unit) {
     val k = LocalColores.current
+    if (texto.startsWith(com.miplata.kotlin.MainActivity.CAPTURA)) {
+        val abierto = remember(crudo) { com.miplata.kotlin.nucleo.Vacaciones.desde(crudo) }
+        val otros = remember(crudo) { com.miplata.kotlin.nucleo.Vacaciones.otros(crudo) }
+        fun nombreViaje(v: com.miplata.kotlin.nucleo.Vacaciones) =
+            if (v.destino.isBlank()) "Viaje nuevo" else "Viaje a " + com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(',')
+        AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
+            title = { Text("📷 Leer la captura", fontWeight = FontWeight.Bold) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("La IA lee las fechas, las noches y el precio, y los paso al viaje. Si ya pegaste el link, el lugar exacto queda el del link.", fontSize = 13.sp, color = k.suave)
+                Text("¿En qué viaje?", fontSize = 13.sp, color = k.suave)
+                Button(onClick = { alElegir(null) }, Modifier.fillMaxWidth()) { Text(nombreViaje(abierto), fontWeight = FontWeight.SemiBold) }
+                otros.forEachIndexed { i, o -> OutlinedButton(onClick = { alElegir(i) }, Modifier.fillMaxWidth()) { Text(nombreViaje(o)) } }
+            } },
+            confirmButton = {}, dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
+        return
+    }
     val c = remember(texto) { com.miplata.kotlin.nucleo.LinkAlojamiento.extraer(texto) }
     if (c == null) {
         AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
@@ -356,4 +374,67 @@ internal fun DialogoLinkCompartido(texto: String, crudo: kotlinx.serialization.j
             }
         },
         confirmButton = {}, dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
+}
+
+
+/** "2 → 7 ene · 5 noches · 2 huéspedes · US$ 209 en total (US$ 41,80 la noche)": lo que se leyó, para mostrarlo. */
+internal fun resumenDe(l: com.miplata.kotlin.nucleo.LinkAlojamiento.Lectura): String {
+    val mon = l.moneda ?: "ARS"
+    return listOfNotNull(
+        if (l.entrada != null && l.salida != null) "${com.miplata.kotlin.nucleo.Fechas.diaYMes(l.entrada)} → ${com.miplata.kotlin.nucleo.Fechas.diaYMes(l.salida)}"
+            else l.entrada?.let { "llegan el ${com.miplata.kotlin.nucleo.Fechas.diaYMes(it)}" },
+        l.noches?.let { "$it noche${if (it > 1) "s" else ""}" },
+        l.huespedes?.let { "$it huésped${if (it > 1) "es" else ""}" },
+        l.total?.let { "${montoMoneda(it, mon)} en total" + (l.precioNoche?.let { p -> " (${montoMoneda(p, mon)} la noche)" } ?: "") }
+            ?: l.precioNoche?.let { "${montoMoneda(it, mon)} la noche" },
+    ).joinToString(" · ")
+}
+
+/** Achica una imagen (captura) a JPEG de hasta 1600 px para mandarla a la IA. null = no se pudo abrir. */
+internal fun jpegDeImagen(ctx: Context, uri: android.net.Uri): ByteArray? = runCatching {
+    val cr = ctx.contentResolver
+    val tam = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, tam) }
+    var muestra = 1
+    while (maxOf(tam.outWidth, tam.outHeight) / (muestra * 2) >= 1600) muestra *= 2
+    val bmp = cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = muestra }) }
+        ?: return@runCatching null
+    java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+}.getOrNull()
+
+/** 🏡 En "¿A dónde van?": el alojamiento guardado, lo que se pasó solo al viaje y lo que falta (con la captura o a mano). */
+@Composable
+internal fun DatosAlojamiento(titulo: String, hastaLaPuerta: Boolean, resumen: String?, faltaFecha: Boolean, faltaPrecio: Boolean, dias: Int,
+                              monedas: List<String>, leyendo: Boolean, aviso: String?, alCaptura: () -> Unit, alPrecio: (Double, String) -> Unit) {
+    val k = LocalColores.current
+    val forma = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().clip(forma).background(k.verde.copy(alpha = 0.08f)).border(1.dp, k.verde.copy(alpha = 0.35f), forma).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("🏡 " + titulo.ifBlank { "Tu alojamiento" } + if (hastaLaPuerta) " · la ruta llega hasta la puerta" else "",
+            fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = k.texto)
+        resumen?.let { Text("✨ Pasé al viaje: $it", fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold) }
+        if (faltaFecha || faltaPrecio) {
+            Text("Falta " + listOfNotNull(if (faltaFecha) "la fecha" else null, if (faltaPrecio) "el precio" else null).joinToString(" y ") +
+                ". Airbnb no los pone en el link: sacale captura a la pantalla donde se ven y la leo.", fontSize = 12.sp, color = k.suave)
+            Button(onClick = alCaptura, Modifier.fillMaxWidth(), enabled = !leyendo) {
+                Text(if (leyendo) "Leyendo la captura…" else "📷 Leer de una captura", fontWeight = FontWeight.SemiBold) }
+            if (leyendo) LinearProgressIndicator(Modifier.fillMaxWidth())
+            aviso?.let { Text(it, fontSize = 12.sp, color = k.rojo) }
+            if (faltaPrecio) {
+                var abierto by remember { mutableStateOf(false) }
+                TextButton(onClick = { abierto = !abierto }, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (abierto) "Cerrar" else "✍️ O escribí el total vos", fontSize = 13.sp) }
+                if (abierto) {
+                    var total by remember { mutableStateOf("") }
+                    var mon by remember { mutableStateOf(if ("USD" in monedas) "USD" else monedas.first()) }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        monedas.forEach { c -> FilterChip(selected = mon == c, onClick = { mon = c }, label = { Text("${Divisas.moneda(c).bandera} $c") }) }
+                    }
+                    CampoMonto(total, { total = it }, "Total de las $dias noches", prefijo = Divisas.moneda(mon).simbolo)
+                    Button(onClick = { aNumero(total).takeIf { it > 0 }?.let { alPrecio(it, mon); abierto = false } }, Modifier.fillMaxWidth(),
+                        enabled = aNumero(total) > 0) { Text("Usar este precio") }
+                }
+            }
+        }
+    }
 }

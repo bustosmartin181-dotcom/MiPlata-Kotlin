@@ -136,7 +136,7 @@ fun aDecimal(t: String): Double {
 @Composable
 internal fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, ayuda: String?, cerca: Pair<Double, Double>?,
                        alEscribir: (String) -> Unit, alElegir: (Ruta.Lugar) -> Unit,
-                       alPegarAlojamiento: ((com.miplata.kotlin.nucleo.LinkAlojamiento.Compartido, Ruta.Lugar?) -> Unit)? = null) {
+                       alPegarAlojamiento: ((com.miplata.kotlin.nucleo.LinkAlojamiento.Compartido, com.miplata.kotlin.nucleo.LinkAlojamiento.Lectura, Ruta.Lugar?) -> Unit)? = null) {
     val k = LocalColores.current
     /* 🏡 ¿Pegaste el link de un alojamiento (Airbnb, Booking…)? Con eso solo, la app sabe a dónde van y dónde duermen */
     val aloj = if (alPegarAlojamiento == null || elegido != null || Ruta.esLinkOCoordenadas(texto)) null
@@ -146,14 +146,15 @@ internal fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, a
     LaunchedEffect(aloj?.link) {
         if (aloj == null || alPegarAlojamiento == null) return@LaunchedEffect
         buscandoAloj = true; errorAloj = null
+        val lec = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.miplata.kotlin.nucleo.LinkAlojamiento.leer(aloj.link) }
         val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.miplata.kotlin.nucleo.LinkAlojamiento.ubicar(aloj.link)?.let { p ->
+            lec.lugar?.takeIf { it.lat != 0.0 || it.lon != 0.0 }?.let { p ->
                 val loc = runCatching { Ruta.dondeEstoy(p.lat, p.lon).nombre }.getOrNull()?.takeIf { it != "Mi ubicación" }?.let { Ruta.corto(it) }
-                p.copy(nombre = loc ?: com.miplata.kotlin.nucleo.LinkAlojamiento.partes(aloj.nombre).first.ifBlank { "Tu alojamiento" })
+                p.copy(nombre = loc ?: com.miplata.kotlin.nucleo.LinkAlojamiento.partes(aloj.nombre).first.ifBlank { lec.titulo.ifBlank { "Tu alojamiento" } })
             }
         }
         buscandoAloj = false
-        alPegarAlojamiento(aloj, l)
+        alPegarAlojamiento(aloj, lec, l)
         if (l != null) alElegir(l)
         else { errorAloj = "🏡 El alojamiento quedó guardado, pero la página no dice dónde queda: escribí el lugar (ej. Las Grutas) y elegilo de la lista."; alEscribir("") }
     }

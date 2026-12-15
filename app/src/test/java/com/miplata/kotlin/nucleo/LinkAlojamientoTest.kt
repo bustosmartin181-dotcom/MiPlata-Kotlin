@@ -64,3 +64,48 @@ class LinkAlojamientoTest {
         assertEquals(v, Vacaciones.desde(JsonObject(mapOf(Vacaciones.CLAVE to v.aJson()))))
     }
 }
+
+class LecturaAlojamientoTest {
+    @Test fun fechas_y_huespedes_del_link() {
+        val l = LinkAlojamiento.leerUrl("https://www.airbnb.com.ar/rooms/1312645753307844595?check_in=2027-01-02&check_out=2027-01-07&adults=2&children=0&pets=1&s=76")
+        assertEquals("2027-01-02", l.entrada); assertEquals("2027-01-07", l.salida)
+        assertEquals(5, l.noches); assertEquals(2, l.huespedes); assertEquals(true, l.mascotas)
+        val b = LinkAlojamiento.leerUrl("https://www.booking.com/hotel/cl/x.es.html?checkin=2027-01-02;checkout=2027-01-07&group_adults=2")
+        assertEquals("2027-01-02", b.entrada)
+        assertNull(LinkAlojamiento.leerUrl("https://www.airbnb.com.ar/rooms/1?unique_share_id=d6&s=76").entrada)
+    }
+
+    @Test fun precio_por_noches_como_lo_muestra_airbnb() {
+        val (total, noche, mon) = LinkAlojamiento.leerPrecio("""<s>$ 230 USD</s> <span>$ 209 USD</span><div>Por 5 noches · 2 – 7 de ene</div>""", "airbnb.com.ar")
+        assertEquals(209.0, total!!, 0.001); assertNull(noche); assertEquals("USD", mon)
+        val (t2, _, m2) = LinkAlojamiento.leerPrecio("""Total "$ 1.250.000 en total" """, "airbnb.com.ar")
+        assertEquals(1_250_000.0, t2!!, 0.001); assertEquals("ARS", m2)
+        val (_, n3, m3) = LinkAlojamiento.leerPrecio("""US$ 80 por noche""", "booking.com")
+        assertEquals(80.0, n3!!, 0.001); assertEquals("USD", m3)
+    }
+
+    @Test fun titulo_de_la_pagina() {
+        assertEquals("A pasos de todos", LinkAlojamiento.leerTitulo("""<meta property="og:title" content="A pasos de todos - Airbnb">"""))
+    }
+
+    @Test fun captura_leida_por_la_ia() {
+        val l = LinkAlojamiento.desdeIA("""```json
+{"titulo":"A pasos de todos","lugar":"La Serena, Chile","entrada":"2027-01-02","salida":"2027-01-07","noches":5,"huespedes":2,"total":209,"porNoche":null,"moneda":"usd","limpieza":null,"cargos":null}
+```""")!!
+        assertEquals(5, l.noches); assertEquals(41.8, l.precioNoche!!, 0.001); assertEquals("USD", l.moneda)
+        assertEquals("A pasos de todos · La Serena, Chile", l.titulo)
+        assertNull(LinkAlojamiento.desdeIA("no sé"))
+    }
+
+    @Test fun lo_leido_se_pasa_al_viaje() {
+        val l = LinkAlojamiento.Lectura(titulo = "A pasos de todos", entrada = "2027-01-02", salida = "2027-01-07", total = 209.0, moneda = "USD",
+            lugar = Ruta.Lugar(0.0, 0.0, "La Serena, Chile"))
+        val v = Vacaciones.conLectura(Vacaciones(), l)
+        assertEquals("2027-01-02", v.fechaIda); assertEquals(5, v.dias)
+        assertEquals("La Serena, Chile", v.destino); assertEquals("A pasos de todos", v.nombreAloj)
+        val a = v.alojamiento!!
+        assertEquals(41.8, a.monto, 0.001); assertEquals("USD", a.moneda); assertTrue(a.porDia)
+        /* lo que ya tenía el viaje no se pisa con vacío */
+        assertEquals("Las Grutas", Vacaciones.conLectura(Vacaciones(destino = "Las Grutas"), l).destino)
+    }
+}

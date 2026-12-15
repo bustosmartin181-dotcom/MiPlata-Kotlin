@@ -57,9 +57,15 @@ class MainActivity : ComponentActivity() {
     val pedidoTaller = mutableStateOf(false)
     /** 🏡 Texto compartido desde otra app (Airbnb, Booking…: Compartir → Mis cosas) con el link de un alojamiento */
     val compartido = mutableStateOf<String?>(null)
+    companion object { const val CAPTURA = "captura:" }
 
     private fun leerCompartido(i: android.content.Intent?) {
         if (i?.action != android.content.Intent.ACTION_SEND) return
+        /* 📷 una captura de Airbnb, Booking…: la lee la IA */
+        if (i.type?.startsWith("image/") == true) {
+            @Suppress("DEPRECATION") val u = i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
+            if (u != null) { compartido.value = CAPTURA + u; return }
+        }
         val t = listOfNotNull(i.getStringExtra(android.content.Intent.EXTRA_SUBJECT), i.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.toString())
             .filter { it.isNotBlank() }.distinct().joinToString("\n")
         if (t.isNotBlank()) compartido.value = t
@@ -413,7 +419,20 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         DialogoLinkCompartido(t, almacen.crudo, alCerrar = { compartido.value = null }, alElegir = { i ->
             val c = com.miplata.kotlin.nucleo.LinkAlojamiento.extraer(t)
             compartido.value = null
-            if (c != null) {
+            if (t.startsWith(MainActivity.CAPTURA)) {
+                /* 📷 la IA lee fechas, noches y precio, y se pasan al viaje elegido */
+                aviso("📷 Leyendo la captura…")
+                alcance.launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching {
+                        val jpeg = jpegDeImagen(ctx, android.net.Uri.parse(t.removePrefix(MainActivity.CAPTURA))) ?: throw Exception("No pude abrir la imagen")
+                        com.miplata.kotlin.ia.Gemini.leerCaptura(ctx, jpeg, com.miplata.kotlin.nucleo.Fechas.hoy()) } }
+                    r.onSuccess { l ->
+                        almacen.cambiarTodo { kotlinx.serialization.json.JsonObject(it + com.miplata.kotlin.nucleo.Vacaciones.conLecturaEn(it, i, l)) }
+                        vuelta++; pestana = Pestana.PLAN; irAVacaciones = true
+                        aviso("✨ " + resumenDe(l).ifBlank { "Captura leída" })
+                    }.onFailure { aviso(it.message ?: "No pude leer la captura") }
+                }
+            } else if (c != null) {
                 almacen.cambiarTodo { kotlinx.serialization.json.JsonObject(it + com.miplata.kotlin.nucleo.Vacaciones.conLink(it, i, c.link, c.nombre)) }
                 vuelta++; pestana = Pestana.PLAN; irAVacaciones = true
                 aviso("🏡 Alojamiento guardado en el viaje")
