@@ -1,8 +1,9 @@
+// Versiones al día (dic 2026, verificadas en developer.android.com y Maven Central).
+// Desde AGP 9 el Kotlin viene incluido en el plugin de Android ("built-in Kotlin").
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.android.application") version "9.5.3"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0"
 }
 
 /* 🏖️ Mis vacaciones: una app aparte (su propio APK e ícono), en el mismo repositorio que Mi plata.
@@ -14,7 +15,12 @@ val numero = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
     namespace = "com.miplata.vacaciones"
-    compileSdk = 35
+    // Compose nuevo pide compilar contra Android 17 "37.1" (no cambia cómo se comporta la app: eso es targetSdk)
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.miplata.vacaciones"
@@ -47,8 +53,8 @@ android {
         getByName("debug") { signingConfig = firma }
     }
 
-    sourceSets["main"].java.srcDirs(
-        "src/main/java",
+    // Con el Kotlin incluido de AGP 9, las carpetas extra de Kotlin van en "kotlin" (en "java" no las compila)
+    sourceSets["main"].kotlin.srcDirs(
         "../app/src/main/java/com/miplata/kotlin/nucleo",
         "../app/src/main/java/com/miplata/kotlin/ia",
     )
@@ -57,18 +63,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")      // la IA (Gemini en vivo) la usa
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")      // la IA (Gemini en vivo) la usa
 }

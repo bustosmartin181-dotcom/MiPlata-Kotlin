@@ -54,7 +54,9 @@ jobs:
           MIPLATA_CLAVE: ${{ secrets.MIPLATA_CLAVE }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:testReleaseUnitTest :app:assembleRelease :vacaciones:assembleRelease
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease
+          # Mis vacaciones tiene su propio Gradle (versiones nuevas, sin tocar a Mi plata)
+          cd vacaciones && chmod +x gradlew && ./gradlew assembleRelease
 
       - name: Ponerle nombre con la versión
         run: |

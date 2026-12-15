@@ -14,4 +14,3 @@ dependencyResolutionManagement {
 }
 rootProject.name = "MiPlata-Kotlin"
 include(":app")
-include(":vacaciones")
