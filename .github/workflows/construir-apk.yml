@@ -11,6 +11,12 @@ on:
 permissions:
   contents: write
 
+# Si se suben cambios nuevos a un mismo pull request, se cancela la prueba vieja (no espera a que termine).
+# En main nunca se cancela nada: cada mezcla publica su APK.
+concurrency:
+  group: apk-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -27,11 +33,6 @@ jobs:
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Probar el motor de cálculo contra la app original
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest
-
       - name: Preparar la clave de firma fija
         env:
           CLAVE_B64: ${{ secrets.MIPLATA_KEYSTORE }}
@@ -41,10 +42,15 @@ jobs:
           echo "$CLAVE_B64" | base64 -d > "$RUNNER_TEMP/miplata.keystore"
           echo "MIPLATA_KEYSTORE=$RUNNER_TEMP/miplata.keystore" >> "$GITHUB_ENV"
 
-      - name: Construir el APK
+      # Pruebas y APK en una sola pasada: las pruebas usan la misma compilación "release" que el APK,
+      # así el código se compila una sola vez (antes se compilaba dos: debug para probar y release para el APK).
+      # Si alguna prueba falla, no se arma ni se publica el APK.
+      - name: Probar el motor de cálculo y construir el APK
         env:
           MIPLATA_CLAVE: ${{ secrets.MIPLATA_CLAVE }}
-        run: ./gradlew :app:assembleRelease
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease
 
       - name: Ponerle nombre con la versión
         run: cp app/build/outputs/apk/release/app-release.apk "MiPlata-10.0.${{ github.run_number }}.apk"
