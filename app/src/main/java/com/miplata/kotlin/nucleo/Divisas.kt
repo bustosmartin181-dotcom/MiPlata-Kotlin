@@ -74,6 +74,49 @@ object Divisas {
         return Cuanto(pesos * (1 + PERCEPCION), pesos, pesos / c.oficial, pesos)
     }
 
+    /* ---------- Las formas de pagar algo de afuera ---------- */
+
+    enum class Forma { EFECTIVO, TARJETA_DOLARES, TARJETA_PESOS }
+
+    /** Una forma de pagar y cuántos pesos argentinos te cuesta 1 unidad de la moneda de allá, ya con impuestos. */
+    data class Opcion(val forma: Forma, val pesosPorUnidad: Double)
+
+    /** Lo que suelen descontar las casas de cambio sobre el cambio del mercado al comprarte dólares (aprox. 2%). */
+    const val DESCUENTO_CASA = 0.02
+
+    /** Cuántas unidades de esa moneda vale 1 dólar en el mercado (ej. 950 pesos chilenos). */
+    fun porDolarMercado(codigo: String, c: Cotizaciones): Double =
+        if (codigo == "USD") 1.0 else c.pesos(codigo).takeIf { it > 0 }?.let { c.oficial / it } ?: 0.0
+
+    /** Lo que te daría una casa de cambio de allá por 1 dólar, si no sabés el número exacto. */
+    fun porDolarCasa(codigo: String, c: Cotizaciones): Double = Math.round(porDolarMercado(codigo, c) * (1 - DESCUENTO_CASA) * 100) / 100.0
+
+    /** Las tres formas de pagar:
+        - EFECTIVO: comprás dólares en el banco acá (al [dolarAca], sin percepción) y allá los cambiás ([porDolarAlla] por dólar).
+        - TARJETA_DOLARES: pagás con tarjeta y el resumen lo cancelás con dólares (oficial, sin el 30%).
+        - TARJETA_PESOS: pagás con tarjeta y el resumen en pesos (oficial + 30%).
+        Si falta algún dato, esa forma no aparece. */
+    fun opciones(codigo: String, c: Cotizaciones, dolarAca: Double, porDolarAlla: Double): List<Opcion> {
+        val l = mutableListOf<Opcion>()
+        if (dolarAca > 0) {
+            if (codigo == "USD") l += Opcion(Forma.EFECTIVO, dolarAca)
+            else if (porDolarAlla > 0) l += Opcion(Forma.EFECTIVO, dolarAca / porDolarAlla)
+        }
+        val oficial = c.pesos(codigo)
+        if (oficial > 0 && c.oficial > 0) {
+            l += Opcion(Forma.TARJETA_DOLARES, oficial)
+            l += Opcion(Forma.TARJETA_PESOS, oficial * (1 + PERCEPCION))
+        }
+        return l
+    }
+
+    /** Cambia el dólar oficial y mueve las demás monedas igual (así no cambia cuántos pesos chilenos vale un dólar). */
+    fun conOficial(c: Cotizaciones, nuevo: Double, fecha: String): Cotizaciones {
+        if (nuevo <= 0) return c
+        val f = if (c.oficial > 0) nuevo / c.oficial else 1.0
+        return Cotizaciones(c.pesosPor.mapValues { (k, v) -> if (k == "USD") nuevo else v * f } + ("USD" to nuevo), fecha, c.aproximado)
+    }
+
     /** Pasa un monto de una moneda a otra (al oficial, sin impuestos). null si falta alguna cotización. */
     fun convertir(monto: Double, de: String, a: String, c: Cotizaciones): Double? {
         if (!c.tiene(de) || !c.tiene(a)) return null
