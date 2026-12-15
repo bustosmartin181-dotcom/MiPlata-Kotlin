@@ -164,9 +164,11 @@ data class Vacaciones(
     /** La bencina de allá en pesos. Si falta su precio o el cambio, se calcula con el litro de acá (para no dejarla en cero). */
     val naftaAfuera: Double get() = Math.round(litrosAfuera * (litroAfueraEnPesos.takeIf { it > 0 } ?: viaje?.precioLitro ?: 0.0)).toDouble()
     /** La lista de peajes del camino, si la app la tiene (si no, null y se usan los cargados a mano). */
-    val peajesDelCamino: List<PeajesRuta.Peaje>? get() = viaje?.takeIf { it.medio == Viaje.AUTO && fuera }?.let { PeajesRuta.para(it.frontera, destLat, destLon, it.peajesRuta) }
+    val peajesDelCamino: List<PeajesRuta.Peaje>? get() = viaje?.takeIf { it.medio == Viaje.AUTO }?.let {
+        if (fuera) PeajesRuta.para(it.frontera, destLat, destLon, it.peajesRuta)
+        else PeajesRuta.deRuta(it.peajesRuta.filter { n -> PeajesArgentina.buscar(n) != null }).ifEmpty { null } }
     /** ¿Los peajes salen de la lista? */
-    val peajesDeLista: Boolean get() = viaje?.peajesAuto != false && peajesDelCamino != null && cambio > 0
+    val peajesDeLista: Boolean get() = viaje?.peajesAuto != false && peajesDelCamino?.let { l -> cambio > 0 || l.all { it.moneda == "ARS" } } == true
     /** Los peajes en pesos: los de la lista (pesos chilenos en efectivo, al oficial) o los cargados a mano. */
     val costoPeajes: Double get() = if (peajesDeLista) PeajesRuta.totalPesos(peajesDelCamino!!, viaje?.idaYVuelta != false, cambio) ?: 0.0 else viaje?.peajes ?: 0.0
     /** Todo el viaje en auto: nafta + bencina + peajes. */

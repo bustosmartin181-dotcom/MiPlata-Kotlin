@@ -73,7 +73,7 @@ object PeajesChile {
     fun buscar(nombre: String): Plaza? = TRONCALES.firstOrNull { it.nombre == nombre } ?: PANQUEHUE.takeIf { it.nombre == nombre }
 
     /** Distancia en km de un punto a un tramo (aproximación plana, sirve para distancias cortas). */
-    private fun aTramo(lat: Double, lon: Double, a: Pair<Double, Double>, b: Pair<Double, Double>): Double {
+    internal fun aTramo(lat: Double, lon: Double, a: Pair<Double, Double>, b: Pair<Double, Double>): Double {
         val kx = 111.32 * Math.cos(Math.toRadians(lat)); val ky = 110.57
         val px = (lon - a.second) * kx; val py = (lat - a.first) * ky
         val bx = (b.second - a.second) * kx; val by = (b.first - a.first) * ky

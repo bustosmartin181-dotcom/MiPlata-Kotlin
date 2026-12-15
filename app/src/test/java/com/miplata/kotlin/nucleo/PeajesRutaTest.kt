@@ -12,9 +12,9 @@ class PeajesRutaTest {
         assertEquals(7 to 7, PeajesRuta.cantidad(l))                       // 7 de ida (con Las Cuevas), 7 de vuelta (con Guardia Vieja)
         assertEquals(19_350.0, PeajesRuta.suma(l, "CLP", idaYVuelta = false), 1e-9)
         assertEquals(19_350.0 * 2 + 3_300, PeajesRuta.suma(l, "CLP", idaYVuelta = true), 1e-9)
-        assertEquals(300.0, PeajesRuta.suma(l, "ARS", idaYVuelta = true), 1e-9)   // Las Cuevas solo de ida
-        /* 1 CLP = $1,5: ida y vuelta = 42.000 × 1,5 + 300 */
-        assertEquals(42_000 * 1.5 + 300, PeajesRuta.totalPesos(l, true, 1.5)!!, 1e-9)
+        assertEquals(1_900.0, PeajesRuta.suma(l, "ARS", idaYVuelta = true), 1e-9)   // Las Cuevas $1.900 (oct 2026), solo de ida
+        /* 1 CLP = $1,5: ida y vuelta = 42.000 × 1,5 + 1.900 */
+        assertEquals(42_000 * 1.5 + 1_900, PeajesRuta.totalPesos(l, true, 1.5)!!, 1e-9)
         assertNull(PeajesRuta.totalPesos(l, true, 0.0))                   // falta el cambio
     }
 
@@ -56,7 +56,7 @@ class PeajesRutaTest {
         assertEquals(80_000.0, v.naftaAca, 1e-9)                          // 40 L × $2.000
         assertEquals(Math.round(100 * 1600 * 1.5 * 1.3).toDouble(), v.naftaAfuera, 1e-9)   // 100 L de bencina con tarjeta
         /* los peajes salen de la lista (no los 99.999 a mano), en efectivo: sin el 30% */
-        assertEquals(42_000 * 1.5 + 300, v.costoPeajes, 1e-9)
+        assertEquals(42_000 * 1.5 + 1_900, v.costoPeajes, 1e-9)
         assertEquals(v.peajesDeLista, true)
         assertEquals(99_999.0, viajeSerena(true, peajesAuto = false).costoPeajes, 1e-9)
     }
@@ -89,5 +89,26 @@ class PeajesVinaTest {
         /* sin medir todavía por dónde cruza: se supone el Cristo Redentor */
         assertNotNull(PeajesRuta.para("", -33.02, -71.55))
         assertNull(PeajesRuta.para("Agua Negra", -33.02, -71.55))
+    }
+
+    @Test fun mendozaMarDelPlataDetectaLosDeArgentina() {
+        /* un camino que pasa por La Paz (Mza), Vicuña Mackenna, Hinojo y La Vasconia */
+        val pts = listOf(-32.89 to -68.84, -33.455 to -67.575, -34.0 to -66.0, -34.905 to -64.370, -36.0 to -62.0,
+            -36.88 to -60.18, -37.5 to -58.6, -37.90 to -57.80, -38.0 to -57.55)
+        val nombres = PeajesArgentina.enRuta(pts).map { it.nombre }
+        assertEquals(listOf("La Paz", "Vicuña Mackenna", "Hinojo", "La Vasconia"), nombres)
+        val l = PeajesRuta.deRuta(nombres)
+        assertTrue(l.all { it.moneda == "ARS" })
+        assertEquals((1_850.0 + 1_835 + 3_608 + 1_802) * 2, PeajesRuta.suma(l, "ARS", idaYVuelta = true), 1e-9)
+        /* viaje dentro de Argentina: los peajes salen de la lista aunque no haya cambio de otra moneda */
+        val v = Vacaciones(dias = 5, fuera = false, rubros = listOf(Rubro("Viaje", 0.0, false,
+            Viaje(Viaje.AUTO, kmIda = 1000.0, kmPorLitro = 10.0, precioLitro = 2000.0, idaYVuelta = true, peajes = 9_000.0, peajesRuta = nombres))))
+        assertTrue(v.peajesDeLista)
+        assertEquals((1_850.0 + 1_835 + 3_608 + 1_802) * 2, v.costoPeajes, 1e-9)
+    }
+
+    @Test fun aChileConPlazasArgentinasSumaLaListaFija() {
+        val l = PeajesRuta.para("", -29.9027, -71.2519, listOf("La Paz"))!!
+        assertTrue(l.any { it.nombre == "La Paz" }); assertTrue(l.any { it.moneda == "CLP" })
     }
 }

@@ -26,7 +26,7 @@ object PeajesRuta {
     )
 
     /** Fecha de los precios que están en la lista (para mostrarla siempre al lado). */
-    const val FECHA_PRECIOS = "enero 2026"
+    const val FECHA_PRECIOS = "2026"
     /** Para qué destinos tengo la lista (para explicarlo cuando no hay). */
     const val DONDE_HAY = "Mendoza → Cristo Redentor → Viña del Mar / Valparaíso, y → Ruta 5 Norte hasta La Serena / Coquimbo"
     const val FUENTE = "Tarifas 2026 de autos: Diario Los Andes (2/1/2026 y 13/1/2025) y El Maule Informa (1/1/2026). " +
@@ -34,9 +34,12 @@ object PeajesRuta {
     const val NOTA_MENDOZA = "En Mendoza, los peajes nuevos de la Ruta 7 (Variante Palmira y Potrerillos) todavía no cobraban " +
         "según la última noticia que encontré (El Sol, julio 2026). Si ya cobran, sumalos a mano."
 
+    /** El peaje argentino del Cristo Redentor (solo de ida). */
+    val LAS_CUEVAS = Peaje("Las Cuevas (Cristo Redentor)", "Ruta 7 km 1234, Mendoza · $1.900 desde 9/10/2026 (Sitio Andino)", 1_900.0, "ARS", Sentido.IDA, -32.81)
+
     /** Mendoza → Cristo Redentor → Ruta 60 → Ruta 5 Norte. De sur a norte. */
     val CRISTO_RUTA5 = listOf(
-        Peaje("Túnel Cristo Redentor", "Las Cuevas, Mendoza (lo cobra Gendarmería)", 300.0, "ARS", Sentido.IDA, -32.81),
+        LAS_CUEVAS,
         Peaje("Guardia Vieja", "Ruta 60, subiendo a la cordillera", 3_300.0, "CLP", Sentido.VUELTA, -32.90),
         Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_150.0, "CLP", Sentido.AMBOS, -32.80),
         Peaje("Las Vegas", "Ruta 5, Llay Llay", 2_900.0, "CLP", Sentido.AMBOS, -32.84),
@@ -49,7 +52,7 @@ object PeajesRuta {
     /** Mendoza → Cristo Redentor → Ruta 60 → Las Vegas → Ruta 60 hacia la costa (Viña, Valparaíso, Concón).
         Diario Los Andes, 2/1/2026. */
     val CRISTO_VINA = listOf(
-        Peaje("Túnel Cristo Redentor", "Las Cuevas, Mendoza (lo cobra Gendarmería)", 300.0, "ARS", Sentido.IDA, -32.81),
+        LAS_CUEVAS,
         Peaje("Guardia Vieja", "Ruta 60, subiendo a la cordillera", 3_300.0, "CLP", Sentido.VUELTA, -32.90),
         Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_150.0, "CLP", Sentido.AMBOS, -32.80),
         Peaje("Las Vegas", "Ruta 5, Llay Llay", 2_900.0, "CLP", Sentido.AMBOS, -32.84),
@@ -63,25 +66,32 @@ object PeajesRuta {
     fun enRuta5Norte(lat: Double, lon: Double): Boolean = lat in -32.3..-29.3 && lon in -71.9..-70.9
 
     /** Los peajes de la ruta, o null si no tengo la lista para ese camino (se cargan a mano). */
-    /** El peaje argentino del Cristo Redentor (solo de ida). */
-    val LAS_CUEVAS = Peaje("Túnel Cristo Redentor", "Las Cuevas, Mendoza (lo cobra Gendarmería)", 300.0, "ARS", Sentido.IDA, -32.81)
 
     /** Los peajes que encontró la app sobre tu ruta (nombres de [PeajesChile]), como lista para mostrar y sumar. */
     fun deRuta(detectados: List<String>): List<Peaje> = buildList {
         if ("Guardia Vieja" in detectados) add(LAS_CUEVAS)
+        detectados.mapNotNull { PeajesArgentina.buscar(it) }.forEach { p ->
+            add(Peaje(p.nombre, p.ruta, p.tarifa ?: 0.0, "ARS", Sentido.AMBOS, p.lat, sinPrecio = p.tarifa == null))
+        }
         detectados.mapNotNull { PeajesChile.buscar(it) }.forEach { p ->
             add(Peaje(p.nombre, p.ruta, p.tarifa ?: 0.0, "CLP", if (p.nombre == "Guardia Vieja") Sentido.VUELTA else Sentido.AMBOS, p.lat, sinPrecio = p.tarifa == null))
         }
     }
 
     fun para(frontera: String, destLat: Double, destLon: Double, detectados: List<String> = emptyList()): List<Peaje>? {
-        if (detectados.isNotEmpty()) return deRuta(detectados)
+        val chilenos = detectados.any { PeajesChile.buscar(it) != null }
+        if (chilenos) return deRuta(detectados)
+        /* solo plazas argentinas detectadas (o ninguna): las argentinas + la lista fija de Chile si el destino es uno de esos */
+        val ar = deRuta(detectados.filter { PeajesArgentina.buscar(it) != null })
         /* "" = todavía no se midió por dónde cruza: para estos destinos se cruza por el Cristo Redentor */
-        if (frontera != CRISTO_REDENTOR.nombre && frontera.isNotEmpty()) return null
-        if (enCostaValparaiso(destLat, destLon)) return CRISTO_VINA
-        if (!enRuta5Norte(destLat, destLon)) return null
-        /* los de la Ruta 5 que quedan al sur del destino (un poco de margen: la plaza puede estar pasando la ciudad) */
-        return CRISTO_RUTA5.filter { it.lat <= destLat - 0.05 || it.lat < -32.5 }
+        val fija: List<Peaje>? = when {
+            frontera != CRISTO_REDENTOR.nombre && frontera.isNotEmpty() -> null
+            enCostaValparaiso(destLat, destLon) -> CRISTO_VINA
+            /* los de la Ruta 5 que quedan al sur del destino (un poco de margen: la plaza puede estar pasando la ciudad) */
+            enRuta5Norte(destLat, destLon) -> CRISTO_RUTA5.filter { it.lat <= destLat - 0.05 || it.lat < -32.5 }
+            else -> null
+        }
+        return if (fija == null) ar.ifEmpty { null } else ar.filter { a -> fija.none { it.nombre == a.nombre } } + fija
     }
 
     /** Un peaje en pesos argentinos. Los chilenos se pagan en efectivo: cambio oficial, sin el 30% de la tarjeta. */
