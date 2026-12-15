@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity() {
                 App(almacen, version, bloqueada, pedidoTaller) { apariencia.value = it }
                 /* El botón flotante 💱 viene prendido: la primera vez se pide el permiso de Android (después del PIN) */
                 if (!bloqueada.value) PedirPermisoBurbuja()
+                /* Si hay una versión nueva en GitHub, ofrece "Actualizar" (la baja e instala sin links) */
+                if (!bloqueada.value) com.miplata.kotlin.ui.AvisoActualizacion()
             }
         } }
     }
