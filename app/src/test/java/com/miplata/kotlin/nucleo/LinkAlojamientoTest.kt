@@ -109,3 +109,27 @@ class LecturaAlojamientoTest {
         assertEquals("Las Grutas", Vacaciones.conLectura(Vacaciones(destino = "Las Grutas"), l).destino)
     }
 }
+
+class ComparadoresTest {
+    @Test fun cozycozy_el_link_que_paso_martin() {
+        val link = "https://www.cozycozy.com/ar/shared?path=%2Far%2Fsearch%2FLa%2520Serena%252C%2520Chile%2F2027-01-03%2F2027-01-09%2F1-2-0%2Fresults(details%3Adetails%2F72151276%2Fdetails)"
+        val l = LinkAlojamiento.leerUrl(link)
+        assertEquals("La Serena, Chile", l.lugar!!.nombre)
+        assertEquals("2027-01-03", l.entrada); assertEquals("2027-01-09", l.salida)
+        assertEquals(6, l.noches); assertEquals(2, l.huespedes)
+        assertTrue(LinkAlojamiento.esComparador(link))
+        assertEquals("Cozycozy", LinkAlojamiento.sitio(link).nombre)
+    }
+
+    @Test fun kayak_y_otros_por_las_fechas_del_link() {
+        val l = LinkAlojamiento.leerUrl("https://www.kayak.com.ar/hotels/La-Serena,Chile-c11603/2027-01-03/2027-01-09/2adults")
+        assertEquals("2027-01-03", l.entrada); assertEquals(6, l.noches); assertEquals(2, l.huespedes)
+        val b = LinkAlojamiento.leerUrl("https://www.booking.com/searchresults.html?ss=La+Serena&checkin=2027-01-03&checkout=2027-01-09&group_adults=2")
+        assertEquals("La Serena", b.lugar!!.nombre)
+    }
+
+    @Test fun lugar_del_titulo_del_comparador() {
+        assertEquals("La Serena", LinkAlojamiento.lugarDeTitulo("La Serena, 03/01 - 09/01"))
+        assertNull(LinkAlojamiento.lugarDeTitulo("cozycozy.com: una oferta de más de 20 millones de Hoteles y Alojamientos"))
+    }
+}

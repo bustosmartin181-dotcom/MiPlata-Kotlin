@@ -50,6 +50,8 @@ object LinkAlojamiento {
             "argenprop" in d || "zonaprop" in d -> Sitio(if ("argenprop" in d) "Argenprop" else "Zonaprop", 0xFF2E7D32, "Z")
             "goo.gl" in d || "google." in d -> Sitio("Google Maps", 0xFF1A73E8, "G")
             "expedia" in d -> Sitio("Expedia", 0xFF1F2B6C, "E")
+            "cozycozy" in d -> Sitio("Cozycozy", 0xFF8E2A8B, "c")
+            "kayak" in d -> Sitio("Kayak", 0xFFFF690F, "K")
             "hoteles.com" in d || "hotels.com" in d -> Sitio("Hoteles.com", 0xFFD32F2F, "H")
             "vrbo" in d -> Sitio("Vrbo", 0xFF1E3A8A, "V")
             "trivago" in d -> Sitio("Trivago", 0xFF007FAD, "t")
@@ -124,10 +126,36 @@ object LinkAlojamiento {
             java.net.URLDecoder.decode(it[0], "UTF-8") to java.net.URLDecoder.decode(it[1], "UTF-8") } }.toMap()
         fun primero(claves: List<String>) = claves.firstNotNullOfOrNull { c -> p[c]?.takeIf { it.isNotBlank() } }
         val ninos = (p["children"] ?: p["group_children"])?.toIntOrNull() ?: 0
-        return Lectura(entrada = primero(CLAVES_ENTRADA)?.let { fecha(it) }, salida = primero(CLAVES_SALIDA)?.let { fecha(it) },
-            huespedes = primero(CLAVES_ADULTOS)?.toIntOrNull()?.let { it + ninos }?.takeIf { it in 1..30 },
-            mascotas = (p["pets"] ?: p["mascotas"])?.toIntOrNull()?.let { it > 0 })
+        /* comparadores (Cozycozy, Kayak, Trivago…): si no hay claves conocidas, las dos primeras fechas del link
+           son la llegada y la salida ("/2027-01-03/2027-01-09/2adults") y los huéspedes salen de "2adults", "adults=2"… */
+        var todo = link
+        repeat(3) { todo = runCatching { java.net.URLDecoder.decode(todo.replace("+", "%2B"), "UTF-8") }.getOrDefault(todo) }   // Cozycozy lo codifica dos veces
+        /* Cozycozy: …/search/La Serena, Chile/2027-01-03/2027-01-09/1-2-0/… (habitaciones-adultos-niños) */
+        Regex("""/search/([^/]{3,80})/(\d{4}-\d{2}-\d{2})/(\d{4}-\d{2}-\d{2})/(\d{1,2})-(\d{1,2})-(\d{1,2})""").find(todo)?.let { m ->
+            val g = m.groupValues
+            return Lectura(entrada = fecha(g[2]), salida = fecha(g[3]), huespedes = (g[5].toInt() + g[6].toInt()).takeIf { it in 1..30 },
+                lugar = Ruta.Lugar(0.0, 0.0, g[1].trim()))
+        }
+        val fechas = Regex("""(20\d\d)-(\d{2})-(\d{2})""").findAll(todo).mapNotNull { fecha(it.value) }.distinct().toList()
+        val (fe, fs) = if (fechas.size >= 2 && fechas[0] < fechas[1]) fechas[0] to fechas[1] else null to null
+        val adultos = primero(CLAVES_ADULTOS)?.toIntOrNull()
+            ?: p.entries.firstOrNull { (k, v) -> listOf("adult", "guest", "person", "pax", "huesped").any { k.contains(it, true) } && v.toIntOrNull() != null }?.value?.toIntOrNull()
+            ?: Regex("""(\d{1,2})\s*-?(?:adults?|adultos?|guests?|personas?|people)""", RegexOption.IGNORE_CASE).find(todo)?.groupValues?.get(1)?.toIntOrNull()
+        val lugar = listOf("destination", "destino", "q", "query", "ss", "city", "ciudad", "location", "where", "place", "dest")
+            .firstNotNullOfOrNull { c -> p[c]?.trim()?.takeIf { it.length in 3..80 && !it.contains("://") && it.any(Char::isLetter) } }
+        return Lectura(entrada = primero(CLAVES_ENTRADA)?.let { fecha(it) } ?: fe, salida = primero(CLAVES_SALIDA)?.let { fecha(it) } ?: fs,
+            huespedes = adultos?.let { it + ninos }?.takeIf { it in 1..30 },
+            mascotas = (p["pets"] ?: p["mascotas"])?.toIntOrNull()?.let { it > 0 },
+            lugar = lugar?.let { Ruta.Lugar(0.0, 0.0, it) })
     }
+
+    /** ¿Es un buscador/comparador (muchos alojamientos) y no la página de uno solo? */
+    fun esComparador(link: String): Boolean = dominio(link).lowercase().let { d ->
+        listOf("cozycozy", "kayak", "trivago", "hotelscombined", "momondo", "skyscanner").any { it in d } || ("google." in d && "/travel" in link) }
+
+    /** "La Serena, 03/01 - 09/01 · cozycozy" → "La Serena" (el lugar que buscaste en un comparador). */
+    fun lugarDeTitulo(titulo: String): String? = titulo.split(',', '|', '·', '-', '–').firstOrNull()?.trim()
+        ?.takeIf { it.length in 3..60 && it.any(Char::isLetter) && !Regex("""(?i)cozycozy|kayak|trivago|google|hotel(es)?\b""").containsMatchIn(it) }
 
     /** "2027-01-10", "10/01/2027" o "2027/01/10" → "2027-01-10". null = no es una fecha. */
     fun fecha(t: String): String? {
@@ -231,14 +259,18 @@ Si una fecha no dice el año, usá el próximo a partir de hoy ($hoy). "$ 209 US
     /** Lee todo lo que se pueda del link y de su página. Llamar fuera del hilo principal. Sin internet, solo lo del link. */
     fun leer(link: String): Lectura {
         val url = leerUrl(link)
-        if (sitio(link).nombre == "Google Maps") return url.copy(lugar = runCatching { Ruta.lugarDeLink(link) }.getOrNull())
+        if (sitio(link).nombre == "Google Maps" && "/travel" !in link) return url.copy(lugar = runCatching { Ruta.lugarDeLink(link) }.getOrNull())
         val pagina = runCatching { bajarPagina(link) }.getOrNull() ?: return url
         /* un link corto (abnb.me) recién trae las fechas después de abrirlo */
         val deFinal = ultimaUrl?.let { leerUrl(it) } ?: Lectura()
-        val (total, noche, mon) = leerPrecio(pagina, dominio(ultimaUrl ?: link))
+        val comparador = esComparador(ultimaUrl ?: link)
+        /* en un comparador hay muchos precios y mapas: solo sirven las fechas, los huéspedes y el lugar buscado */
+        val (total, noche, mon) = if (comparador) Triple(null, null, null) else leerPrecio(pagina, dominio(ultimaUrl ?: link))
+        val titulo = leerTitulo(pagina)
+        val nombreLugar = url.lugar ?: deFinal.lugar ?: if (comparador) lugarDeTitulo(titulo)?.let { Ruta.Lugar(0.0, 0.0, it) } else null
         return Lectura(
-            lugar = leerUbicacion(pagina)?.let { (la, lo) -> Ruta.Lugar(la, lo, "") },
-            titulo = leerTitulo(pagina),
+            lugar = (if (comparador) null else leerUbicacion(pagina)?.let { (la, lo) -> Ruta.Lugar(la, lo, "") }) ?: nombreLugar,
+            titulo = if (comparador) "" else titulo,
             entrada = url.entrada ?: deFinal.entrada, salida = url.salida ?: deFinal.salida,
             huespedes = url.huespedes ?: deFinal.huespedes, mascotas = url.mascotas ?: deFinal.mascotas,
             total = total, porNoche = noche, moneda = mon)
