@@ -92,7 +92,9 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 val ars = PeajesRuta.suma(v.peajesDelCamino.orEmpty(), "ARS", iyv)
                 if (ars > 0) Fila("🚧 Peajes Argentina", dinero(ars), "${cuantos(true)} pasadas")
                 Fila("🚧 Peajes ${if (e.moneda == "CLP") "Chile" else "allá"}", dinero(v.costoPeajes - ars), "${cuantos(false)} pasadas · en efectivo")
-            } else Fila("🚧 Peajes", dinero(aNumero(e.peajes)), "cargados a mano")
+            } else if (v.peajesDelCamino != null && v.cambio <= 0 && e.peajesAuto)
+                Fila("🚧 Peajes", "—", "tengo la lista, pero falta el cambio del peso chileno: tocá Cambio y actualizalo")
+            else Fila("🚧 Peajes", dinero(aNumero(e.peajes)), "cargados a mano")
             Fila("Total ruta", dinero(v.costoAuto), grande = true, linea = false)
             e.avisoNafta?.let { Text(it, fontSize = 12.sp, color = k.suave) }
         }

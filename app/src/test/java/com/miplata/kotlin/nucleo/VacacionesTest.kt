@@ -166,10 +166,22 @@ class VacacionesTest {
           {"geometry":{"coordinates":[-65.08,-40.80]},"properties":{"name":"Las Grutas","state":"Río Negro","countrycode":"AR","osm_value":"village"}},
           {"geometry":{"coordinates":[-68.13,-26.91]},"properties":{"name":"Las Grutas","state":"Catamarca","countrycode":"AR","osm_value":"isolated_dwelling"}}]}"""
         val l = Ruta.leerSugerencias(js)
-        assertEquals(1, l.size)                                // solo Argentina, y sin casas sueltas
+        assertEquals(2, l.size)                                // Argentina primero, después las de afuera; sin casas sueltas
         assertEquals("Las Grutas, Río Negro", l[0].nombre); assertEquals(-40.80, l[0].lat, 1e-9)
+        assertEquals("Las Grue, Occitanie, Francia", l[1].nombre)
         val soloAfuera = Ruta.leerSugerencias("""{"features":[{"geometry":{"coordinates":[-70.6,-33.4]},"properties":{"name":"Santiago","state":"Región Metropolitana","country":"Chile","countrycode":"CL","osm_value":"city"}}]}""")
         assertEquals("Santiago, Región Metropolitana, Chile", soloAfuera.single().nombre)
+    }
+
+    @Test fun laSerenaEsLaDeChile() {
+        val l = Ruta.destinoChileno("La Serena")!!
+        assertEquals(-29.9045, l.lat, 1e-4)
+        assertNotNull(Ruta.destinoChileno("la serena, Chile")); assertNotNull(Ruta.destinoChileno("Viña del Mar, Valparaíso"))
+        assertNotNull(Ruta.destinoChileno("La Serena, Coquimbo, Chile"))
+        assertNull(Ruta.destinoChileno("La Serena, Mendoza")); assertNull(Ruta.destinoChileno("Las Grutas"))
+        /* con esas coordenadas, la lista fija de peajes del Cristo Redentor → Ruta 5 Norte */
+        val lista = PeajesRuta.para("", l.lat, l.lon)
+        assertNotNull(lista); assertTrue(lista!!.any { it.moneda == "CLP" })
     }
 
     @Test fun lugaresElegidosSeGuardan() {
