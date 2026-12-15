@@ -64,8 +64,8 @@ object Ruta {
             val detalle = listOfNotNull(p["state"].texto(), if (pais.equals("AR", true)) null else p["country"].texto()).distinct()
             Triple(pais.equals("AR", true), Lugar(c[1].num(), c[0].num(), (listOf(nombre) + detalle.filter { it != nombre }).joinToString(", ")), tipo)
         }
-        val ar = todos.filter { it.first }
-        (ar.ifEmpty { todos }).map { it.second }.distinctBy { it.nombre }.take(6)
+        /* primero las de Argentina, después las de otros países (antes las de afuera no salían si había una argentina) */
+        (todos.filter { it.first } + todos.filter { !it.first }).map { it.second }.distinctBy { it.nombre }.take(6)
     }.getOrDefault(emptyList())
 
     /** Lugares posibles para lo que vas escribiendo. Llamar fuera del hilo principal. */
@@ -176,7 +176,37 @@ object Ruta {
     }
 
     /** Busca el lugar: primero en Argentina; si no aparece, en cualquier país. */
+    /* 🇨🇱 Destinos chilenos conocidos: OpenStreetMap busca primero en Argentina y "La Serena" escrito solo
+       caía en un lugar argentino con el mismo nombre (sin frontera, sin peajes de Chile). Estos van directo. */
+    private val CHILE = mapOf(
+        "la serena" to (-29.9045 to -71.2489), "coquimbo" to (-29.9533 to -71.3436), "ovalle" to (-30.6015 to -71.1990),
+        "vicuna" to (-30.0319 to -70.7081), "pisco elqui" to (-30.1256 to -70.4952), "tongoy" to (-30.2560 to -71.4980),
+        "guanaqueros" to (-30.1960 to -71.4240), "la herradura" to (-29.9800 to -71.3600), "los vilos" to (-31.9110 to -71.5100),
+        "pichidangui" to (-32.1378 to -71.5297), "papudo" to (-32.5069 to -71.4465), "zapallar" to (-32.5540 to -71.4580),
+        "maitencillo" to (-32.6500 to -71.4300), "quintero" to (-32.7790 to -71.5320), "concon" to (-32.9229 to -71.5197),
+        "renaca" to (-32.9700 to -71.5400), "vina del mar" to (-33.0245 to -71.5518), "valparaiso" to (-33.0472 to -71.6127),
+        "algarrobo" to (-33.3626 to -71.6727), "el quisco" to (-33.3980 to -71.6960), "san antonio" to (-33.5930 to -71.6060),
+        "santiago de chile" to (-33.4489 to -70.6693), "los andes" to (-32.8337 to -70.5983), "antofagasta" to (-23.6509 to -70.3975),
+        "iquique" to (-20.2133 to -70.1503), "arica" to (-18.4783 to -70.3126), "copiapo" to (-27.3668 to -70.3323),
+        "bahia inglesa" to (-27.1080 to -70.8570), "caldera" to (-27.0670 to -70.8180),
+    )
+    private val REGIONES_CL = setOf("chile", "coquimbo", "region de coquimbo", "valparaiso", "region de valparaiso", "atacama",
+        "antofagasta", "tarapaca", "arica y parinacota", "metropolitana", "region metropolitana", "elqui", "iv region", "v region")
+
+    private fun sinTildes(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").lowercase().trim()
+
+    /** Un destino chileno conocido ("La Serena", "La Serena, Chile", "Viña del Mar, Valparaíso"). null = no es uno de esos. */
+    fun destinoChileno(texto: String): Lugar? {
+        val partes = sinTildes(texto).split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val primera = partes.firstOrNull()?.removeSuffix(" chile")?.trim() ?: return null
+        if (partes.drop(1).any { it !in REGIONES_CL && CHILE[it] == null }) return null   // "La Serena, Mendoza" = otro lugar
+        val (lat, lon) = CHILE[primera] ?: return null
+        return Lugar(lat, lon, texto.trim())
+    }
+
     fun buscarLugar(texto: String): Lugar? {
+        destinoChileno(texto)?.let { return it }
         val q = URLEncoder.encode(texto.trim(), "UTF-8")
         val base = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=$q"
         return leerLugar(bajar("$base&countrycodes=ar")) ?: run { Thread.sleep(1100); leerLugar(bajar(base)) }
@@ -187,7 +217,10 @@ object Ruta {
         val a = lugarDesde ?: runCatching { buscarLugar(desde) }.getOrElse { throw Exception("No hay conexión a internet") }
             ?: throw Exception("No encontré \"$desde\"")
         if (lugarDesde == null && lugarHasta == null) Thread.sleep(1100)   // OpenStreetMap pide no más de una búsqueda por segundo
-        val b = lugarHasta ?: (if (esLinkOCoordenadas(hasta)) lugarDeLink(hasta) else null) ?: runCatching { buscarLugar(hasta) }.getOrElse { throw Exception("No hay conexión a internet") }
+        /* si el destino es una ciudad chilena conocida y el lugar guardado quedó lejos (era otro con el mismo nombre), va el chileno */
+        val chileno = destinoChileno(hasta)
+        val guardado = lugarHasta?.takeIf { l -> chileno == null || NaftaRuta.km(l.lat, l.lon, chileno.lat, chileno.lon) < 100 }
+        val b = guardado ?: chileno ?: (if (esLinkOCoordenadas(hasta)) lugarDeLink(hasta) else null) ?: runCatching { buscarLugar(hasta) }.getOrElse { throw Exception("No hay conexión a internet") }
             ?: throw Exception("No encontré \"$hasta\". Probá agregando la provincia (ej. Las Grutas, Río Negro)")
         val url = "https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson"
         val json = runCatching { bajar(url) }.getOrElse { throw Exception("No pude medir la ruta (sin conexión)") }

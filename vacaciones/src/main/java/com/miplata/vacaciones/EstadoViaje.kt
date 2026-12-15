@@ -164,6 +164,14 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
         cot = cotizacionesGuardadas(ctx) ?: g.takeIf { it.dolar > 0 }?.let { gg ->
             Divisas.Cotizaciones(buildMap { put("USD", gg.dolar); if (gg.cambio > 0 && gg.moneda != "ARS") put(gg.moneda, gg.cambio) }, "") }
         if (cot?.fecha != hoy) actualizarCotizaciones()
+        /* 🇨🇱 destino chileno conocido (La Serena, Viña...): país, moneda y punto al instante, sin esperar internet,
+           así los peajes de la lista fija salen enseguida. Si el punto guardado era otro lugar con el mismo nombre, se corrige. */
+        Ruta.destinoChileno(destino)?.let { cl ->
+            val lejos = lugarDestino?.let { NaftaRuta.km(it.lat, it.lon, cl.lat, cl.lon) > 100 } ?: true
+            if (lejos) { lugarDestino = cl; if (enAuto) olvidarRuta() }
+            if (!fuera || moneda != "CLP") { fuera = true; moneda = "CLP"; if (aNumero(precioAfuera) <= 0) precioAfuera = textoMonto(PeajesRuta.BENCINA_CL) }
+            if (lejos && enAuto) { RevisionPais.hechos += destino; calcularRuta() }
+        }
         /* 🌎 viajes guardados sin país (traídos de Mis cosas antes de medir la frontera): se mide una vez y sale la moneda, los km y los peajes */
         if (destino.isNotBlank() && !fuera && destino !in RevisionPais.hechos) {
             RevisionPais.hechos += destino
@@ -199,6 +207,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
             r.onFailure { calculando = false; avisoRuta = (it.message ?: "No se pudo calcular la ruta") + ". Podés poner los km a mano."; return@launch }
             val res = r.getOrThrow()
             ruta = res; kmIda = res.kmIda; horasIda = res.horasIda
+            lugarDestino = res.hasta   // queda guardado el punto medido (antes, con el nombre solo, podía caer en otro lugar)
             midioFrontera = true
             val fr = withContext(Dispatchers.Default) { runCatching { PeajesRuta.frontera(NaftaRuta.adelgazar(res.puntos, 1.0), res.kmIda) }.getOrNull() }
             kmAr = fr?.second ?: 0.0; frontera = fr?.first?.nombre ?: ""
@@ -209,7 +218,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
             /* el país del destino: primero el mapa; si no contesta, lo dice la ruta misma (cruza a Chile por un
                paso de la cordillera o pasa por peajes chilenos). Si no se sabe, se deja lo que ya estaba. */
             val pais = withContext(Dispatchers.IO) { Ruta.pais(res.hasta.lat, res.hasta.lon) }
-                ?: if (fr != null || peajesRuta.isNotEmpty() || destino.contains("Chile", true)) "CL" else null
+                ?: if (fr != null || peajesRuta.isNotEmpty() || destino.contains("Chile", true) || Ruta.destinoChileno(destino) != null) "CL" else null
             if (pais != null) { fuera = pais != "AR"; moneda = Divisas.dePais(pais) }
             if (fuera && moneda == "CLP" && aNumero(precioAfuera) <= 0) precioAfuera = textoMonto(PeajesRuta.BENCINA_CL)
             calculando = false
