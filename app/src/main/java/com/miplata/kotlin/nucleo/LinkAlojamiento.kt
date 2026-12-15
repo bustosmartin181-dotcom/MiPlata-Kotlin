@@ -20,7 +20,16 @@ object LinkAlojamiento {
     private val RELLENO = listOf(
         Regex("""(?i)^(mir[aá]|ech[aá] un vistazo a|fijate|check out|take a look at)\s.*?(airbnb|booking(\.com)?|alojamiento|propiedad|lugar|place|listing)\s*[:!.]?\s*"""),
         Regex("""(?i)^(en|on)\s+(airbnb|booking(\.com)?)\s*[:!.]?\s*"""),
+        /* "¡Hola! Mira lo que he encontrado en cozycozy." (y parecidos): saludo y frase de la app, no el nombre */
+        Regex("""(?i)^[¡!]?\s*(hola|hi|hello)\s*[!.,]*\s*"""),
+        Regex("""(?i)^(mir[aá]|look|check)\b.{0,40}?\b(encontr\S*|found|vi)\b.{0,15}?\b(en|on)\s+\S+\s*[.!:]?\s*$"""),
     )
+
+    /** El nombre guardado sin el saludo ni la frase que agrega la app al compartir ("" si no queda nada). */
+    fun limpiarNombre(nombre: String): String = nombre.split(" · ").map { l ->
+        var t = l.trim(); RELLENO.forEach { t = t.replace(it, "").trim() }
+        t.trim(' ', ':', '-', '–', '—', '"', '“', '”', '.', '!')
+    }.filter { it.length >= 3 }.joinToString(" · ")
 
     /** Saca el link (y el nombre, si vino) de un texto compartido o pegado. null = no hay ningún link. */
     fun extraer(texto: String): Compartido? {

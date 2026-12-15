@@ -47,6 +47,11 @@ data class Viaje(
         const val AUTO = "auto"; const val AVION = "avion"
         /** El Fiat Duna de Martín: 18,1 km por litro (≈ 5,5 litros cada 100 km). Se puede cambiar en la calculadora. */
         const val KML_DUNA = 18.1
+        /** Si no se encuentra el precio oficial de la súper en el camino: súper YPF en Mendoza ($ 2.125 el 28/9/2026,
+            Diario Mendoza) redondeado para arriba. Es estimado: se avisa y se puede cambiar. */
+        const val SUPER_ESTIMADA = 2_150.0
+        const val FUENTE_SUPER = "Puse \$ 2.150 el litro de súper: es lo que costaba la YPF en Mendoza a fines de septiembre 2026 (\$ 2.125), un poco redondeado. Es estimado: cambialo si ves otro precio."
+
         fun desde(o: JsonObject) = Viaje(if (o["medio"].texto() == AVION) AVION else AUTO, o["km"].num(), o["kml"].num(), o["pl"].num(),
             (o["iv"] as? JsonPrimitive)?.booleanOrNull != false, o["peajes"].num(), o["kmAr"].num(), o["fr"].texto() ?: "", o["pa"].num(),
             (o["pAuto"] as? JsonPrimitive)?.booleanOrNull != false)
@@ -118,6 +123,15 @@ data class Vacaciones(
         val h = java.time.LocalDate.parse(hoy); val ida = java.time.LocalDate.parse(fechaIda)
         if (!ida.isAfter(h)) null else java.time.temporal.ChronoUnit.MONTHS.between(h.withDayOfMonth(1), ida.withDayOfMonth(1)).toInt().coerceAtLeast(1)
     }.getOrNull()
+
+    /** Cuánto juntar para llegar a [falta]: por mes si faltan 2 meses o más; si no, por semana. ("por semana", 3, 365.000). null = sin fecha. */
+    fun cuantoJuntar(hoy: String, falta: Double): Triple<String, Int, Double>? {
+        val d = diasHasta(hoy) ?: return null
+        if (falta <= 0) return null
+        val meses = mesesHasta(hoy)
+        return if (d >= 60 && meses != null && meses >= 2) Triple("por mes", meses, Math.ceil(falta / meses))
+        else { val sem = Math.ceil(d.coerceAtLeast(1) / 7.0).toInt().coerceAtLeast(1); Triple("por semana", sem, Math.ceil(falta / sem)) }
+    }
 
     /** Días que faltan para salir (0 = hoy). null = sin fecha o ya salieron. */
     fun diasHasta(hoy: String): Int? = runCatching {

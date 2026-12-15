@@ -72,10 +72,13 @@ internal fun HeroViaje(
             1 -> "¡Mañana salen! 🧳"
             else -> "Faltan $faltan días ✈️"
         }, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            chips.forEach { c ->
-                Text(c, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp))
+        /* de a 3 por renglón: así no se corta ninguno (el botón flotante 💱 puede tapar el borde) */
+        chips.chunked(3).forEach { fila ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                fila.forEach { c ->
+                    Text(c, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp))
+                }
             }
         }
         val mostrado = when {

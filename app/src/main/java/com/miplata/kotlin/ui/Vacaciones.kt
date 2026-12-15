@@ -117,14 +117,14 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     var kmEst by remember { mutableStateOf<List<Double>>(emptyList()) }
     var fuera by remember { mutableStateOf(g.fuera) }
     var kml by remember { mutableStateOf(textoMonto(if (vjG.kmPorLitro > 0) vjG.kmPorLitro else Viaje.KML_DUNA).replace('.', ',')) }
-    var precioLitro by remember { mutableStateOf(textoMonto(vjG.precioLitro)) }
+    var precioLitro by remember { mutableStateOf(textoMonto(vjG.precioLitro.takeIf { it > 0 } ?: if (vjG.kmIda > 0) Viaje.SUPER_ESTIMADA else 0.0)) }
     var idaYVuelta by remember { mutableStateOf(vjG.idaYVuelta) }
     var pasajes by remember { mutableStateOf(textoMonto(g.rubros.firstOrNull { it.viaje?.medio == Viaje.AVION }?.monto ?: 0.0)) }
     var ruta by remember { mutableStateOf<Ruta.Resultado?>(null) }
     var calculando by remember { mutableStateOf(false) }
     var avisoRuta by remember { mutableStateOf<String?>(null) }
     var buscoEstaciones by remember { mutableStateOf(g.huecos.isNotEmpty()) }
-    var avisoNafta by remember { mutableStateOf<String?>(null) }
+    var avisoNafta by remember { mutableStateOf(if (vjG.precioLitro <= 0 && vjG.kmIda > 0) Viaje.FUENTE_SUPER else null) }
     /* 3) los gastos */
     var peajes by remember { mutableStateOf(textoMonto(vjG.peajes)) }
     var peajesAuto by remember { mutableStateOf(vjG.peajesAuto) }
@@ -257,8 +257,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 val p = withContext(Dispatchers.IO) { runCatching { NaftaRuta.buscar(res.puntos) } }
                 avisoNafta = p.fold({ x ->
                     if (!x.viejo) { precioLitro = textoMonto(x.promedio); "Súper en tu ruta (Argentina): ${dinero(x.promedio)} el litro, promedio de ${x.estaciones} estaciones." }
-                    else "El precio oficial de la súper está atrasado: cargalo a mano o usá \"Completar con precios de internet\"."
-                }, { "No encontré el precio de la súper: cargalo a mano o usá \"Completar con precios de internet\"." })
+                    else { precioLitro = textoMonto(Viaje.SUPER_ESTIMADA); "El precio oficial de la súper está atrasado. " + Viaje.FUENTE_SUPER }
+                }, { precioLitro = textoMonto(Viaje.SUPER_ESTIMADA); "No encontré el precio de la súper en el camino. " + Viaje.FUENTE_SUPER })
             }
         }
     }
@@ -426,11 +426,12 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                         !enAuto -> listOf("Pasajes: ${dinero(aNumero(pasajes))}" to null)
                         kmIda <= 0 -> listOf("Tocá para calcularla" to k.naranja)
                         else -> listOf("${kmTxt(kmIda)} km · ${v.diasManejoIda.coerceAtLeast(1)} día${if (v.diasManejoIda > 1) "s" else ""} de ida" to null,
-                            if (huecos.isNotEmpty()) "⛽ Cargá en ${huecos.first().lugar}" to k.naranja
-                            else if (buscoEstaciones) "✓ nafta asegurada" to k.verde else "⛽ ${dinero(viajeT)} de nafta" to null)
+                            if (viajeT <= 0) "⛽ Falta el precio de la nafta" to k.naranja
+                            else "⛽ ${dinero(viajeT)} nafta y peajes" to null)
                     }, Modifier.weight(1f)) { paso = 2 }
                     Mosaico("🧾", "Los gastos", if (v.total <= 0) listOf("Cargalos o buscá precios" to k.naranja)
-                        else listOf("Alojamiento ${pct(alojT)}" to null, "Comida y salidas ${pct(comT)}" to null), Modifier.weight(1f)) { paso = 3 }
+                        else listOf((if (aNumero(aloj) <= 0) "🏡 Falta el alojamiento" else "🏡 ${dinero(alojT)}") to (if (aNumero(aloj) <= 0) k.naranja else null),
+                            "🍽️ ${dinero(comT)} comida y salidas" to null), Modifier.weight(1f)) { paso = 3 }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (fuera) Mosaico("🛂", "Frontera", listOf("Papeles para cruzar" to null, "Carta Verde y documentos" to null), Modifier.weight(1f)) { paso = 2 }
@@ -440,13 +441,13 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                         v.total <= 0 -> listOf("Primero, los gastos" to null)
                         falta <= 0.5 -> listOf("✓ El aguinaldo cubre todo" to k.verde)
                         else -> listOfNotNull((if (cubre > 0) "Aguinaldo cubre ${Math.round(cubre * 100 / v.total)}%" else "Faltan ${dinero(falta)}") to null,
-                            meses?.let { "Juntá ${dinero(Math.ceil(falta / it))}/mes" to k.naranja })
+                            v.cuantoJuntar(hoy, falta)?.let { (cada, _, monto) -> "Juntá ${dinero(monto)} $cada" to k.naranja })
                     }, Modifier.weight(1f)) { paso = 4 }
                 }
 
                 if (v.total > 0) CompartirViaje(v, hoy)
 
-                TarjetaAlojamiento(linkAloj, nombreAloj,
+                TarjetaAlojamiento(linkAloj, LinkAlojamiento.limpiarNombre(nombreAloj).ifBlank { "Alojamiento en ${Ruta.corto(destino)}" },
                     precio = if (aNumero(aloj) > 0) "${montoMoneda(aNumero(aloj), alojMon)} la noche · ${dinero(v.rubros.filter { it.n == ALOJ }.sumOf { v.totalRubro(it) })} las $dias noches"
                         else "Falta el precio por noche: cargalo en Los gastos",
                     ubicacion = when {
@@ -811,9 +812,11 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                     val meses = v.mesesHasta(hoy)
                     when {
                         falta <= 0.5 -> Text("✅ Con el aguinaldo les alcanza para todo el viaje.", fontWeight = FontWeight.SemiBold, color = k.verde)
-                        meses != null -> Column(Modifier.fillMaxWidth().background(k.naranja.copy(alpha = 0.12f), RoundedCornerShape(14.dp)).padding(12.dp)) {
+                        v.cuantoJuntar(hoy, falta) != null -> Column(Modifier.fillMaxWidth().background(k.naranja.copy(alpha = 0.12f), RoundedCornerShape(14.dp)).padding(12.dp)) {
+                            val (cada, n, monto) = v.cuantoJuntar(hoy, falta)!!
+                            val unidad = if (cada == "por mes") (if (n > 1) "meses" else "mes") else (if (n > 1) "semanas" else "semana")
                             Text("Les falta ${dinero(falta)}", fontWeight = FontWeight.Bold, color = k.texto)
-                            Text("Juntando ${dinero(Math.ceil(falta / meses))} por mes llegan para el ${Fechas.diaYMes(fechaIda)} ($meses mes${if (meses > 1) "es" else ""}).", fontSize = 13.sp, color = k.texto)
+                            Text("Juntando ${dinero(monto)} $cada llegan para el ${Fechas.diaYMes(fechaIda)} ($n $unidad).", fontSize = 13.sp, color = k.texto)
                         }
                         else -> Text(if (fechaIda.isBlank()) "Poné la fecha de salida en el paso 1 y te digo cuánto juntar por mes." else "Les falta ${dinero(falta)}.",
                             fontSize = 13.sp, color = k.suave)

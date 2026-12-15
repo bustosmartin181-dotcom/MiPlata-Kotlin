@@ -31,3 +31,19 @@ class InformeViajeTest {
         assertEquals(total - v.naftaAca / v.dolar, d, 0.01)
     }
 }
+
+class ArreglosPanelTest {
+    @Test fun limpiaElSaludoDeCozycozy() {
+        assertEquals("", LinkAlojamiento.limpiarNombre("¡Hola! Mira lo que he encontrado en cozycozy."))
+        assertEquals("A pasos de todos", LinkAlojamiento.limpiarNombre("A pasos de todos"))
+        val c = LinkAlojamiento.extraer("¡Hola! Mira lo que he encontrado en cozycozy. https://www.cozycozy.com/ar/shared?path=x")!!
+        assertEquals("", c.nombre)
+    }
+
+    @Test fun conPocosDiasSeJuntaPorSemana() {
+        val v = Vacaciones(fechaIda = "2027-01-03")
+        val (cada, n, monto) = v.cuantoJuntar("2026-12-15", 1_096_438.0)!!
+        assertEquals("por semana", cada); assertEquals(3, n); assertEquals(Math.ceil(1_096_438.0 / 3), monto, 1e-9)
+        assertEquals("por mes", Vacaciones(fechaIda = "2027-03-10").cuantoJuntar("2026-12-15", 300_000.0)!!.first)
+    }
+}
