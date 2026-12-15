@@ -8,7 +8,9 @@ object PeajesRuta {
     enum class Sentido { AMBOS, IDA, VUELTA }
 
     /** Un peaje. [lat] sirve para saber si queda antes del destino (la Ruta 5 va de sur a norte). */
-    data class Peaje(val nombre: String, val donde: String, val monto: Double, val moneda: String, val sentido: Sentido, val lat: Double) {
+    data class Peaje(val nombre: String, val donde: String, val monto: Double, val moneda: String, val sentido: Sentido, val lat: Double,
+                     /** true = la plaza está en el camino pero no tengo su tarifa (no se suma: se avisa). */
+                     val sinPrecio: Boolean = false) {
         val vaDeIda: Boolean get() = sentido != Sentido.VUELTA
         val vaDeVuelta: Boolean get() = sentido != Sentido.IDA
     }
@@ -61,7 +63,19 @@ object PeajesRuta {
     fun enRuta5Norte(lat: Double, lon: Double): Boolean = lat in -32.3..-29.3 && lon in -71.9..-70.9
 
     /** Los peajes de la ruta, o null si no tengo la lista para ese camino (se cargan a mano). */
-    fun para(frontera: String, destLat: Double, destLon: Double): List<Peaje>? {
+    /** El peaje argentino del Cristo Redentor (solo de ida). */
+    val LAS_CUEVAS = Peaje("Túnel Cristo Redentor", "Las Cuevas, Mendoza (lo cobra Gendarmería)", 300.0, "ARS", Sentido.IDA, -32.81)
+
+    /** Los peajes que encontró la app sobre tu ruta (nombres de [PeajesChile]), como lista para mostrar y sumar. */
+    fun deRuta(detectados: List<String>): List<Peaje> = buildList {
+        if ("Guardia Vieja" in detectados) add(LAS_CUEVAS)
+        detectados.mapNotNull { PeajesChile.buscar(it) }.forEach { p ->
+            add(Peaje(p.nombre, p.ruta, p.tarifa ?: 0.0, "CLP", if (p.nombre == "Guardia Vieja") Sentido.VUELTA else Sentido.AMBOS, p.lat, sinPrecio = p.tarifa == null))
+        }
+    }
+
+    fun para(frontera: String, destLat: Double, destLon: Double, detectados: List<String> = emptyList()): List<Peaje>? {
+        if (detectados.isNotEmpty()) return deRuta(detectados)
         /* "" = todavía no se midió por dónde cruza: para estos destinos se cruza por el Cristo Redentor */
         if (frontera != CRISTO_REDENTOR.nombre && frontera.isNotEmpty()) return null
         if (enCostaValparaiso(destLat, destLon)) return CRISTO_VINA

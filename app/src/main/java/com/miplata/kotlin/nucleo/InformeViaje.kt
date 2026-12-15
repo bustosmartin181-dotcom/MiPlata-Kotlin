@@ -83,7 +83,7 @@ object InformeViaje {
                 lista.filter { vj.idaYVuelta || it.vaDeIda }.forEach { p ->
                     val cuando = when (p.sentido) { PeajesRuta.Sentido.IDA -> " (solo ida)"; PeajesRuta.Sentido.VUELTA -> " (solo vuelta)"
                         PeajesRuta.Sentido.AMBOS -> if (vj.idaYVuelta) " (ida y vuelta)" else "" }
-                    appendLine("• ${p.nombre}: ${moneda(p.monto, p.moneda)}$cuando")
+                    appendLine("• ${p.nombre}: ${if (p.sinPrecio) "sin precio" else moneda(p.monto, p.moneda)}$cuando")
                 }
                 val clp = PeajesRuta.suma(lista, "CLP", vj.idaYVuelta); val ars = PeajesRuta.suma(lista, "ARS", vj.idaYVuelta)
                 appendLine("Llevar en efectivo: ${moneda(clp, "CLP")}" + (if (ars > 0) " + ${pesos(ars)}" else "") + " (precios de ${PeajesRuta.FECHA_PRECIOS})")

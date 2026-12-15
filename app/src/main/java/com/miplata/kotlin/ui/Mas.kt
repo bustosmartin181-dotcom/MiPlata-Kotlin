@@ -67,6 +67,7 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "14.9" to listOf("🇨🇱 Peajes de todo Chile: al calcular la ruta, la app busca qué plazas de peaje cruza tu camino (ubicación del MOP, tarifas 2026) y las suma. Si alguna no tiene precio en la lista, te lo avisa"),
     "14.8" to listOf("🛣️ Peajes a Viña del Mar / Valparaíso: Las Cuevas, Panquehue, Las Vegas y Lateral Quillota (y Guardia Vieja a la vuelta). Si no hay lista para tu camino, te lo dice en vez de dejarlo vacío"),
     "14.7" to listOf("🏡 Links de HomeToGo (también los cortos home.tg): la app toma la fecha de llegada, las noches y los huéspedes"),
     "14.6" to listOf("🧮 En el resumen del viaje, cada gasto dice de dónde sale (km, litros y precio; noches × precio; por día × días…), y también va en el informe de WhatsApp", "🏡 Si tocás Compartir y falta el precio del alojamiento, te avisa y te deja leerlo de una captura o cargarlo antes de mandar"),

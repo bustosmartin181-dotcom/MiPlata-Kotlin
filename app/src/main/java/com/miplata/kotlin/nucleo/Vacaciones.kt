@@ -32,6 +32,8 @@ data class Viaje(
     val precioAfuera: Double = 0.0,
     /** true = los peajes salen de la lista de la app (si la hay para este camino). false = los cargás vos. */
     val peajesAuto: Boolean = true,
+    /** Las plazas de peaje de Chile que cruza la ruta calculada (nombres de PeajesChile). Vacío = no se calculó o no cruza ninguna. */
+    val peajesRuta: List<String> = emptyList(),
 ) {
     val km: Double get() = kmIda * if (idaYVuelta) 2 else 1
     val litros: Double get() = if (kmPorLitro > 0) km / kmPorLitro else 0.0
@@ -41,7 +43,8 @@ data class Viaje(
 
     fun aJson(): JsonObject = JsonObject(mapOf("medio" to JsonPrimitive(medio), "km" to num(kmIda), "kml" to num(kmPorLitro),
         "pl" to num(precioLitro), "iv" to JsonPrimitive(idaYVuelta), "peajes" to num(peajes),
-        "kmAr" to num(kmAr), "fr" to JsonPrimitive(frontera), "pa" to num(precioAfuera), "pAuto" to JsonPrimitive(peajesAuto)))
+        "kmAr" to num(kmAr), "fr" to JsonPrimitive(frontera), "pa" to num(precioAfuera), "pAuto" to JsonPrimitive(peajesAuto),
+        "pr" to JsonArray(peajesRuta.map { JsonPrimitive(it) })))
 
     companion object {
         const val AUTO = "auto"; const val AVION = "avion"
@@ -54,7 +57,8 @@ data class Viaje(
 
         fun desde(o: JsonObject) = Viaje(if (o["medio"].texto() == AVION) AVION else AUTO, o["km"].num(), o["kml"].num(), o["pl"].num(),
             (o["iv"] as? JsonPrimitive)?.booleanOrNull != false, o["peajes"].num(), o["kmAr"].num(), o["fr"].texto() ?: "", o["pa"].num(),
-            (o["pAuto"] as? JsonPrimitive)?.booleanOrNull != false)
+            (o["pAuto"] as? JsonPrimitive)?.booleanOrNull != false,
+            (o["pr"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
     }
 }
 
@@ -160,7 +164,7 @@ data class Vacaciones(
     /** La bencina de allá en pesos. Si falta su precio o el cambio, se calcula con el litro de acá (para no dejarla en cero). */
     val naftaAfuera: Double get() = Math.round(litrosAfuera * (litroAfueraEnPesos.takeIf { it > 0 } ?: viaje?.precioLitro ?: 0.0)).toDouble()
     /** La lista de peajes del camino, si la app la tiene (si no, null y se usan los cargados a mano). */
-    val peajesDelCamino: List<PeajesRuta.Peaje>? get() = viaje?.takeIf { it.medio == Viaje.AUTO && fuera }?.let { PeajesRuta.para(it.frontera, destLat, destLon) }
+    val peajesDelCamino: List<PeajesRuta.Peaje>? get() = viaje?.takeIf { it.medio == Viaje.AUTO && fuera }?.let { PeajesRuta.para(it.frontera, destLat, destLon, it.peajesRuta) }
     /** ¿Los peajes salen de la lista? */
     val peajesDeLista: Boolean get() = viaje?.peajesAuto != false && peajesDelCamino != null && cambio > 0
     /** Los peajes en pesos: los de la lista (pesos chilenos en efectivo, al oficial) o los cargados a mano. */
