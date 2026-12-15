@@ -195,7 +195,7 @@ fun Compartir(v: Vacaciones, hoy: String, alCargarAlojamiento: () -> Unit) {
     var preguntar by remember { mutableStateOf<Boolean?>(null) }
     val faltaAloj = (v.alojamiento?.monto ?: 0.0) <= 0
     fun mandar(porWhatsApp: Boolean) {
-        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, InformeViaje.texto(v, hoy))
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, InformeViaje.texto(v, hoy, "Mis vacaciones", pesosAca(ctx, v.moneda)))
         if (porWhatsApp) i.setPackage("com.whatsapp")
         runCatching { ctx.startActivity(if (porWhatsApp) i else Intent.createChooser(i, "Compartir el viaje")) }.onFailure { if (porWhatsApp) mandar(false) }
     }
@@ -211,3 +211,8 @@ fun Compartir(v: Vacaciones, hoy: String, alCargarAlojamiento: () -> Unit) {
             dismissButton = { TextButton(onClick = { preguntar = null; mandar(porWhatsApp) }) { Text("Mandar igual") } })
     }
 }
+
+
+/** Lo que cobra una casa de cambio de acá por 1 unidad de la moneda de allá, si se cargó en Cambio (0 = no se cargó). */
+fun pesosAca(ctx: android.content.Context, moneda: String): Double =
+    ctx.getSharedPreferences("divisas", android.content.Context.MODE_PRIVATE).getString("aca_$moneda", null)?.toDoubleOrNull() ?: 0.0

@@ -84,9 +84,12 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
             fun cuantos(ar: Boolean) = lista.filter { (it.moneda == "ARS") == ar }.sumOf { (if (it.vaDeIda) 1 else 0) + (if (iyv && it.vaDeVuelta) 1 else 0) }
             val vj = v.viaje
             if (v.naftaPartida) {
-                Fila("⛽ Nafta en Argentina", dinero(v.naftaAca), "${kmTxt(Math.round(v.kmAca).toDouble())} km · ${litrosTxt(v.litrosAca)} L")
+                val pl = v.planCarga
+                Fila("⛽ Nafta en Argentina", dinero(v.naftaAca), if (pl != null) "${litrosTxt(v.litrosAca)} L (con ${pl.ultimaEstacion})"
+                    else "${kmTxt(Math.round(v.kmAca).toDouble())} km · ${litrosTxt(v.litrosAca)} L")
                 Fila("⛽ ${if (e.moneda == "CLP") "Bencina en Chile" else "Nafta allá"}", dinero(v.naftaAfuera),
-                    "${kmTxt(Math.round(v.kmAfuera).toDouble())} km · ${montoMoneda(vj?.precioAfuera ?: 0.0, e.moneda)}/L")
+                    if (pl != null) "${litrosTxt(v.litrosAfuera)} L que cargás allá · ${montoMoneda(vj?.precioAfuera ?: 0.0, e.moneda)}/L"
+                    else "${kmTxt(Math.round(v.kmAfuera).toDouble())} km · ${montoMoneda(vj?.precioAfuera ?: 0.0, e.moneda)}/L")
             } else Fila("⛽ Nafta", if ((vj?.precioLitro ?: 0.0) > 0) dinero(v.naftaAca) else "falta el precio",
                 "${kmTxt(Math.round(v.kmAca).toDouble())} km · ${litrosTxt(v.litrosAca)} L")
             if (v.peajesDeLista) {
@@ -99,12 +102,29 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
             Fila("Total ruta", dinero(v.costoAuto), grande = true, linea = false)
             e.avisoNafta?.let { Text(it, fontSize = 12.sp, color = k.suave) }
         }
+        /* ---- plan de carga: dónde llenar y cuánto cargar allá ---- */
+        val plan = v.planCarga
+        val vjP = v.viaje
+        if (plan != null && vjP != null) Caja {
+            Etiqueta("⛽ Plan de carga")
+            Fila("🇦🇷 Salís lleno y llenás en ${plan.ultimaEstacion}", "${kmTxt(Math.round(v.litrosAca).toDouble())} L",
+                "a la ida y a la vuelta · ${dinero(v.naftaAca)}")
+            Fila("${mon.bandera} De ${plan.ultimaEstacion} a ${Ruta.corto(e.destino)}, paseo y vuelta", "${kmTxt(Math.round(plan.desdeUltima).toDouble())} L",
+                "con ~${kmTxt(plan.kmPaseo)} km de paseo allá")
+            if (plan.alcanza) Fila("✅ Con el tanque de ${plan.ultimaEstacion} alcanza", "0 L", "no hace falta cargar allá", colorMonto = k.bien, linea = false)
+            else Fila("⛽ Cargá allá antes de volver", "${kmTxt(plan.litrosAlla)} L",
+                "en Los Andes · ${montoMoneda(Math.ceil(plan.litrosAlla * vjP.precioAfuera), e.moneda)} ≈ ${dinero(v.naftaAfuera)}", colorMonto = k.naranja, linea = false)
+            Text(com.miplata.kotlin.nucleo.PlanCarga.NOTA, fontSize = 11.5.sp, color = k.suave)
+        } else if (v.naftaPartida) Text("💡 Poné cuántos litros entran en el tanque (en \"El auto y la nafta\") y te armo el plan: dónde llenar y cuánto cargar allá.",
+            fontSize = 12.5.sp, color = k.suave)
+
         BotonSuave(if (e.kmIda > 0) "🔄 Volver a medir la ruta" else "📍 Medir la ruta", cargando = e.calculando) { e.calcularRuta() }
 
         if (e.kmIda > 0) {
             Desplegable("⛽ El auto y la nafta") {
                 CampoNumero(e.kml, { e.kml = it }, "¿Cuántos km hace con 1 litro?", "km/l")
                 CampoMonto(e.precioLitro, { e.precioLitro = it }, "Litro de súper en Argentina")
+                if (v.naftaPartida) CampoNumero(e.tanque, { e.tanque = it }, "¿Cuántos litros entran en el tanque?", "L")
                 if (v.naftaPartida) CampoMonto(e.precioAfuera, { e.precioAfuera = it },
                     if (e.moneda == "CLP") "Litro de bencina 93 en Chile" else "Litro de nafta allá", prefijo = mon.simbolo)
                 if (v.naftaPartida && e.frontera == PeajesRuta.CRISTO_REDENTOR.nombre && (v.viaje?.precioLitro ?: 0.0) in 1.0..v.litroAfueraEnPesos)

@@ -19,11 +19,30 @@ object InformeViaje {
     fun dolaresParaAfuera(v: Vacaciones): Double? {
         if (v.dolar <= 0) return null
         val partes = v.desglose()
-        val aca = partes.filter { it.nombre == "Nafta en Argentina" || it.nombre == "Nafta" || it.nombre == "Noches en el camino" }.sumOf { it.sinTarjeta }
+        /* con plan de carga, la bencina y los peajes se pagan en efectivo (pesos y la moneda de allá comprada acá): no van en dólares */
+        val enEfectivo = if (v.planCarga != null) setOf("Bencina allá", "Peajes") else emptySet()
+        val aca = partes.filter { it.nombre == "Nafta en Argentina" || it.nombre == "Nafta" || it.nombre == "Noches en el camino" || it.nombre in enEfectivo }
+            .sumOf { it.sinTarjeta }
         return (v.copy(conTarjeta = false).total - aca).coerceAtLeast(0.0) / v.dolar
     }
 
-    fun texto(v: Vacaciones, hoy: String): String = buildString {
+    /** 💵 La plata para separar en efectivo antes de salir.
+        @param pesosAca cuántos pesos te cobra una casa de cambio de acá por 1 unidad de la moneda de allá (0 = el oficial cruzado + 8%). */
+    data class Efectivo(val pesos: Double, val alla: Double, val pesosParaComprarAlla: Double, val porUnidad: Double, val dolares: Double?)
+
+    const val MARGEN_CASA_ACA = 0.08
+
+    fun efectivo(v: Vacaciones, pesosAca: Double = 0.0): Efectivo? {
+        val plan = v.planCarga ?: return null
+        val vj = v.viaje ?: return null
+        val lista = if (v.peajesDeLista) v.peajesDelCamino.orEmpty() else emptyList()
+        val pesos = v.naftaAca + PeajesRuta.suma(lista, "ARS", vj.idaYVuelta)
+        val alla = Math.ceil(plan.litrosAlla * vj.precioAfuera + PeajesRuta.suma(lista, v.moneda, vj.idaYVuelta))
+        val porUnidad = pesosAca.takeIf { it > 0 } ?: (v.cambio * (1 + MARGEN_CASA_ACA))
+        return Efectivo(pesos, alla, Math.ceil(alla * porUnidad / 1000.0) * 1000.0, porUnidad, dolaresParaAfuera(v))
+    }
+
+    fun texto(v: Vacaciones, hoy: String, app: String = "Mis cosas", pesosAca: Double = 0.0): String = buildString {
         val vj = v.viaje
         val sin = v.copy(conTarjeta = false)
         val bandera = Divisas.MONEDAS.firstOrNull { it.codigo == v.moneda && v.moneda != "ARS" && v.moneda != "USD" }?.bandera ?: ""
@@ -66,7 +85,16 @@ object InformeViaje {
         if (vj != null && v.enAuto && vj.listoAuto) {
             val iv = if (vj.idaYVuelta) "ida y vuelta" else "solo ida"
             appendLine("⛽ *Combustible* ($iv, el auto hace ${"%.1f".format(vj.kmPorLitro).replace('.', ',')} km por litro)")
-            if (v.naftaPartida) {
+            val plan = v.planCarga
+            if (plan != null) {
+                appendLine("🇦🇷 Salís con el tanque lleno (${litros(plan.tanque)} L) y llenás en ${plan.ultimaEstacion} a la ida y a la vuelta: " +
+                    "${litros(v.litrosAca)} L × ${pesos(vj.precioLitro)} = ${pesos(v.naftaAca)}")
+                appendLine("$bandera Desde ${plan.ultimaEstacion}, ir, pasear (~${miles(plan.kmPaseo)} km) y volver gasta unos ${litros(plan.desdeUltima)} L.")
+                if (plan.alcanza) appendLine("✅ Con el tanque lleno en ${plan.ultimaEstacion} alcanza: no hace falta cargar allá.")
+                else appendLine("⛽ Cargá ${litros(plan.litrosAlla)} L allá antes de volver (en Los Andes): " +
+                    "${moneda(Math.ceil(plan.litrosAlla * vj.precioAfuera), v.moneda)} = ${pesos(v.naftaAfuera)}")
+                appendLine("_${PlanCarga.NOTA}_")
+            } else if (v.naftaPartida) {
                 appendLine("🇦🇷 Argentina hasta el ${vj.frontera}: ${miles(v.kmAca)} km · ${litros(v.litrosAca)} L × ${pesos(vj.precioLitro)} = ${pesos(v.naftaAca)}")
                 val lp = v.litroAfueraEnPesos
                 appendLine("$bandera Del otro lado: ${miles(v.kmAfuera)} km · ${litros(v.litrosAfuera)} L × ${moneda(vj.precioAfuera, v.moneda)}" +
@@ -100,7 +128,20 @@ object InformeViaje {
                     appendLine("${if (n == "Comida") "🍽️ Comida" else "🎡 Salidas y paseos"}: ${moneda(r.monto, mon)} por día = ${pesos(v.totalRubro(r))}${dol(sin.totalRubro(r))}")
                 }
             }
-            dolaresParaAfuera(v)?.let { appendLine("👉 *Dólares a comprar: ${usd(it)}* (para todo lo que se paga allá)") }
+            dolaresParaAfuera(v)?.let { appendLine("👉 *Dólares a comprar: ${usd(it)}* (para " +
+                (if (v.planCarga != null) "lo demás" else "todo lo que se paga allá") + ")") }
+            appendLine()
+        }
+
+        /* 💵 plata para separar en efectivo */
+        efectivo(v, pesosAca)?.let { e ->
+            appendLine("💵 *Plata para separar en efectivo*")
+            appendLine("🇦🇷 Pesos: ${pesos(e.pesos)} (nafta" + (if (e.pesos > v.naftaAca) " + peajes de Argentina" else "") + ")")
+            if (e.alla > 0) {
+                appendLine("$bandera ${moneda(e.alla, v.moneda)} (peajes" + (if (v.litrosAfuera > 0) " + bencina" else "") + ")")
+                appendLine("   _comprándolos acá en una casa de cambio: unos ${pesos(e.pesosParaComprarAlla)} (a ${"%.2f".format(e.porUnidad).replace('.', ',')} cada uno)_")
+            }
+            e.dolares?.let { appendLine("🇺🇸 ${usd(it)} para lo demás") }
             appendLine()
         }
 
@@ -114,6 +155,6 @@ object InformeViaje {
         if (v.naftaPartida && v.moneda == "CLP") appendLine("• Bencina: precio estimado.")
         if (v.imprevistos > 0) appendLine("• Incluye ${v.imprevistos}% de imprevistos: ${pesos(v.montoImprevistos)}.")
         appendLine()
-        append("Armado con la app Mis cosas 📱")
+        append("Armado con la app $app 📱")
     }
 }

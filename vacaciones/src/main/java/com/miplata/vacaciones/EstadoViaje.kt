@@ -74,6 +74,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     var descansos by mutableStateOf(g.paradas)
     private var kmEst: List<Double> = emptyList()
     var fuera by mutableStateOf(g.fuera)
+    var tanque by mutableStateOf(if (vjG.tanque > 0) textoMonto(vjG.tanque) else "")
     var kml by mutableStateOf(textoMonto(if (vjG.kmPorLitro > 0) vjG.kmPorLitro else Viaje.KML_DUNA).replace('.', ','))
     var precioLitro by mutableStateOf(textoMonto(vjG.precioLitro.takeIf { it > 0 } ?: if (vjG.kmIda > 0) Viaje.SUPER_ESTIMADA else 0.0))
     var idaYVuelta by mutableStateOf(vjG.idaYVuelta)
@@ -132,7 +133,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     /** El viaje tal como está ahora (se guarda solo cada vez que cambia). */
     fun armar(): Vacaciones {
         val viaje = if (enAuto) Viaje(Viaje.AUTO, kmIda, aDecimal(kml), aNumero(precioLitro), idaYVuelta, aNumero(peajes),
-            kmAr.takeIf { fuera } ?: 0.0, frontera.takeIf { fuera } ?: "", aNumero(precioAfuera), peajesAuto, peajesRuta) else Viaje(Viaje.AVION)
+            kmAr.takeIf { fuera } ?: 0.0, frontera.takeIf { fuera } ?: "", aNumero(precioAfuera), peajesAuto, peajesRuta, aDecimal(tanque)) else Viaje(Viaje.AVION)
         val rubros = listOf(Rubro("Viaje", if (enAuto) 0.0 else aNumero(pasajes), false, viaje),
             Rubro(ALOJ, aNumero(aloj), true, moneda = alojMon), Rubro(COMIDA, aNumero(comida), true, extranjera = alla),
             Rubro(SALIDAS, aNumero(salidas), true, extranjera = alla)) +
