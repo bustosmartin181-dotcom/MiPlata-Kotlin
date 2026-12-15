@@ -97,7 +97,12 @@ data class Vacaciones(
     val alojBuscado: Boolean = false,  // ya se buscó dónde queda (para no abrir la página cada vez)
     /** Tarifas de peajes corregidas a mano o por Gemini (nombre de la plaza → monto en su moneda). Pisan las de la lista. */
     val tarifas: Map<String, Double> = emptyMap(),
+    /** La guía Cuidando / Normal / Dándose gustos corregida para este viaje (en [guiaMoneda]). Vacía = la de la app. */
+    val guia: List<GuiaGastos.Nivel> = emptyList(), val guiaMoneda: String = "",
 ) {
+    /** La guía de gastos de este viaje: la corregida, o la de la app para esa moneda. */
+    val guiaGastos: List<GuiaGastos.Nivel> get() = guia.takeIf { it.isNotEmpty() && guiaMoneda == moneda } ?: GuiaGastos.para(moneda)
+
     /** ¿Hay gastos en otra moneda y un cambio para pasarlos a pesos? */
     val usaOtraMoneda: Boolean get() = moneda != "ARS"
     /** Por cuánto se multiplica 1 unidad de la moneda de allá para tenerla en pesos, con impuestos si va con tarjeta. */
@@ -294,6 +299,8 @@ data class Vacaciones(
         "aLink" to JsonPrimitive(linkAloj), "aNom" to JsonPrimitive(nombreAloj), "aLat" to num(alojLat), "aLon" to num(alojLon),
         "aBus" to JsonPrimitive(alojBuscado),
         "tp" to JsonObject(tarifas.mapValues { num(it.value) }),
+        "gu" to JsonObject(mapOf("m" to JsonPrimitive(guiaMoneda), "n" to JsonArray(guia.map { n -> JsonObject(mapOf(
+            "i" to JsonPrimitive(n.icono), "n" to JsonPrimitive(n.nombre), "c" to num(n.comida), "s" to num(n.salidas), "d" to JsonPrimitive(n.detalle))) }))),
         "paradas" to JsonArray(paradas.map { JsonObject(mapOf("d" to JsonPrimitive(it.dia), "k" to num(it.km), "l" to JsonPrimitive(it.lugar), "c" to num(it.cargar))) }),
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
@@ -417,6 +424,8 @@ data class Vacaciones(
                 linkAloj = v["aLink"].texto() ?: "", nombreAloj = v["aNom"].texto() ?: "",
                 alojLat = v["aLat"].num(), alojLon = v["aLon"].num(), alojBuscado = v["aBus"].verdadero(),
                 tarifas = (v["tp"] as? JsonObject)?.mapNotNull { (k, x) -> (x as? JsonPrimitive)?.doubleOrNull?.takeIf { it >= 0 }?.let { k to it } }?.toMap().orEmpty(),
+                guia = (v["gu"] as? JsonObject)?.lista("n")?.map { GuiaGastos.Nivel(it["i"].texto() ?: "", it["n"].texto() ?: "", it["c"].num(), it["s"].num(), it["d"].texto() ?: "") }.orEmpty(),
+                guiaMoneda = ((v["gu"] as? JsonObject)?.get("m")).texto() ?: "",
             )
         }
     }

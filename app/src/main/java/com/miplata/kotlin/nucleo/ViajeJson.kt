@@ -15,7 +15,12 @@ object ViajeJson {
         - casaDeCambio.pesosArgentinosPor1MonedaAllaComprandoEnArgentina: cuántos pesos argentinos cuesta 1 unidad de la moneda de allá en una casa de cambio de Mendoza (en efectivo).
         - auto.precioLitroArgentina: nafta súper en la zona de salida. auto.precioLitroAlla: bencina 93 en el destino, en su moneda.
         - peajes[].tarifa: tarifa de auto de cada peaje, en su moneda (si es null, buscala).
-        - gastos[].monto: solo si te parece fuera de precio.
+        - gastos[].monto: lo que se gasta allá. Los que tienen porDia=true son POR DÍA para todo el grupo (somos 2 adultos), en su moneda.
+          Revisalos y corregilos si están fuera de precio para la temporada.
+        - imprevistosPorciento: cuánto se suma por las dudas (normal 5 a 15).
+        - guiaGastos.niveles: los 3 niveles que la app propone (Cuidando, Normal, Dándose gustos), comida y salidas POR DÍA para 2,
+          en la moneda de allá, con una frase en "detalle" de cómo se come en ese nivel.
+        Tené en cuenta que el alojamiento tiene cocina: compramos en el súper y cocinamos varias comidas, sobre todo en "Cuidando" y "Normal".
         NO cambies destino, desde, fechaIda, noches, los nombres ni los km. No agregues ni saques peajes. Devolveme SOLO el JSON completo,
         con la misma forma y las mismas claves, sin texto antes ni después. En "notasGemini" contá en pocas frases qué cambiaste y de dónde sacaste cada dato.
     """.trimIndent()
@@ -49,6 +54,12 @@ object ViajeJson {
                     put("tarifa", if (p.sinPrecio) null else p.monto)
                     put("sentido", when (p.sentido) { PeajesRuta.Sentido.IDA -> "solo ida"; PeajesRuta.Sentido.VUELTA -> "solo vuelta"; else -> "ida y vuelta" })
                 } }
+            } }
+            v.guiaGastos.takeIf { it.isNotEmpty() }?.let { g -> putJsonObject("guiaGastos") {
+                put("moneda", v.moneda)
+                putJsonArray("niveles") { g.forEach { n -> addJsonObject {
+                    put("nombre", n.nombre); put("comidaPorDia", n.comida); put("salidasPorDia", n.salidas); put("detalle", n.detalle)
+                } } }
             } }
             putJsonArray("gastos") {
                 v.rubros.filter { it.viaje == null || it.viaje.medio == Viaje.AVION }.forEach { r ->
@@ -150,6 +161,18 @@ object ViajeJson {
             }
             v = v.copy(tarifas = tarifas)
         }
+        /* la guía Cuidando / Normal / Dándose gustos */
+        ((o["guiaGastos"] as? JsonObject)?.get("niveles") as? JsonArray)?.let { lista ->
+            val base = v.guiaGastos
+            if (base.isNotEmpty()) {
+                val nueva = base.map { n ->
+                    val g = lista.mapNotNull { it as? JsonObject }.firstOrNull { it.t("nombre")?.trim().equals(n.nombre, true) } ?: return@map n
+                    n.copy(comida = ok(g.d("comidaPorDia"), 1e9) ?: n.comida, salidas = ok(g.d("salidasPorDia"), 1e9) ?: n.salidas,
+                        detalle = g.t("detalle")?.trim()?.takeIf { it.isNotEmpty() && it.length < 300 } ?: n.detalle)
+                }
+                v = if (nueva == GuiaGastos.para(v.moneda)) v.copy(guia = emptyList(), guiaMoneda = "") else v.copy(guia = nueva, guiaMoneda = v.moneda)
+            }
+        }
         /* la casa de cambio */
         var extras = extrasActuales
         (o["casaDeCambio"] as? JsonObject)?.let { c ->
@@ -184,6 +207,13 @@ object ViajeJson {
             val q = pa.firstOrNull { it.nombre == p.nombre } ?: return@forEach
             if (q.sinPrecio != p.sinPrecio || Math.abs(q.monto - p.monto) > 1e-9)
                 out += "🛣️ ${p.nombre}: ${if (q.sinPrecio) "sin precio" else n(q.monto)} → ${if (p.sinPrecio) "sin precio" else n(p.monto)} ${p.moneda}"
+        }
+        val ga = antes.guiaGastos
+        despues.guiaGastos.forEach { n ->
+            val q = ga.firstOrNull { it.nombre == n.nombre } ?: return@forEach
+            if (q.comida != n.comida) out += "${n.icono} ${n.nombre}, comida por día: ${n(q.comida)} → ${n(n.comida)} ${despues.moneda}"
+            if (q.salidas != n.salidas) out += "${n.icono} ${n.nombre}, salidas por día: ${n(q.salidas)} → ${n(n.salidas)} ${despues.moneda}"
+            if (q.detalle != n.detalle) out += "${n.icono} ${n.nombre}: «${n.detalle}»"
         }
         despues.rubros.filter { it.viaje == null }.forEach { r ->
             val viejo = antes.rubros.firstOrNull { it.viaje == null && it.n.trim().equals(r.n.trim(), true) }
