@@ -137,7 +137,8 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
         Desplazable {
             when (p) {
                 Parte.PANEL -> PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = { parte = it },
-                    alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") })
+                    alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") },
+                    alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") })
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver)
