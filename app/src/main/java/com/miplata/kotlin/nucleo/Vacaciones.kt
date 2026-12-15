@@ -22,7 +22,16 @@ data class Viaje(
     val kmPorLitro: Double = 0.0,
     val precioLitro: Double = 0.0,
     val idaYVuelta: Boolean = true,
+    /** Peajes cargados a mano (en pesos). Si la app tiene la lista de peajes del camino y [peajesAuto], se usa la lista. */
     val peajes: Double = 0.0,
+    /** Km de ida dentro de Argentina, hasta el paso de frontera (0 = no cruza o no se midió). */
+    val kmAr: Double = 0.0,
+    /** Por dónde cruza ("Cristo Redentor"…). "" = no cruza o no se midió. */
+    val frontera: String = "",
+    /** El litro allá (bencina en Chile), en la moneda de allá. 0 = se usa el precio de acá para todo el viaje. */
+    val precioAfuera: Double = 0.0,
+    /** true = los peajes salen de la lista de la app (si la hay para este camino). false = los cargás vos. */
+    val peajesAuto: Boolean = true,
 ) {
     val km: Double get() = kmIda * if (idaYVuelta) 2 else 1
     val litros: Double get() = if (kmPorLitro > 0) km / kmPorLitro else 0.0
@@ -31,14 +40,16 @@ data class Viaje(
     val listoAuto: Boolean get() = kmIda > 0 && kmPorLitro > 0 && precioLitro > 0
 
     fun aJson(): JsonObject = JsonObject(mapOf("medio" to JsonPrimitive(medio), "km" to num(kmIda), "kml" to num(kmPorLitro),
-        "pl" to num(precioLitro), "iv" to JsonPrimitive(idaYVuelta), "peajes" to num(peajes)))
+        "pl" to num(precioLitro), "iv" to JsonPrimitive(idaYVuelta), "peajes" to num(peajes),
+        "kmAr" to num(kmAr), "fr" to JsonPrimitive(frontera), "pa" to num(precioAfuera), "pAuto" to JsonPrimitive(peajesAuto)))
 
     companion object {
         const val AUTO = "auto"; const val AVION = "avion"
         /** El Fiat Duna de Martín: 18,1 km por litro (≈ 5,5 litros cada 100 km). Se puede cambiar en la calculadora. */
         const val KML_DUNA = 18.1
         fun desde(o: JsonObject) = Viaje(if (o["medio"].texto() == AVION) AVION else AUTO, o["km"].num(), o["kml"].num(), o["pl"].num(),
-            (o["iv"] as? JsonPrimitive)?.booleanOrNull != false, o["peajes"].num())
+            (o["iv"] as? JsonPrimitive)?.booleanOrNull != false, o["peajes"].num(), o["kmAr"].num(), o["fr"].texto() ?: "", o["pa"].num(),
+            (o["pAuto"] as? JsonPrimitive)?.booleanOrNull != false)
     }
 }
 
@@ -120,11 +131,34 @@ data class Vacaciones(
     val lugarDestino: Ruta.Lugar? get() = if (destLat != 0.0 || destLon != 0.0) Ruta.Lugar(destLat, destLon, destino) else null
     val lugarDesde: Ruta.Lugar? get() = if (desdeLat != 0.0 || desdeLon != 0.0) Ruta.Lugar(desdeLat, desdeLon, desde) else null
 
+    /* ---------- ⛽🛣️ El viaje en auto: nafta de acá, bencina de allá y peajes ---------- */
+    private val ida: Double get() = if (viaje?.idaYVuelta != false) 2.0 else 1.0
+    /** ¿Se separa la nafta: la de acá hasta la frontera y la de allá el resto? */
+    val naftaPartida: Boolean get() = viaje?.let { fuera && it.kmAr > 0 && it.kmAr < it.kmIda } == true
+    /** Km (ida, o ida y vuelta) de cada lado. */
+    val kmAca: Double get() = viaje?.let { if (naftaPartida) it.kmAr * ida else it.km } ?: 0.0
+    val kmAfuera: Double get() = viaje?.let { if (naftaPartida) (it.kmIda - it.kmAr) * ida else 0.0 } ?: 0.0
+    val litrosAca: Double get() = viaje?.kmPorLitro?.takeIf { it > 0 }?.let { kmAca / it } ?: 0.0
+    val litrosAfuera: Double get() = viaje?.kmPorLitro?.takeIf { it > 0 }?.let { kmAfuera / it } ?: 0.0
+    /** El litro de allá en pesos (con el 30% si va con tarjeta). 0 = falta el precio o el cambio. */
+    val litroAfueraEnPesos: Double get() = (viaje?.precioAfuera ?: 0.0) * factorDe(moneda)
+    val naftaAca: Double get() = Math.round(litrosAca * (viaje?.precioLitro ?: 0.0)).toDouble()
+    /** La bencina de allá en pesos. Si falta su precio o el cambio, se calcula con el litro de acá (para no dejarla en cero). */
+    val naftaAfuera: Double get() = Math.round(litrosAfuera * (litroAfueraEnPesos.takeIf { it > 0 } ?: viaje?.precioLitro ?: 0.0)).toDouble()
+    /** La lista de peajes del camino, si la app la tiene (si no, null y se usan los cargados a mano). */
+    val peajesDelCamino: List<PeajesRuta.Peaje>? get() = viaje?.takeIf { it.medio == Viaje.AUTO && fuera }?.let { PeajesRuta.para(it.frontera, destLat, destLon) }
+    /** ¿Los peajes salen de la lista? */
+    val peajesDeLista: Boolean get() = viaje?.peajesAuto != false && peajesDelCamino != null && cambio > 0
+    /** Los peajes en pesos: los de la lista (pesos chilenos en efectivo, al oficial) o los cargados a mano. */
+    val costoPeajes: Double get() = if (peajesDeLista) PeajesRuta.totalPesos(peajesDelCamino!!, viaje?.idaYVuelta != false, cambio) ?: 0.0 else viaje?.peajes ?: 0.0
+    /** Todo el viaje en auto: nafta + bencina + peajes. */
+    val costoAuto: Double get() = naftaAca + naftaAfuera + Math.round(costoPeajes)
+
     fun totalRubro(r: Rubro): Double {
         val enAuto = r.viaje?.takeIf { it.medio == Viaje.AUTO && it.listoAuto }
         val f = factor(r)
         return f * when {
-        enAuto != null -> enAuto.costoAuto
+        enAuto != null -> costoAuto
         /* la comida también cuenta los días en la ruta */
         r.porDia && r.n.trim().startsWith("Comida", ignoreCase = true) -> r.monto * diasViaje
         r.porDia -> r.monto * dias.coerceAtLeast(1)
@@ -134,6 +168,41 @@ data class Vacaciones(
     val subtotal: Double get() = rubros.sumOf { totalRubro(it) } + totalNochesPaso
     val montoImprevistos: Double get() = Math.round(subtotal * imprevistos.coerceIn(0, 100) / 100.0).toDouble()
     val total: Double get() = Math.round(subtotal).toDouble() + montoImprevistos
+
+    /** Un renglón del resumen: cuánto sale en pesos (como lo van a pagar) y [sinTarjeta] = lo mismo sin el 30% de la tarjeta
+        (lo que sale si compran dólares en el banco y pagan con ellos). */
+    data class Parte(val icono: String, val nombre: String, val pesos: Double, val sinTarjeta: Double, val detalle: String = "")
+
+    /** Lo que se necesita en dólares para [pesosSinTarjeta], al oficial del banco. null = falta el dólar. */
+    fun dolares(pesosSinTarjeta: Double): Double? = if (dolar > 0) pesosSinTarjeta / dolar else null
+
+    /** El resumen del viaje por rubro, como en Mi sueldo: alojamiento, nafta, peajes, comida… e imprevistos. Sin los vacíos. */
+    fun desglose(): List<Parte> {
+        val sin = copy(conTarjeta = false)
+        fun de(r: Rubro) = totalRubro(r) to sin.totalRubro(r)
+        val partes = mutableListOf<Parte>()
+        fun sumar(icono: String, nombre: String, par: Pair<Double, Double>, detalle: String = "") {
+            if (par.first > 0.5 || par.second > 0.5) partes += Parte(icono, nombre, Math.round(par.first).toDouble(), Math.round(par.second).toDouble(), detalle)
+        }
+        rubros.forEach { r ->
+            val vj = r.viaje
+            when {
+                vj != null && vj.medio == Viaje.AUTO -> if (vj.listoAuto) {
+                    sumar("⛽", if (naftaPartida) "Nafta en Argentina" else "Nafta", naftaAca to naftaAca)
+                    if (naftaPartida) sumar("⛽", "Bencina allá", naftaAfuera to sin.naftaAfuera)
+                    sumar("🛣️", "Peajes", costoPeajes to costoPeajes)
+                }
+                vj != null -> sumar("✈️", "Pasajes", de(r))
+                r.n.trim().startsWith("Alojamiento", true) -> sumar("🏡", "Alojamiento", de(r))
+                r.n.trim().startsWith("Comida", true) -> sumar("🍽️", "Comida", de(r))
+                r.n.trim().startsWith("Salidas", true) -> sumar("🎡", "Salidas y paseos", de(r))
+                else -> sumar("🧾", r.n.ifBlank { "Otro gasto" }, de(r))
+            }
+        }
+        sumar("🛏️", "Noches en el camino", totalNochesPaso to totalNochesPaso)
+        sumar("🧯", "Imprevistos ($imprevistos%)", montoImprevistos to sin.montoImprevistos)
+        return partes
+    }
 
     /** El rubro del alojamiento (el primero que se llama "Alojamiento..."), si hay. */
     val alojamiento: Rubro? get() = rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith("Alojamiento", ignoreCase = true) }
