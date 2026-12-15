@@ -64,6 +64,11 @@ fun PantallaAjustes(S: Estado, version: String, a: AccionesAjustes) {
         }
 
         Tarjeta {
+            Titulo("Botón flotante")
+            InterruptorBurbuja()
+        }
+
+        Tarjeta {
             Titulo("Apariencia")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("auto" to "Automático", "claro" to "Claro", "oscuro" to "Oscuro").forEachIndexed { i, (v, t) ->

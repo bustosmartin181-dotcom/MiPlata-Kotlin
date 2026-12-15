@@ -11,7 +11,9 @@ import kotlinx.serialization.json.*
     viaje = este rubro es el viaje (auto o avión); si es en auto, el monto sale de la calculadora de nafta. */
 data class Rubro(val n: String, val monto: Double, val porDia: Boolean, val viaje: Viaje? = null,
     /** true = el monto está en la moneda de allá (ej. pesos chilenos) y se pasa a pesos con el cambio guardado. */
-    val extranjera: Boolean = false)
+    val extranjera: Boolean = false,
+    /** La moneda propia de este rubro ("ARS", "USD", "CLP"...). "" = la de siempre (pesos, o la de allá si es [extranjera]). */
+    val moneda: String = "")
 
 /** Cómo viajás. Avión: ponés el monto de los pasajes. Auto: km, cuánto rinde y el precio del litro. */
 data class Viaje(
@@ -71,6 +73,19 @@ data class Vacaciones(
     val usaOtraMoneda: Boolean get() = moneda != "ARS"
     /** Por cuánto se multiplica 1 unidad de la moneda de allá para tenerla en pesos, con impuestos si va con tarjeta. */
     val factorMoneda: Double get() = if (!usaOtraMoneda || cambio <= 0) 1.0 else cambio * (if (conTarjeta) 1 + Divisas.PERCEPCION else 1.0)
+    /** Por cuánto se multiplica 1 unidad de [codigo] para tenerla en pesos (con el 30% si va con tarjeta). 0 = falta la cotización. */
+    fun factorDe(codigo: String): Double = when {
+        codigo == "ARS" -> 1.0
+        codigo == "USD" && dolar > 0 -> dolar * (if (conTarjeta) 1 + Divisas.PERCEPCION else 1.0)
+        codigo == moneda && cambio > 0 -> factorMoneda
+        else -> 0.0
+    }
+    private fun factor(r: Rubro): Double = when {
+        r.viaje != null -> 1.0
+        r.moneda.isNotEmpty() -> factorDe(r.moneda)
+        r.extranjera -> factorMoneda
+        else -> 1.0
+    }
     /** El viaje (auto o avión), si está cargado. */
     val viaje: Viaje? get() = rubros.firstOrNull { it.viaje != null }?.viaje
     val enAuto: Boolean get() = viaje?.medio != Viaje.AVION
@@ -102,7 +117,7 @@ data class Vacaciones(
 
     fun totalRubro(r: Rubro): Double {
         val enAuto = r.viaje?.takeIf { it.medio == Viaje.AUTO && it.listoAuto }
-        val f = if (r.extranjera && r.viaje == null) factorMoneda else 1.0
+        val f = factor(r)
         return f * when {
         enAuto != null -> enAuto.costoAuto
         /* la comida también cuenta los días en la ruta */
@@ -131,8 +146,9 @@ data class Vacaciones(
     /** Con el precio por noche que cargaste, cuántas noches te alcanzan (con el resto de los gastos igual). */
     val nochesQueAlcanzan: Int? get() {
         val a = alojamiento ?: return null; val plata = plataParaAlojamiento ?: return null
-        if (a.monto <= 0) return null
-        return Math.floor(plata / a.monto).toInt()
+        val noche = a.monto * factor(a)
+        if (noche <= 0) return null
+        return Math.floor(plata / noche).toInt()
     }
 
     fun aJson(): JsonObject = JsonObject(mapOf(
@@ -153,6 +169,7 @@ data class Vacaciones(
         "rubros" to JsonArray(rubros.map { r -> JsonObject(buildMap {
             put("n", JsonPrimitive(r.n)); put("m", num(r.monto)); put("d", JsonPrimitive(r.porDia))
             if (r.extranjera) put("x", JsonPrimitive(true))
+            if (r.moneda.isNotEmpty()) put("mo", JsonPrimitive(r.moneda))
             r.viaje?.let { put("viaje", it.aJson()) }
         }) }),
     ))
@@ -162,6 +179,9 @@ data class Vacaciones(
         /** Los otros viajes posibles guardados (el que está abierto va en CLAVE). */
         const val CLAVE_OTROS = "viajes"
         const val COPIAR = -1
+
+        /** Una oferta con el precio TOTAL ("250 por 5 noches") → cuánto es por noche, con 2 decimales. 0 = faltan datos. */
+        fun porNoche(total: Double, noches: Int): Double = if (total <= 0 || noches <= 0) 0.0 else Math.round(total / noches * 100) / 100.0
 
         /** Los otros viajes guardados (no el abierto). */
         fun otros(o: JsonObject?): List<Vacaciones> =
@@ -201,7 +221,7 @@ data class Vacaciones(
 
         fun desde(o: JsonObject?): Vacaciones {
             val v = o?.get(CLAVE) as? JsonObject ?: return Vacaciones()
-            val rubros = v.lista("rubros").map { Rubro(it["n"].texto() ?: "", it["m"].num(), it["d"].verdadero(), (it["viaje"] as? JsonObject)?.let { j -> Viaje.desde(j) }, it["x"].verdadero()) }
+            val rubros = v.lista("rubros").map { Rubro(it["n"].texto() ?: "", it["m"].num(), it["d"].verdadero(), (it["viaje"] as? JsonObject)?.let { j -> Viaje.desde(j) }, it["x"].verdadero(), it["mo"].texto()?.takeIf { m -> m.length == 3 } ?: "") }
             /* simulaciones guardadas antes de la calculadora: el rubro que dice "viaje" pasa a ser el viaje */
             val conViaje = if (rubros.any { it.viaje != null }) rubros else {
                 val i = rubros.indexOfFirst { it.n == "Viaje (ida y vuelta)" }   // el nombre de fábrica de antes

@@ -203,4 +203,23 @@ class VacacionesTest {
         assertEquals(v, Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to v.aJson()))))
         assertTrue(Vacaciones().conMascota)
     }
+
+    @Test fun alojamientoEnDolares() {
+        assertEquals(50.0, Vacaciones.porNoche(250.0, 5), 0.0); assertEquals(41.67, Vacaciones.porNoche(250.0, 6), 0.0); assertEquals(0.0, Vacaciones.porNoche(250.0, 0), 0.0)
+        val v = Vacaciones(dias = 5, rubros = listOf(Rubro("Alojamiento (por noche)", 50.0, true, moneda = "USD")), imprevistos = 0,
+            moneda = "CLP", cambio = 1.6, dolar = 1655.0, conTarjeta = true)
+        assertEquals(537_875.0, v.total, 0.5)                                   // US$ 250 con el 30%
+        assertEquals(413_750.0, v.copy(conTarjeta = false).total, 0.5)          // pagando con dólares
+        assertEquals(0.0, v.copy(dolar = 0.0).total, 0.0)                       // sin cotización no inventa
+        assertEquals(5, v.copy(presupuesto = 540_000.0).nochesQueAlcanzan)
+        assertEquals(v, Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to v.aJson()))))
+        /* los viajes guardados antes siguen dando lo mismo */
+        assertEquals(5 * 1000 * 1.6 * 1.3, v.copy(rubros = listOf(Rubro("Comida", 1000.0, true, extranjera = true))).total, 0.5)
+        assertEquals(5000.0, v.copy(rubros = listOf(Rubro("Comida", 1000.0, true))).total, 0.0)
+    }
+
+    @Test fun guiaDeGastosSoloChile() {
+        assertEquals(3, GuiaGastos.para("CLP").size); assertTrue(GuiaGastos.para("BRL").isEmpty())
+        assertEquals(GuiaGastos.CHILE, GuiaGastos.CHILE.sortedBy { it.comida + it.salidas })
+    }
 }

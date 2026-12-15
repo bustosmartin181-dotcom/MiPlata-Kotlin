@@ -23,6 +23,7 @@ import com.miplata.kotlin.nucleo.Aguinaldo
 import com.miplata.kotlin.nucleo.Divisas
 import com.miplata.kotlin.nucleo.Estado
 import com.miplata.kotlin.nucleo.Fechas
+import com.miplata.kotlin.nucleo.GuiaGastos
 import com.miplata.kotlin.nucleo.NaftaRuta
 import com.miplata.kotlin.nucleo.Rubro
 import com.miplata.kotlin.nucleo.Ruta
@@ -142,6 +143,11 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     /* 💱 la plata de allá */
     var moneda by remember { mutableStateOf(g.moneda) }
     var gastosAlla by remember { mutableStateOf(g.rubros.any { it.extranjera }) }
+    /* el alojamiento tiene su propia moneda: Airbnb y Booking muchas veces muestran dólares */
+    var alojElegida by remember { mutableStateOf(g.alojamiento?.let { a -> a.moneda.ifEmpty { if (a.extranjera) g.moneda else "ARS" } } ?: "ARS") }
+    var calculoOferta by remember { mutableStateOf(false) }
+    var ofertaTotal by remember { mutableStateOf("") }
+    var ofertaNoches by remember { mutableStateOf("") }
     var conTarjeta by remember { mutableStateOf(g.conTarjeta) }
     var cot by remember { mutableStateOf<Divisas.Cotizaciones?>(null) }
     var buscandoCot by remember { mutableStateOf(false) }
@@ -157,10 +163,12 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
     val hoy = Fechas.hoy()
 
     val alla = gastosAlla && moneda != "ARS"
+    val monedasAloj = listOf("ARS", "USD", moneda).distinct()
+    val alojMon = alojElegida.takeIf { it in monedasAloj } ?: "ARS"
     fun armar(): Vacaciones {
         val viaje = if (enAuto) Viaje(Viaje.AUTO, kmIda, aDecimal(kml), aNumero(precioLitro), idaYVuelta, aNumero(peajes)) else Viaje(Viaje.AVION)
         val rubros = listOf(Rubro("Viaje", if (enAuto) 0.0 else aNumero(pasajes), false, viaje),
-            Rubro(ALOJ, aNumero(aloj), true, extranjera = alla), Rubro(COMIDA, aNumero(comida), true, extranjera = alla),
+            Rubro(ALOJ, aNumero(aloj), true, moneda = alojMon), Rubro(COMIDA, aNumero(comida), true, extranjera = alla),
             Rubro(SALIDAS, aNumero(salidas), true, extranjera = alla)) +
             otros.filter { it.n.isNotBlank() || aNumero(it.m) > 0 }.map { Rubro(it.n.trim(), aNumero(it.m), it.d, extranjera = alla) }
         return Vacaciones(dias, rubros, imp, aparte, destino.trim(), desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, g.presupuesto,
@@ -254,7 +262,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                 /* la IA da pesos argentinos: si cargás los gastos en la moneda de allá, se pasan al cambio de hoy */
                 val porUnidad = if (alla) v.factorMoneda else 1.0
                 fun aAlla(x: Double) = textoMonto(Math.round(x / porUnidad).toDouble())
-                if (e.alojamientoNoche > 0) { aloj = aAlla(e.alojamientoNoche); if (aNumero(nochePaso) <= 0) nochePaso = textoMonto(e.alojamientoNoche) }
+                if (e.alojamientoNoche > 0) { aloj = textoMonto(e.alojamientoNoche); alojElegida = "ARS"; if (aNumero(nochePaso) <= 0) nochePaso = textoMonto(e.alojamientoNoche) }
                 if (e.comidaDia > 0) comida = aAlla(e.comidaDia)
                 if (e.salidasDia > 0) salidas = aAlla(e.salidasDia)
                 if (enAuto && e.peajesIda > 0) peajes = textoMonto(e.peajesIda * if (idaYVuelta) 2 else 1)
@@ -343,6 +351,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
 
                 ConversorDivisas(cot, moneda, buscandoCot, avisoCot, alActualizar = { actualizarCotizaciones() },
                     alCargarAMano = { cot = it; guardarCotizaciones(ctx, it) })
+                Tarjeta { InterruptorBurbuja() }
 
                 Button(onClick = { alGuardar(v) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Guardar el viaje", fontWeight = FontWeight.SemiBold) }
                 TextButton(onClick = { borrando = true }, Modifier.fillMaxWidth()) { Text("🗑️ Borrar este viaje", color = k.rojo) }
@@ -492,7 +501,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                     }
                     if (moneda != "ARS") {
                         Interruptor("Cargar los gastos de allá en ${Divisas.moneda(moneda).nombre.lowercase()}", gastosAlla, { gastosAlla = it },
-                            "Alojamiento, comida, salidas y otros. La app los pasa a pesos.")
+                            "Comida, salidas y otros. La app los pasa a pesos. (El alojamiento elige su moneda aparte.)")
                         Text("¿Cómo pagan allá?", fontSize = 13.sp, color = k.suave)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(selected = conTarjeta, onClick = { conTarjeta = true }, label = { Text("💳 Tarjeta en pesos (+30%)") })
@@ -519,8 +528,36 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                         CampoMonto(nochePaso, { nochePaso = it }, "🛏️ Dormir en el camino (por noche)")
                         Text("${v.nochesPaso} noche${if (v.nochesPaso > 1) "s" else ""} de paso = ${dinero(v.totalNochesPaso)}", fontSize = 12.sp, color = k.suave)
                     }
-                    CampoMonto(aloj, { aloj = it }, "🏡 Alojamiento allá (por noche)", prefijo = simbolo)
-                    Text("$dias noche${if (dias > 1) "s" else ""} = ${dinero(enPesos(aNumero(aloj) * dias))}", fontSize = 12.sp, color = k.suave)
+                    Text("🏡 El precio del alojamiento está en:", fontSize = 13.sp, color = k.suave)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        monedasAloj.forEach { c -> val m = Divisas.moneda(c)
+                            FilterChip(selected = alojMon == c, onClick = { alojElegida = c }, label = { Text("${m.bandera} ${if (c == "ARS") "Pesos" else if (c == "USD") "Dólares" else c}") }) }
+                    }
+                    CampoMonto(aloj, { aloj = it }, "🏡 Alojamiento allá (por noche)", prefijo = Divisas.moneda(alojMon).simbolo)
+                    val noche = aNumero(aloj); val factorAloj = v.factorDe(alojMon)
+                    Text("$dias noche${if (dias > 1) "s" else ""} = ${dinero(noche * factorAloj * dias)}" +
+                        if (alojMon == "ARS" || noche <= 0) "" else " (${montoMoneda(noche * dias, alojMon)}${if (v.conTarjeta) ", con el 30% de la tarjeta" else ", pagando con dólares"})",
+                        fontSize = 12.sp, color = k.suave)
+                    if (noche > 0 && factorAloj <= 0) Text("⚠️ Falta la cotización: este gasto todavía no está sumado. Traela o cargala en ¿Cuánto me sale?, en el panel del viaje.", fontSize = 12.sp, color = k.naranja)
+                    if (alojMon == "ARS" && noche > 0 && noche < 1000) Text("🤔 ${dinero(noche)} la noche es muy poco: ¿no serán dólares? Tocá 🇺🇸 Dólares acá arriba.", fontSize = 12.sp, color = k.naranja, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { calculoOferta = !calculoOferta; if (ofertaNoches.isEmpty()) ofertaNoches = dias.toString() }, contentPadding = PaddingValues(0.dp)) {
+                        Text(if (calculoOferta) "Cerrar la cuenta" else "🧮 Tengo el total (ej: 250 por 5 noches)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    if (calculoOferta) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CampoMonto(ofertaTotal, { ofertaTotal = it }, "Total", Modifier.weight(1.3f), prefijo = Divisas.moneda(alojMon).simbolo)
+                            OutlinedTextField(ofertaNoches, { ofertaNoches = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f), label = { Text("Noches") }, singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                        }
+                        val nOferta = (ofertaNoches.toIntOrNull() ?: 0).coerceAtMost(60)
+                        val cada = Vacaciones.porNoche(aNumero(ofertaTotal), nOferta)
+                        if (cada > 0) {
+                            Text("Son ${montoMoneda(cada, alojMon)} por noche", color = k.texto, fontWeight = FontWeight.SemiBold)
+                            if (nOferta != dias) Text("Ojo: la oferta es por $nOferta noche${if (nOferta > 1) "s" else ""} y tu viaje tiene $dias.", fontSize = 12.sp, color = k.naranja)
+                            Button(onClick = { aloj = textoMonto(cada); dias = nOferta; calculoOferta = false }, Modifier.fillMaxWidth()) {
+                                Text(if (nOferta == dias) "Usar este precio" else "Usar y poner el viaje en $nOferta noche${if (nOferta > 1) "s" else ""}") }
+                            if (nOferta != dias) OutlinedButton(onClick = { aloj = textoMonto(cada); calculoOferta = false }, Modifier.fillMaxWidth()) { Text("Usar el precio y seguir con $dias") }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { verSitios = true }, Modifier.weight(1f)) { Text("Ver sitios", fontSize = 13.sp) }
                         OutlinedButton(onClick = {
@@ -542,8 +579,23 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                                     when (o.mascotas) { true -> " · 🐶 sí"; false -> " · sin mascotas"; null -> "" } + " · " + dinero(o.precioNoche) + "/noche",
                                     fontSize = 12.sp, color = k.suave)
                             }
-                            TextButton(onClick = { aloj = textoMonto(if (alla) Math.round(o.precioNoche / v.factorMoneda).toDouble() else o.precioNoche); opciones = emptyList() }) { Text("Usar") }
+                            TextButton(onClick = { aloj = textoMonto(o.precioNoche); alojElegida = "ARS"; opciones = emptyList() }) { Text("Usar") }
                         }
+                    }
+                    val guia = GuiaGastos.para(moneda)
+                    if (guia.isNotEmpty() && v.cambio > 0) {
+                        Text("💡 ¿No sabés cuánto se gasta allá? Tocá una opción:", fontSize = 13.sp, color = k.texto, fontWeight = FontWeight.SemiBold)
+                        guia.forEach { n ->
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.fondo).clickable {
+                                /* si los gastos se cargan en pesos argentinos, la guía se pasa al cambio de hoy */
+                                fun poner(x: Double) = textoMonto(if (alla) x else Math.round(x * v.factorMoneda).toDouble())
+                                comida = poner(n.comida); salidas = poner(n.salidas)
+                            }.padding(12.dp)) {
+                                Text("${n.icono} ${n.nombre} · ${dinero((n.comida + n.salidas) * v.factorMoneda)} por día", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = k.texto)
+                                Text("${n.detalle}. Comida ${montoMoneda(n.comida, moneda)} + salidas ${montoMoneda(n.salidas, moneda)}.", fontSize = 12.sp, color = k.suave)
+                            }
+                        }
+                        Text(GuiaGastos.FUENTE, fontSize = 11.sp, color = k.suave)
                     }
                     CampoMonto(comida, { comida = it }, "🍽️ Comida para 2 (por día)", prefijo = simbolo)
                     Text("${v.diasViaje} días = ${dinero(enPesos(aNumero(comida) * v.diasViaje))}", fontSize = 12.sp, color = k.suave)

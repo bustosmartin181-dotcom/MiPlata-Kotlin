@@ -1,0 +1,19 @@
+package com.miplata.kotlin.nucleo
+
+/* 💡 Cuánto se gasta allá, para cuando no tenés ni idea. Son valores de REFERENCIA para 2 personas por día,
+   en la moneda del lugar, armados con precios publicados (no es una cotización: se puede cambiar todo).
+   Chile, dic 2026: menú del día 8.000 a 9.900 por persona, pizza con bebida 18.000,
+   cena para dos en un restaurante medio 45.000. Las salidas son una estimación. */
+object GuiaGastos {
+    data class Nivel(val icono: String, val nombre: String, val comida: Double, val salidas: Double, val detalle: String)
+
+    val CHILE = listOf(
+        Nivel("🛒", "Cuidando", 35_000.0, 5_000.0, "Menú del día al mediodía; desayuno y cena del súper, cocinando ustedes"),
+        Nivel("🍽️", "Normal", 48_000.0, 15_000.0, "Menú del día, una cena sencilla (pizza y bebida) y desayuno del súper"),
+        Nivel("🦐", "Dándose gustos", 75_000.0, 30_000.0, "Menú del día y cena en un restaurante todas las noches"),
+    )
+    const val FUENTE = "Referencia de diciembre de 2026 para 2 personas. En la costa y en enero puede ser más caro."
+
+    /** Los niveles para esa moneda. Vacío = todavía no hay guía para ese país. */
+    fun para(moneda: String): List<Nivel> = if (moneda == "CLP") CHILE else emptyList()
+}

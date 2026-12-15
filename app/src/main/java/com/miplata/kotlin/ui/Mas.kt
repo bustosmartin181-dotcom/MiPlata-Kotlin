@@ -67,6 +67,9 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "14.1" to listOf("💱 Botón flotante ¿Cuánto me sale?: queda encima de cualquier app (Airbnb, Booking…), lo tocás y ves el precio en pesos. Se prende en Ajustes → Botón flotante",
+        "🏡 En Vacaciones, el alojamiento se puede cargar en dólares, y si tenés el total (ej: 250 por 5 noches) la app saca cuánto es por noche",
+        "💡 Guía de gastos para Chile: si no sabés cuánto se gasta en comida y salidas, elegís Cuidando, Normal o Dándose gustos"),
     "14.0" to listOf("💱 Conversor mejorado: compara llevar dólares y cambiarlos allá, la tarjeta pagada en dólares y la tarjeta en pesos (+30%), y te marca la que conviene",
         "✏️ Las cotizaciones quedan a la vista: el dólar del banco y cuánto te dan por dólar en la casa de cambio de allá. Las tocás y se recalcula todo",
         "⇅ También al revés: escribí tus pesos y mirá para cuántos pesos chilenos (o reales…) te alcanza"),

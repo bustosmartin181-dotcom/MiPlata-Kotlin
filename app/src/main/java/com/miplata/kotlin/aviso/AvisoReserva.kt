@@ -175,5 +175,6 @@ class ReceptorAviso : BroadcastReceiver() {
         AvisoReserva.programarRecordatorio(ctx)
         runCatching { AvisoTaller.programar(ctx) }
         runCatching { AvisoCobro.programar(ctx) }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) com.miplata.kotlin.widget.Burbuja.reanudar(ctx)
     }
 }

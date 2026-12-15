@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { super.onStop(); enSegundoPlanDesde = System.currentTimeMillis() }
     override fun onStart() {
         super.onStart()
+        com.miplata.kotlin.widget.Burbuja.reanudar(this)
         if (enSegundoPlanDesde > 0 && System.currentTimeMillis() - enSegundoPlanDesde > 60_000 && pidePin()) bloqueada.value = true
     }
 }

@@ -15,6 +15,9 @@
     <!-- Escuchar desde el widget sin abrir ventanas (Android pide un aviso mientras usa el micrófono) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- El botón flotante 💱 encima de otras apps (solo si lo prendés) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <queries>
         <package android:name="com.mercadopago.wallet" />
         <!-- para encontrar el reconocimiento de voz del teléfono -->
@@ -61,6 +64,17 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_voz" />
         </receiver>
         <service android:name=".widget.ServicioVoz" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".widget.ServicioBurbuja" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Botón flotante que abre el conversor de divisas, prendido por el usuario" />
+        </service>
+        <activity
+            android:name=".widget.DivisasActivity"
+            android:exported="false"
+            android:theme="@style/Ventanita"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.miplata.kotlin.divisas"
+            android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".widget.ReceptorVoz" android:exported="false" />
         <!-- Para sacar la foto de la planilla del taller con la cámara -->
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.archivos"
