@@ -140,32 +140,53 @@ $contexto"""
     internal const val LIMITE_BUSQUEDA = "Se usaron las búsquedas gratis en Google de Gemini. Si hiciste varias seguidas, probá en un minuto; " +
         "si no, se renuevan todos los días a las 5 de la mañana. Mientras tanto, usá \"Buscar el más barato en todos los sitios\"."
 
-    /** Hace la pregunta. Llamar fuera del hilo principal. */
-    fun preguntar(ctx: Context, contexto: String, historial: List<Mensaje>, pregunta: String): String {
-        val clave = clave(ctx).ifEmpty { throw ErrorIA("Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial.") }
-        val sistema = instrucciones(contexto, porVoz = false)
-        val contenidos = (historial.takeLast(10) + Mensaje(true, pregunta)).map { m ->
-            JsonObject(mapOf("role" to JsonPrimitive(if (m.deVos) "user" else "model"),
-                "parts" to JsonArray(listOf(JsonObject(mapOf("text" to JsonPrimitive(m.texto)))))))
+    /** Hace la pregunta. Llamar fuera del hilo principal. (La app usa IA.preguntar, que si Gemini falla prueba Poe.) */
+    fun preguntar(ctx: Context, contexto: String, historial: List<Mensaje>, pregunta: String): String =
+        generar(ctx, instrucciones(contexto, porVoz = false), historial.takeLast(10) + Mensaje(true, pregunta))
+            .ifEmpty { "No tengo una respuesta para eso. Probá preguntarlo de otra forma." }
+
+    /** Pedido genérico a Gemini: instrucciones, charla y (opcional) una imagen junto al último mensaje.
+        Devuelve el texto (vacío si no contestó nada). Llamar fuera del hilo principal. */
+    fun generar(ctx: Context, sistema: String?, mensajes: List<Mensaje>, imagen: ByteArray? = null, mime: String = "image/jpeg",
+                temperatura: Double = 0.4, maxTokens: Int = 2048): String {
+        val clave = clave(ctx).ifEmpty { throw ErrorIA(FALTA_CLAVE) }
+        val contenidos = mensajes.mapIndexed { i, m ->
+            val partes = buildList {
+                if (imagen != null && i == mensajes.lastIndex) add(JsonObject(mapOf("inline_data" to JsonObject(mapOf(
+                    "mime_type" to JsonPrimitive(mime),
+                    "data" to JsonPrimitive(java.util.Base64.getEncoder().encodeToString(imagen)))))))
+                add(JsonObject(mapOf("text" to JsonPrimitive(m.texto))))
+            }
+            JsonObject(mapOf("role" to JsonPrimitive(if (m.deVos) "user" else "model"), "parts" to JsonArray(partes)))
         }
-        val cuerpo = JsonObject(mapOf(
-            "systemInstruction" to JsonObject(mapOf("parts" to JsonArray(listOf(JsonObject(mapOf("text" to JsonPrimitive(sistema))))))),
-            "contents" to JsonArray(contenidos),
-            "generationConfig" to JsonObject(mapOf("temperature" to JsonPrimitive(0.4), "maxOutputTokens" to JsonPrimitive(2048))),
-        )).toString()
+        val cuerpo = JsonObject(buildMap {
+            if (sistema != null) put("systemInstruction", JsonObject(mapOf("parts" to JsonArray(listOf(JsonObject(mapOf("text" to JsonPrimitive(sistema))))))))
+            put("contents", JsonArray(contenidos))
+            put("generationConfig", JsonObject(mapOf("temperature" to JsonPrimitive(temperatura), "maxOutputTokens" to JsonPrimitive(maxTokens))))
+        }).toString()
         val r = enviar(ctx, clave, cuerpo)
         val partes = r["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
-        val respuesta = partes?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }?.joinToString("")?.trim()
-        return respuesta?.takeIf { it.isNotEmpty() } ?: "No tengo una respuesta para eso. Probá preguntarlo de otra forma."
+        return partes?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }?.joinToString("")?.trim() ?: ""
     }
+    internal const val FALTA_CLAVE = "Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial."
 
     /** 🤖 Vacaciones: estima comida, salidas, alojamiento, peajes y nafta buscando en Google. Llamar fuera del hilo principal. */
     fun estimarViaje(ctx: Context, desde: String, destino: String, dias: Int, kmIda: Double): EstimacionViaje {
         val pregunta = EstimacionViaje.pregunta(desde, destino, dias, kmIda)
         val (respuesta, fuentes) = try { conGoogle(ctx, pregunta) } catch (e: ErrorIA) {
-            if (e !is ErrorLimite && e !is ErrorModelo) throw e
-            /* Se agotó el cupo de búsquedas en Google: la IA estima con lo que sabe (se avisa que no buscó en internet) */
-            conGoogle(ctx, pregunta, buscar = false).first to listOf(if (e is ErrorLimite) SIN_BUSQUEDA else SIN_BUSQUEDA_GRATIS)
+            val estimaPoe = { Poe.generar(ctx, null, listOf(Mensaje(true, pregunta)), temperatura = 0.2, maxTokens = 4096) }
+            if (e !is ErrorLimite && e !is ErrorModelo) {
+                /* Gemini no anda (clave mala, sin conexión con Google, etc.): si hay clave de Poe, estima Poe sin buscar en internet */
+                if (!Poe.hayClave(ctx)) throw e
+                estimaPoe() to listOf(SIN_BUSQUEDA_POE)
+            } else {
+                /* Se agotó el cupo de búsquedas en Google: la IA estima con lo que sabe (se avisa que no buscó en internet) */
+                val sinBuscar = try { conGoogle(ctx, pregunta, buscar = false).first } catch (e2: ErrorIA) {
+                    if (!Poe.hayClave(ctx)) throw e2
+                    estimaPoe()
+                }
+                sinBuscar to listOf(if (e is ErrorLimite) SIN_BUSQUEDA else SIN_BUSQUEDA_GRATIS)
+            }
         }
         return EstimacionViaje.leer(respuesta, fuentes) ?: throw ErrorIA("La IA no devolvió números que se puedan usar. Probá de nuevo.")
     }
@@ -184,27 +205,19 @@ $contexto"""
     /** 📷 Vacaciones: lee una captura de Airbnb, Booking… (fechas, noches, precio y moneda). jpeg = la imagen ya achicada.
         Llamar fuera del hilo principal. */
     fun leerCaptura(ctx: Context, jpeg: ByteArray, hoy: String): com.miplata.kotlin.nucleo.LinkAlojamiento.Lectura {
-        val clave = clave(ctx).ifEmpty { throw ErrorIA("Para leer capturas hace falta tu clave de Gemini (es gratis): cargala en Ajustes → Inteligencia artificial.") }
-        val partes = JsonArray(listOf(
-            JsonObject(mapOf("text" to JsonPrimitive(com.miplata.kotlin.nucleo.LinkAlojamiento.preguntaCaptura(hoy)))),
-            JsonObject(mapOf("inline_data" to JsonObject(mapOf("mime_type" to JsonPrimitive("image/jpeg"),
-                "data" to JsonPrimitive(java.util.Base64.getEncoder().encodeToString(jpeg))))))))
-        val cuerpo = JsonObject(mapOf(
-            "contents" to JsonArray(listOf(JsonObject(mapOf("role" to JsonPrimitive("user"), "parts" to partes)))),
-            "generationConfig" to JsonObject(mapOf("temperature" to JsonPrimitive(0.1), "maxOutputTokens" to JsonPrimitive(1024))),
-        )).toString()
-        val r = enviar(ctx, clave, cuerpo)
-        val texto = r["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
-            ?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }?.joinToString("") ?: ""
+        if (!IA.hayClave(ctx)) throw ErrorIA("Para leer capturas hace falta tu clave de Gemini (es gratis): cargala en Ajustes → Inteligencia artificial.")
+        /* Primero Gemini y, si falla y cargaste la clave de Poe, Poe */
+        val texto = IA.leerImagen(ctx, com.miplata.kotlin.nucleo.LinkAlojamiento.preguntaCaptura(hoy), jpeg)
         return com.miplata.kotlin.nucleo.LinkAlojamiento.desdeIA(texto)
             ?: throw ErrorIA("No pude leer la captura. Sacala de la pantalla donde se ve el precio y las fechas, y probá de nuevo.")
     }
 
     /** Pregunta a Gemini dejándolo buscar en Google. Devuelve el texto y los títulos de las páginas que usó. */
     const val SIN_BUSQUEDA = "estimado de la IA sin buscar en internet (se agotó el cupo de búsquedas por hoy)"
+    const val SIN_BUSQUEDA_POE = "estimado de Poe sin buscar en internet (Gemini no respondió): revisá los precios"
     const val SIN_BUSQUEDA_GRATIS = "estimado de la IA sin buscar en internet (Google no deja buscar gratis con tu clave): revisá los precios"
     private fun conGoogle(ctx: Context, pregunta: String, buscar: Boolean = true): Pair<String, List<String>> {
-        val clave = clave(ctx).ifEmpty { throw ErrorIA("Falta tu clave de Gemini: cargala en Ajustes → Inteligencia artificial.") }
+        val clave = clave(ctx).ifEmpty { throw ErrorIA(FALTA_CLAVE) }
         val pedido = JsonObject(mapOf("text" to JsonPrimitive(pregunta)))
         val mensaje = JsonObject(mapOf("role" to JsonPrimitive("user"), "parts" to JsonArray(listOf(pedido))))
         val google = JsonObject(mapOf("google_search" to JsonObject(emptyMap())))   // que busque en Google

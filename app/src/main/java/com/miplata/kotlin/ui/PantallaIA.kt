@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.miplata.kotlin.ia.Gemini
+import com.miplata.kotlin.ia.IA
+import com.miplata.kotlin.ia.Poe
 import com.miplata.kotlin.nucleo.Estado
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,7 +41,7 @@ fun PantallaIA(S: Estado, alCerrar: () -> Unit, alIrAAjustes: () -> Unit) {
     var texto by remember { mutableStateOf("") }
     var pensando by remember { mutableStateOf(false) }
     val lista = rememberLazyListState()
-    val hayClave = Gemini.clave(ctx).isNotEmpty()
+    val hayClave = IA.hayClave(ctx)
     var enVivo by remember { mutableStateOf(false) }
 
     var pedido by remember { mutableIntStateOf(0) }        // para descartar la respuesta si tocaste "Cancelar"
@@ -51,7 +53,7 @@ fun PantallaIA(S: Estado, alCerrar: () -> Unit, alIrAAjustes: () -> Unit) {
         mensajes += Gemini.Mensaje(true, p.trim()); texto = ""; pensando = true
         val este = ++pedido
         alcance.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Gemini.preguntar(ctx, Gemini.contexto(S), historial, p.trim()) } }
+            val r = withContext(Dispatchers.IO) { runCatching { IA.preguntar(ctx, Gemini.contexto(S), historial, p.trim()) } }
             if (este != pedido) return@launch
             mensajes += Gemini.Mensaje(false, r.getOrElse { "⚠️ " + (it.message ?: "Algo salió mal.") })
             pensando = false
@@ -69,7 +71,7 @@ fun PantallaIA(S: Estado, alCerrar: () -> Unit, alIrAAjustes: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("✨ Preguntale a tu plata", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = k.texto)
-                    Text("Con inteligencia artificial (Gemini)", fontSize = 12.sp, color = k.suave)
+                    Text(if (Poe.hayClave(ctx)) "Con inteligencia artificial (Gemini, y Poe de respaldo)" else "Con inteligencia artificial (Gemini)", fontSize = 12.sp, color = k.suave)
                 }
                 IconButton(onClick = alCerrar) { Icon(Icons.Outlined.Close, "Cerrar") }
             }
@@ -107,7 +109,7 @@ fun PantallaIA(S: Estado, alCerrar: () -> Unit, alIrAAjustes: () -> Unit) {
                     if (segundos >= 20) Text("Google está tardando. Si en un minuto no contesta, te aviso qué pasó.", color = k.suave, fontSize = 13.sp)
                 } }
             }
-            Text("Tus datos del período se mandan a Google para responder.", fontSize = 11.sp, color = k.suave, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(if (Poe.hayClave(ctx)) "Tus datos del período se mandan a Google (o a Poe si Gemini falla) para responder." else "Tus datos del período se mandan a Google para responder.", fontSize = 11.sp, color = k.suave, modifier = Modifier.padding(horizontal = 16.dp))
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(texto, { texto = it }, Modifier.weight(1f), placeholder = { Text("Escribí tu pregunta…") }, maxLines = 4)
                 IconButton(onClick = { enviar(texto) }, enabled = texto.isNotBlank() && !pensando) { Icon(Icons.AutoMirrored.Outlined.Send, "Enviar", tint = k.verde) }
@@ -135,5 +137,26 @@ fun TarjetaIA(alAbrirWeb: () -> Unit, aviso: (String) -> Unit) {
             Button(onClick = { Gemini.guardarClave(ctx, clave); aviso(if (clave.isEmpty()) "Clave borrada" else "Clave guardada. Probala con el ✨ de Hoy") }, Modifier.weight(1f)) { Text("Guardar") }
             if (clave.isNotEmpty()) OutlinedButton(onClick = { clave = ""; Gemini.guardarClave(ctx, ""); aviso("Clave borrada") }, Modifier.weight(1f)) { Text("Borrar") }
         }
+        RespaldoPoe(aviso)
+    }
+}
+
+/** Clave de Poe (poe.com): se usa solo si Gemini falla. */
+@Composable
+private fun RespaldoPoe(aviso: (String) -> Unit) {
+    val k = LocalColores.current
+    val ctx = LocalContext.current
+    var clave by remember { mutableStateOf(Poe.clave(ctx)) }
+    var ver by remember { mutableStateOf(false) }
+    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = k.linea)
+    Text("🛟 Respaldo: Poe", fontWeight = FontWeight.Bold, color = k.texto)
+    Text("Si Gemini falla (límite gratis, Google caído o clave con problemas), la app le pregunta a Poe con tu clave. Cada pedido gasta puntos de tu cuenta de Poe. " +
+        "La clave se saca en poe.com/api/keys. Opcional: si la dejás vacía, se usa solo Gemini.", fontSize = 13.sp, color = k.suave)
+    OutlinedTextField(clave, { clave = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Clave de Poe (opcional)") }, singleLine = true,
+        visualTransformation = if (ver) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        trailingIcon = { TextButton(onClick = { ver = !ver }) { Text(if (ver) "Ocultar" else "Ver") } })
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { Poe.guardarClave(ctx, clave); aviso(if (clave.isEmpty()) "Clave de Poe borrada" else "Clave de Poe guardada: se usa si Gemini falla") }, Modifier.weight(1f)) { Text("Guardar") }
+        if (clave.isNotEmpty()) OutlinedButton(onClick = { clave = ""; Poe.guardarClave(ctx, ""); aviso("Clave de Poe borrada") }, Modifier.weight(1f)) { Text("Borrar") }
     }
 }
