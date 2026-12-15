@@ -16,7 +16,7 @@ object RegistroErrores {
         Thread.setDefaultUncaughtExceptionHandler { hilo, e ->
             runCatching {
                 val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
-                archivo(app).writeText("Mi plata $version · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
+                archivo(app).writeText("Mis cosas $version · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
                     " · Android " + android.os.Build.VERSION.RELEASE + "\n" + java.util.Date() + " · hilo " + hilo.name + "\n\n" +
                     e.stackTraceToString().lines().take(60).joinToString("\n"))
             }
@@ -37,7 +37,7 @@ object RegistroErrores {
                 .setTitle("La app se cerró la vez pasada")
                 .setMessage("Tus datos están bien. Si me mandás el detalle del error, lo puedo arreglar.")
                 .setPositiveButton("Compartir detalle") { _, _ ->
-                    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Error de Mi plata:\n$texto")
+                    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Error de Mis cosas:\n$texto")
                     runCatching { act.startActivity(Intent.createChooser(i, "Compartir detalle")) }
                 }
                 .setNegativeButton("Cerrar", null)
