@@ -49,6 +49,11 @@ object LinkAlojamiento {
             "argenprop" in d || "zonaprop" in d -> Sitio(if ("argenprop" in d) "Argenprop" else "Zonaprop", 0xFF2E7D32, "Z")
             "goo.gl" in d || "google." in d -> Sitio("Google Maps", 0xFF1A73E8, "G")
             "expedia" in d -> Sitio("Expedia", 0xFF1F2B6C, "E")
+            "hoteles.com" in d || "hotels.com" in d -> Sitio("Hoteles.com", 0xFFD32F2F, "H")
+            "vrbo" in d -> Sitio("Vrbo", 0xFF1E3A8A, "V")
+            "trivago" in d -> Sitio("Trivago", 0xFF007FAD, "t")
+            "agoda" in d -> Sitio("Agoda", 0xFF5542F6, "a")
+            "almundo" in d -> Sitio("Almundo", 0xFFE4002B, "A")
             "tripadvisor" in d -> Sitio("Tripadvisor", 0xFF34E0A1, "T")
             "facebook" in d || "fb." in d -> Sitio("Facebook", 0xFF1877F2, "f")
             "instagram" in d -> Sitio("Instagram", 0xFFE1306C, "ig")
@@ -72,6 +77,10 @@ object LinkAlojamiento {
         Regex("""data-atlas-latlng="(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})""""),                              // Booking
         Regex("""b_map_center_latitude\s*=\s*(-?\d{1,2}\.\d{3,});\s*b_map_center_longitude\s*=\s*(-?\d{1,3}\.\d{3,})"""),
         Regex("""(?:place:location:latitude|og:latitude)"\s+content="(-?\d{1,2}\.\d{3,})"[^>]*>\s*<meta[^>]+(?:place:location:longitude|og:longitude)"\s+content="(-?\d{1,3}\.\d{3,})""""),
+        Regex("""(?:geo\.position|ICBM)"\s+content="(-?\d{1,2}\.\d{3,})\s*[;,]\s*(-?\d{1,3}\.\d{3,})""""),      // <meta name="geo.position">
+        Regex(""""(?:latitude|lat)"\s*:\s*"?(-?\d{1,2}\.\d{3,})"?\s*,\s*"(?:longitude|lng|lon)"\s*:\s*"?(-?\d{1,3}\.\d{3,})"""), // Expedia, Vrbo, otros
+        Regex("""[?&;](?:q|ll|center|query|destination|markers)=(?:[^&"'\s]*?)(-?\d{1,2}\.\d{3,})(?:,|%2C)\s*(-?\d{1,3}\.\d{3,})"""),  // un mapa de Google metido en la página
+        Regex("""@(-?\d{1,2}\.\d{4,}),(-?\d{1,3}\.\d{4,}),\d+z"""),
     )
 
     /** Busca latitud y longitud en el código de la página. null = no las trae. */
