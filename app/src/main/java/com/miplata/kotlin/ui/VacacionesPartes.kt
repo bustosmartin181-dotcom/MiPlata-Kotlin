@@ -156,7 +156,13 @@ internal fun CampoLugar(texto: String, elegido: Ruta.Lugar?, etiqueta: String, a
         buscandoAloj = false
         alPegarAlojamiento(aloj, lec, l)
         if (l != null) alElegir(l)
-        else { errorAloj = "🏡 El alojamiento quedó guardado, pero la página no dice dónde queda: escribí el lugar (ej. Las Grutas) y elegilo de la lista."; alEscribir("") }
+        else {
+            /* sin el punto exacto: si el link dice la ciudad (un comparador como Cozycozy), queda escrita para elegirla de la lista */
+            val ciudad = lec.lugar?.nombre?.takeIf { it.isNotBlank() }
+            errorAloj = if (ciudad != null) "🏡 Guardado. Elegí \"$ciudad\" de la lista para que quede el destino."
+                else "🏡 El alojamiento quedó guardado, pero la página no dice dónde queda: escribí el lugar (ej. Las Grutas) y elegilo de la lista."
+            escribiendo = true; alEscribir(ciudad ?: "")
+        }
     }
     var lista by remember { mutableStateOf<List<Ruta.Lugar>>(emptyList()) }
     var escribiendo by remember { mutableStateOf(false) }
