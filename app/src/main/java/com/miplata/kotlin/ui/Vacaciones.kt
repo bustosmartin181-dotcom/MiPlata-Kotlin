@@ -285,7 +285,7 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
         alcance.launch { descansos = withContext(Dispatchers.IO) { runCatching { ViajeRuta.paradas(res, horasMax, c, kmEst, huecos) }.getOrDefault(emptyList()) } }
     }
     LaunchedEffect(paso) { if (paso == 2 && enAuto && destino.isNotBlank() && !calculando &&
-        (kmIda <= 0 || (fuera && kmAr <= 0 && !midioFrontera))) calcularRuta() }
+        (kmIda <= 0 || (fuera && (kmAr <= 0 || peajesRuta.isEmpty()) && !midioFrontera))) calcularRuta() }
 
     /** 🏡 Busca en la página del alojamiento dónde queda. Si lo dice, la ruta (km, nafta, días de manejo) va hasta la puerta.
         Al terminar guarda el viaje, así no se vuelve a buscar cada vez que abrís el panel. */
