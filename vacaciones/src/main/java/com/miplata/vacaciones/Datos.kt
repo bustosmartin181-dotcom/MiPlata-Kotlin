@@ -1,0 +1,84 @@
+package com.miplata.vacaciones
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.miplata.kotlin.nucleo.Vacaciones
+import kotlinx.serialization.json.*
+import java.io.File
+
+/* 💾 Los datos de Mis vacaciones, en un solo archivo del teléfono (viajes.json):
+   "vacaciones" = el viaje abierto, "viajes" = los otros viajes posibles (igual que en Mi plata, así se copian tal cual),
+   "fondo" = la plata que juntan para el viaje (quién pone cuánto) y "migrado" = ya se trajeron los viajes de Mis cosas. */
+
+/** Una parte del fondo del viaje: "Mi aguinaldo", "Aguinaldo de mi pareja", "Ahorro de la casa"…
+    deMiPlata = el monto se lee solo de Mi plata (el aguinaldo cobrado) cada vez que abrís la app. */
+data class Aporte(val n: String, val monto: Double, val deMiPlata: Boolean = false)
+
+data class Fondo(val aportes: List<Aporte> = DE_FABRICA) {
+    val total: Double get() = aportes.sumOf { it.monto.coerceAtLeast(0.0) }
+
+    fun aJson(): JsonObject = JsonObject(mapOf("aportes" to JsonArray(aportes.map {
+        JsonObject(mapOf("n" to JsonPrimitive(it.n), "m" to JsonPrimitive(it.monto), "mp" to JsonPrimitive(it.deMiPlata)))
+    })))
+
+    /** Pone el aguinaldo que dice Mi plata en los aportes que lo leen de ahí. */
+    fun conAguinaldo(monto: Double): Fondo = copy(aportes = aportes.map { if (it.deMiPlata) it.copy(monto = monto) else it })
+
+    companion object {
+        const val CLAVE = "fondo"
+        val DE_FABRICA = listOf(Aporte("Mi aguinaldo", 0.0, deMiPlata = true), Aporte("Aguinaldo de mi pareja", 0.0))
+
+        fun desde(o: JsonObject?): Fondo {
+            val f = o?.get(CLAVE) as? JsonObject ?: return Fondo()
+            val lista = (f["aportes"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val a = e as? JsonObject ?: return@mapNotNull null
+                Aporte((a["n"] as? JsonPrimitive)?.contentOrNull ?: "", (a["m"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+                    (a["mp"] as? JsonPrimitive)?.booleanOrNull == true)
+            }
+            return Fondo(lista)
+        }
+    }
+}
+
+class Datos(ctx: Context) {
+    private val archivo = File(ctx.filesDir, "viajes.json")
+
+    /** Todo lo guardado. Es estado de Compose: al cambiar, las pantallas se redibujan. */
+    var crudo by mutableStateOf(leer())
+        private set
+    /** Sube cuando se abre otro viaje (o llegan datos de afuera): la pantalla del viaje arranca de nuevo con lo guardado. */
+    var vuelta by mutableIntStateOf(0)
+        private set
+
+    val fondo: Fondo get() = Fondo.desde(crudo)
+    val migrado: Boolean get() = (crudo["migrado"] as? JsonPrimitive)?.booleanOrNull == true
+
+    private fun leer(): JsonObject = runCatching { Json.parseToJsonElement(archivo.readText()).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+
+    @Synchronized
+    fun cambiar(f: (JsonObject) -> JsonObject) {
+        val nuevo = f(crudo)
+        runCatching {
+            val tmp = File(archivo.path + ".tmp")
+            tmp.writeText(nuevo.toString())
+            if (!tmp.renameTo(archivo)) { archivo.writeText(nuevo.toString()); tmp.delete() }
+        }
+        crudo = nuevo
+    }
+
+    fun guardarViaje(v: Vacaciones) = cambiar { JsonObject(it + (Vacaciones.CLAVE to v.aJson())) }
+    fun cambiarDeViaje(actual: Vacaciones, elegido: Int?) { cambiar { JsonObject(it + Vacaciones.cambiar(it, actual, elegido)) }; vuelta++ }
+    fun borrarViaje() { cambiar { JsonObject(it + Vacaciones.borrar(it)) }; vuelta++ }
+    fun guardarFondo(f: Fondo) = cambiar { JsonObject(it + (Fondo.CLAVE to f.aJson())) }
+    /** Cambios que vienen de afuera (un link compartido, una captura): la pantalla del viaje los vuelve a leer. */
+    fun cambiarYRecargar(f: (JsonObject) -> JsonObject) { cambiar(f); vuelta++ }
+
+    /** Trae los viajes de Mis cosas (el abierto y los otros) y los pone acá. Lo de Mis cosas no se toca. */
+    fun traerViajes(deMiPlata: JsonObject) {
+        cambiarYRecargar { o -> JsonObject(o + deMiPlata.filterKeys { it == Vacaciones.CLAVE || it == Vacaciones.CLAVE_OTROS } + ("migrado" to JsonPrimitive(true))) }
+    }
+    fun marcarMigrado() = cambiar { JsonObject(it + ("migrado" to JsonPrimitive(true))) }
+}

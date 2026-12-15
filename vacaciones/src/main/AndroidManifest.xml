@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Actualizarse sola: bajar el APK nuevo de GitHub y abrir el instalador de Android -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- 🔗 Leer de Mi plata el aguinaldo, los viajes y las claves de la IA. Solo para apps firmadas con la misma clave. -->
+    <permission android:name="com.miplata.permiso.VACACIONES" android:protectionLevel="signature" />
+    <uses-permission android:name="com.miplata.permiso.VACACIONES" />
+    <queries>
+        <package android:name="com.miplata.kotlin" />
+        <package android:name="com.whatsapp" />
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:networkSecurityConfig="@xml/red_segura"
+        android:label="Mis vacaciones"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Vacaciones">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 🏡 Compartir → Mis vacaciones desde Airbnb, Booking…: guarda el alojamiento en el viaje -->
+            <intent-filter android:label="Guardar en mi viaje">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.archivos"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/archivos" />
+        </provider>
+    </application>
+</manifest>

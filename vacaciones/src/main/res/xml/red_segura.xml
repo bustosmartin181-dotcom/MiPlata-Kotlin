@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La base oficial de precios de combustible a veces solo responde por http (sin s) -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">datos.energia.gob.ar</domain>
+    </domain-config>
+</network-security-config>
