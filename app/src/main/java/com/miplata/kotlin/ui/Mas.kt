@@ -67,6 +67,7 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "14.7" to listOf("🏡 Links de HomeToGo (también los cortos home.tg): la app toma la fecha de llegada, las noches y los huéspedes"),
     "14.6" to listOf("🧮 En el resumen del viaje, cada gasto dice de dónde sale (km, litros y precio; noches × precio; por día × días…), y también va en el informe de WhatsApp", "🏡 Si tocás Compartir y falta el precio del alojamiento, te avisa y te deja leerlo de una captura o cargarlo antes de mandar"),
     "14.5" to listOf("🧾 Panel del viaje con plata en vez de porcentajes: cuánto sale el alojamiento, la comida y la nafta. Si falta el precio del alojamiento o de la nafta, te lo avisa", "⛽ Si no encuentra el precio de la súper, pone uno estimado de Mendoza para que la nafta nunca quede en \$0", "💰 Con pocos días para salir, te dice cuánto juntar por semana", "🏡 El alojamiento de Cozycozy ya no aparece como \"¡Hola! Mira lo que he encontrado…\""),
     "14.4" to listOf("📤 Compartir un viaje: dentro de cada viaje (en el panel y en El resumen) hay un botón para mandarlo por WhatsApp con todo: total, en qué se va la plata, combustible, peajes uno por uno, plata para allá, dólares a comprar y lo que es estimado"),
