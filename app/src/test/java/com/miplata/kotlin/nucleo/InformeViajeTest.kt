@@ -1,0 +1,33 @@
+package com.miplata.kotlin.nucleo
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class InformeViajeTest {
+    private val v = Vacaciones(
+        dias = 5, fuera = true, moneda = "CLP", cambio = 1.5, dolar = 1500.0, conTarjeta = false,
+        destino = "La Serena, Coquimbo, Chile", desde = "Perdriel, Mendoza", fechaIda = "2027-01-02",
+        destLat = -29.9027, destLon = -71.2519, nombreAloj = "A pasos de todos", linkAloj = "https://www.airbnb.com.ar/rooms/1",
+        rubros = listOf(
+            Rubro("Viaje", 0.0, false, Viaje(Viaje.AUTO, kmIda = 700.0, kmPorLitro = 18.1, precioLitro = 1600.0, idaYVuelta = true,
+                kmAr = 200.0, frontera = "Cristo Redentor", precioAfuera = 1590.0)),
+            Rubro("Alojamiento (por noche)", 41.8, true, moneda = "USD"),
+            Rubro("Comida (por día)", 40_000.0, true, extranjera = true),
+            Rubro("Salidas y paseos (por día)", 20_000.0, true, extranjera = true)),
+        imprevistos = 10)
+
+    @Test fun elInformeTraeTodo() {
+        val t = InformeViaje.texto(v, "2026-12-15")
+        println(t)
+        listOf("*Viaje a La Serena", "Del 02/01 al 07/01", "TOTAL DEL VIAJE", "A pasos de todos", "airbnb.com.ar",
+            "Combustible", "Cristo Redentor", "Peajes*: 7 de ida y 7 de vuelta", "Panquehue", "Llevar en efectivo: CLP 42.000",
+            "Dólares a comprar", "A tener en cuenta", "Faltan 18 días").forEach { assertTrue("falta: $it", it in t) }
+    }
+
+    @Test fun losDolaresParaAllaNoCuentanLaNaftaArgentina() {
+        val d = InformeViaje.dolaresParaAfuera(v)!!
+        val total = v.total / v.dolar
+        assertTrue(d < total)
+        assertEquals(total - v.naftaAca / v.dolar, d, 0.01)
+    }
+}

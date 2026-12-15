@@ -444,6 +444,8 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                     }, Modifier.weight(1f)) { paso = 4 }
                 }
 
+                if (v.total > 0) CompartirViaje(v, hoy)
+
                 TarjetaAlojamiento(linkAloj, nombreAloj,
                     precio = if (aNumero(aloj) > 0) "${montoMoneda(aNumero(aloj), alojMon)} la noche · ${dinero(v.rubros.filter { it.n == ALOJ }.sumOf { v.totalRubro(it) })} las $dias noches"
                         else "Falta el precio por noche: cargalo en Los gastos",
@@ -820,6 +822,9 @@ fun HojaVacaciones(S: Estado, alCerrar: () -> Unit, alGuardar: (Vacaciones) -> U
                          else "Al cargarlo se reparte en los días que quedan: tu límite de cada día baja ≈ ${dinero(v.total / diasQueQuedan(S))}.",
                         fontSize = 12.sp, color = if (aparte) k.verde else k.naranja)
                 }
+
+                Text("📤 Mandale este viaje a quien viaja con vos: va todo (total, combustible, peajes, plata para allá y lo que es estimado).", fontSize = 13.sp, color = k.suave)
+                CompartirViaje(v, hoy)
 
                 if (yaCargada) Text("Ya hay unas vacaciones cargadas en este período. Si querés cambiarlas, editá el gasto en \"Pagar al cobrar\".",
                     fontSize = 13.sp, color = k.naranja, fontWeight = FontWeight.SemiBold)

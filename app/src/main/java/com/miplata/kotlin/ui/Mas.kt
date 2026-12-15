@@ -67,6 +67,7 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "14.4" to listOf("📤 Compartir un viaje: dentro de cada viaje (en el panel y en El resumen) hay un botón para mandarlo por WhatsApp con todo: total, en qué se va la plata, combustible, peajes uno por uno, plata para allá, dólares a comprar y lo que es estimado"),
     "14.3" to listOf("🛣️ Vacaciones a Chile: la lista de peajes del camino uno por uno (Argentina y Chile), en pesos chilenos y en pesos, con la fecha de los precios",
         "⛽ La nafta se separa: la argentina hasta la frontera y la bencina chilena el resto, cada una con su precio",
         "💵 Cada gasto en pesos con impuestos y, entre paréntesis, los dólares que tenés que comprar",
