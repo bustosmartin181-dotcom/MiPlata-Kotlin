@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miplata.kotlin.nucleo.Divisas
 import com.miplata.kotlin.nucleo.Fechas
+import com.miplata.kotlin.nucleo.PeajesArgentina
 import com.miplata.kotlin.nucleo.PeajesChile
 import com.miplata.kotlin.nucleo.PeajesRuta
 import com.miplata.kotlin.nucleo.Ruta
@@ -90,11 +91,11 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 "${kmTxt(Math.round(v.kmAca).toDouble())} km · ${litrosTxt(v.litrosAca)} L")
             if (v.peajesDeLista) {
                 val ars = PeajesRuta.suma(v.peajesDelCamino.orEmpty(), "ARS", iyv)
-                if (ars > 0) Fila("🚧 Peajes Argentina", dinero(ars), "${cuantos(true)} pasadas")
-                Fila("🚧 Peajes ${if (e.moneda == "CLP") "Chile" else "allá"}", dinero(v.costoPeajes - ars), "${cuantos(false)} pasadas · en efectivo")
+                if (ars > 0) Fila("🚧 Peajes Argentina", dinero(ars), "${cuantos(true)} pasadas · con TelePASE")
+                if (e.fuera) Fila("🚧 Peajes ${if (e.moneda == "CLP") "Chile" else "allá"}", dinero(v.costoPeajes - ars), "${cuantos(false)} pasadas · en efectivo")
             } else if (v.peajesDelCamino != null && v.cambio <= 0 && e.peajesAuto)
                 Fila("🚧 Peajes", "—", "tengo la lista, pero falta el cambio del peso chileno: tocá Cambio y actualizalo")
-            else Fila("🚧 Peajes", dinero(aNumero(e.peajes)), "cargados a mano")
+            else Fila("🚧 Peajes", dinero(aNumero(e.peajes)), "cargados a mano o estimados por la IA")
             Fila("Total ruta", dinero(v.costoAuto), grande = true, linea = false)
             e.avisoNafta?.let { Text(it, fontSize = 12.sp, color = k.suave) }
         }
@@ -146,15 +147,16 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                     val clp = PeajesRuta.suma(lista, "CLP", iyv)
                     if (clp > 0) Text("💵 Llevá ${montoMoneda(clp, "CLP")} en efectivo, mejor en billetes chicos. Los paso a pesos al oficial, sin el 30%.",
                         fontSize = 12.5.sp, color = k.texto)
-                    if (v.cambio <= 0) Text("⚠️ Falta el cambio del peso chileno: traelo en Cambio. Hasta entonces los peajes de allá no se suman.", fontSize = 12.5.sp, color = k.naranja)
-                    Text("Tarifas de ${PeajesRuta.FECHA_PRECIOS}. " + PeajesChile.FUENTE, fontSize = 11.sp, color = k.suave)
+                    if (clp > 0 && v.cambio <= 0) Text("⚠️ Falta el cambio del peso chileno: traelo en Cambio. Hasta entonces los peajes de allá no se suman.", fontSize = 12.5.sp, color = k.naranja)
+                    if (lista.any { it.moneda == "ARS" }) Text("🇦🇷 " + PeajesArgentina.FUENTE, fontSize = 11.sp, color = k.suave)
+                    if (lista.any { it.moneda != "ARS" }) Text("${mon.bandera} " + PeajesChile.FUENTE, fontSize = 11.sp, color = k.suave)
                     Text("✏️ Prefiero cargarlos a mano", fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { e.peajesAuto = false }.padding(vertical = 4.dp))
                 } else {
                     CampoMonto(e.peajes, { e.peajes = it }, "Peajes (todos, " + (if (iyv) "ida y vuelta)" else "solo ida)"))
                     if (lista != null) Text("↩️ Usar la lista de peajes de la app", fontSize = 13.sp, color = k.verde, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { e.peajesAuto = true }.padding(vertical = 4.dp))
-                    else if (e.fuera) Text("Para este camino no tengo la lista: cargalos a mano. La tengo para ${PeajesRuta.DONDE_HAY}.", fontSize = 12.5.sp, color = k.naranja)
+                    else Text("En este camino no encontré peajes de mi lista (Argentina y Chile). Si hay alguno, cargalo a mano.", fontSize = 12.5.sp, color = k.naranja)
                 }
             }
             if (e.fuera) Desplegable("🛂 Para cruzar la frontera") {

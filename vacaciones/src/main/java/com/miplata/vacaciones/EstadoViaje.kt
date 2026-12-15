@@ -13,6 +13,7 @@ import com.miplata.kotlin.nucleo.GuiaGastos
 import com.miplata.kotlin.nucleo.LinkAlojamiento
 import com.miplata.kotlin.nucleo.NaftaRuta
 import com.miplata.kotlin.nucleo.OpcionAlojamiento
+import com.miplata.kotlin.nucleo.PeajesArgentina
 import com.miplata.kotlin.nucleo.PeajesChile
 import com.miplata.kotlin.nucleo.PeajesRuta
 import com.miplata.kotlin.nucleo.Rubro
@@ -211,14 +212,19 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
             midioFrontera = true
             val fr = withContext(Dispatchers.Default) { runCatching { PeajesRuta.frontera(NaftaRuta.adelgazar(res.puntos, 1.0), res.kmIda) }.getOrNull() }
             kmAr = fr?.second ?: 0.0; frontera = fr?.first?.nombre ?: ""
-            peajesRuta = withContext(Dispatchers.Default) { runCatching { PeajesChile.enRuta(res.puntos).map { it.nombre } }.getOrDefault(emptyList()) }
+            /* los peajes por los que pasa la ruta: los de Argentina (hoja fija, ubicación aproximada) y los de Chile (MOP) */
+            peajesRuta = withContext(Dispatchers.Default) {
+                val ar = runCatching { PeajesArgentina.enRuta(res.puntos).map { it.nombre } }.getOrDefault(emptyList())
+                val cl = runCatching { PeajesChile.enRuta(res.puntos).map { it.nombre } }.getOrDefault(emptyList())
+                ar + cl
+            }
             val plan = withContext(Dispatchers.IO) { runCatching { ViajeRuta.planificar(res, horasMax, cadaHoras) }.getOrNull() }
             etapas = plan?.etapas.orEmpty(); huecos = plan?.huecos.orEmpty(); buscoEstaciones = plan?.buscoEstaciones == true
             descansos = plan?.paradas.orEmpty(); kmEst = plan?.kmEstaciones.orEmpty()
             /* el país del destino: primero el mapa; si no contesta, lo dice la ruta misma (cruza a Chile por un
                paso de la cordillera o pasa por peajes chilenos). Si no se sabe, se deja lo que ya estaba. */
             val pais = withContext(Dispatchers.IO) { Ruta.pais(res.hasta.lat, res.hasta.lon) }
-                ?: if (fr != null || peajesRuta.isNotEmpty() || destino.contains("Chile", true) || Ruta.destinoChileno(destino) != null) "CL" else null
+                ?: if (fr != null || peajesRuta.any { PeajesChile.buscar(it) != null } || destino.contains("Chile", true) || Ruta.destinoChileno(destino) != null) "CL" else null
             if (pais != null) { fuera = pais != "AR"; moneda = Divisas.dePais(pais) }
             if (fuera && moneda == "CLP" && aNumero(precioAfuera) <= 0) precioAfuera = textoMonto(PeajesRuta.BENCINA_CL)
             calculando = false
