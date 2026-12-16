@@ -484,6 +484,8 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     fun aplicarObjetivo(valor: Double) = AccionesFondo.aplicarObjetivo(this, valor)
     fun recalibrar() = AccionesFondo.recalibrar(this)
     fun quitarRecalibracion() = AccionesFondo.quitarRecalibracion(this)
+    /** 🔄 Empezar de hoy: con las cuentas ya guardadas, el saldo pasa a ser lo que tenés y se recalibra desde hoy. */
+    fun arrancarDeHoy() = cambiarTodo { com.miplata.kotlin.nucleo.ArrancarHoy.aplicar(it, Fechas.hoy(), nuevoId(it)) }
 
     /* ---- Metas ---- */
     fun guardarMeta(id: Long?, n: String, t: Double, g0: Double, f: String) = AccionesFondo.guardarMeta(this, id, n, t, g0, f)

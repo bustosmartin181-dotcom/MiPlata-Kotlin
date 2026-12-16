@@ -140,18 +140,21 @@ private fun BotonChico(icono: ImageVector, texto: String, activo: Boolean, color
 
 /** Fila de botones redondos, como los atajos del panel de Samsung. Con "Ordenar" los movés con ◀ ▶ (la app recuerda el orden). */
 object OrdenAccesos {
-    val DE_FABRICA = listOf("anotar", "dictar", "sueldo", "planes", "ia", "compartir", "cobrar", "super", "mp", "reajuste")
+    val DE_FABRICA = listOf("empezar", "anotar", "dictar", "sueldo", "planes", "ia", "compartir", "cobrar", "super", "mp", "reajuste")
+    /** Atajos nuevos que conviene ver primero aunque ya tengas un orden guardado */
+    private val ADELANTE = setOf("empezar")
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("accesos", Context.MODE_PRIVATE)
     fun leer(ctx: Context): List<String> {
         val g = prefs(ctx).getString("orden", null)?.split(",")?.filter { it in DE_FABRICA } ?: return DE_FABRICA
-        return g + DE_FABRICA.filter { it !in g }          // los atajos nuevos aparecen al final
+        val nuevos = DE_FABRICA.filter { it !in g }
+        return nuevos.filter { it in ADELANTE } + g + nuevos.filter { it !in ADELANTE }   // los atajos nuevos aparecen al final (salvo los de ADELANTE)
     }
     fun guardar(ctx: Context, orden: List<String>) = prefs(ctx).edit().putString("orden", orden.joinToString(",")).apply()
 }
 
 @Composable
 fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit, alPlanes: () -> Unit, alIA: () -> Unit, alCompartir: () -> Unit,
-                   alCobrar: () -> Unit = {}, alSuper: () -> Unit = {}, alSueldo: () -> Unit = {}, alReajuste: () -> Unit = {}) {
+                   alCobrar: () -> Unit = {}, alSuper: () -> Unit = {}, alSueldo: () -> Unit = {}, alReajuste: () -> Unit = {}, alEmpezar: () -> Unit = {}) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     var orden by remember { mutableStateOf(OrdenAccesos.leer(ctx)) }
@@ -184,6 +187,7 @@ fun AccesosRapidos(alAnotar: () -> Unit, alDictar: () -> Unit, alMP: () -> Unit,
                             "compartir" -> Atajo("Compartir\nresumen", Icons.Outlined.Share, k.verdeClaro, k.verde, alCompartir)
                             "cobrar" -> Atajo("Cobrar", Icons.Outlined.Paid, Color(0xFF25D366), Color.White, alCobrar)
                             "super" -> Atajo("Súper\nde casa", Icons.Outlined.ShoppingCart, Color(0xFFFFB300), Color.White, alSuper)
+                            "empezar" -> Atajo("Empezar\nde hoy", Icons.Outlined.RestartAlt, k.verde, k.sobreVerde, alEmpezar)
                             "reajuste" -> Atajo("Reajustar\ncon MP", Icons.Outlined.Sync, Color(0xFF00A6E8), Color.White, alReajuste)
                         }
                         if (ordenando) Row {
