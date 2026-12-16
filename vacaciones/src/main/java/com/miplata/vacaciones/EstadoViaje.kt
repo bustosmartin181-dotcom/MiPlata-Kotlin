@@ -165,7 +165,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     fun arrancar() {
         cot = cotizacionesGuardadas(ctx) ?: g.takeIf { it.dolar > 0 }?.let { gg ->
             Divisas.Cotizaciones(buildMap { put("USD", gg.dolar); if (gg.cambio > 0 && gg.moneda != "ARS") put(gg.moneda, gg.cambio) }, "") }
-        if (cot?.fecha != hoy) actualizarCotizaciones()
+        if (com.miplata.kotlin.ui.cotizacionVieja(ctx, hoy)) actualizarCotizaciones()
         /* 🇨🇱 destino chileno conocido (La Serena, Viña...): país, moneda y punto al instante, sin esperar internet,
            así los peajes de la lista fija salen enseguida. Si el punto guardado era otro lugar con el mismo nombre, se corrige. */
         Ruta.destinoChileno(destino)?.let { cl ->
