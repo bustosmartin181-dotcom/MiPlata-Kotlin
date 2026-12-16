@@ -39,7 +39,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         /* ---- 💡 la guía ---- */
         if (guia.isNotEmpty()) Caja {
-            Etiqueta("💡 ¿Cómo quieren gastar?")
+            Etiqueta("💡 ¿Cómo quieren gastar?", ayuda = "Tres formas de gastar allá, con montos POR DÍA para 2 personas (comida + salidas), pensando que el alojamiento tiene cocina.\n\nTocás una y se completan solas la comida y las salidas del viaje. Después las podés cambiar a mano abajo.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
                 guia.forEach { n ->
                     Opcion(n.icono, n.nombre.substringBefore(' ').let { if (n.nombre.startsWith("Dándose")) "Gustos" else it },

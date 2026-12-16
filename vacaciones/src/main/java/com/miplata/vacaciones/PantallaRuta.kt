@@ -79,7 +79,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
 
         /* ---- cuánto sale ---- */
         if (e.kmIda > 0) Caja {
-            Etiqueta(if (iyv) "Cuánto sale (ida y vuelta)" else "Cuánto sale (solo ida)")
+            Etiqueta(if (iyv) "Cuánto sale (ida y vuelta)" else "Cuánto sale (solo ida)", ayuda = "Nafta + peajes del camino.\n\n⛽ Nafta: km ÷ km por litro × precio del litro. Los km en Argentina van con el precio de acá y los de Chile con la bencina de allá.\n🛣️ Peajes: la lista de la app para tu ruta (algunos se pagan solo a la ida o solo a la vuelta). Los de Chile se pagan en efectivo en pesos chilenos, sin el 30%.")
             val lista = v.peajesDelCamino.orEmpty().filter { iyv || it.vaDeIda }
             fun cuantos(ar: Boolean) = lista.filter { (it.moneda == "ARS") == ar }.sumOf { (if (it.vaDeIda) 1 else 0) + (if (iyv && it.vaDeVuelta) 1 else 0) }
             val vj = v.viaje
@@ -106,7 +106,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
         val plan = v.planCarga
         val vjP = v.viaje
         if (plan != null && vjP != null) Caja {
-            Etiqueta("⛽ Plan de carga")
+            Etiqueta("⛽ Plan de carga", ayuda = "Dónde cargar para no quedarte corto: llenás en la última estación antes de la cordillera (Uspallata) y la app calcula cuántos litros cargar allá para pasear y volver, sumando +15% por la subida y una reserva de 8 litros.")
             Fila("🇦🇷 Salís lleno y llenás en ${plan.ultimaEstacion}", "${kmTxt(Math.round(v.litrosAca).toDouble())} L",
                 "a la ida y a la vuelta · ${dinero(v.naftaAca)}")
             Fila("${mon.bandera} De ${plan.ultimaEstacion} a ${Ruta.corto(e.destino)}, paseo y vuelta", "${kmTxt(Math.round(plan.desdeUltima).toDouble())} L",
