@@ -12,6 +12,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,8 +54,38 @@ fun Caja(modifier: Modifier = Modifier, fondo: Brush? = null, relleno: Dp = 14.d
 
 /** El título chiquito en mayúsculas de cada caja ("EL CAMINO", "QUIÉN PONE"…). */
 @Composable
-fun Etiqueta(t: String, modifier: Modifier = Modifier) =
-    Text(t.uppercase(), modifier, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = LocalColores.current.suave)
+fun Etiqueta(t: String, modifier: Modifier = Modifier, ayuda: String? = null) {
+    val k = LocalColores.current
+    if (ayuda == null) { Text(t.uppercase(), modifier, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = k.suave); return }
+    var abierta by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    Row(modifier.clip(RoundedCornerShape(8.dp)).clickable { abierta = true }, verticalAlignment = Alignment.CenterVertically) {
+        Text(t.uppercase(), Modifier.weight(1f, fill = false), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = k.suave)
+        Spacer(Modifier.width(6.dp))
+        Ayudita()
+    }
+    if (abierta) VentanaAyuda(t, ayuda) { abierta = false }
+}
+
+/** ⓘ El circulito que avisa "tocame y te explico". */
+@Composable
+fun Ayudita() {
+    val k = LocalColores.current
+    Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(k.verde.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center) {
+        Text("i", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = k.verde)
+    }
+}
+
+/** La ventanita aclaratoria: qué es ese dato y de dónde sale la cuenta. */
+@Composable
+fun VentanaAyuda(titulo: String, texto: String, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    androidx.compose.material3.AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
+        icon = { Text("💡", fontSize = 26.sp) },
+        title = { Text(titulo.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+        text = { Text(texto, fontSize = 15.sp, lineHeight = 21.sp, color = k.texto) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = alCerrar) { Text("Entendido", fontWeight = FontWeight.Bold) } })
+}
 
 /** Un renglón: a la izquierda qué es (y abajo, chiquito, de dónde sale), a la derecha cuánto. */
 @Composable

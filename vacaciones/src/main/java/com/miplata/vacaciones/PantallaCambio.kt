@@ -122,7 +122,7 @@ fun PantallaCambio(monedaViaje: String) {
         }
 
         if (formas.isNotEmpty()) Caja {
-            Etiqueta(if (alReves) "Te alcanza para" else "Te sale en pesos")
+            Etiqueta(if (alReves) "Te alcanza para" else "Te sale en pesos", ayuda = "Lo mismo que cuesta allá, pagado de distintas formas.\n\n💳 Tarjeta en dólares: pagás el resumen con dólares que ya tenés, sin el 30%.\n💵 Efectivo: dólares del banco cambiados en una casa de cambio de allá.\n🏦 Comprados acá: la moneda de allá comprada en una casa de cambio de Mendoza con pesos.\n💳 Tarjeta en pesos: dólar oficial + 30% de percepción.\n\nEn verde la más barata, en rojo la más cara. Las cuentas salen de las cotizaciones de abajo.")
             formas.forEachIndexed { i, f ->
                 Fila(f.titulo, resultado(f.ppu), f.nota, linea = i < formas.lastIndex,
                     colorMonto = when { f == mejor && formas.size > 1 -> k.bien; f.cara -> k.rojo; else -> k.texto })
@@ -133,7 +133,7 @@ fun PantallaCambio(monedaViaje: String) {
         if (!alReves && mon != "USD" && pesosAca > 0) {
             val llevar = Math.ceil(n * pesosAca / 1000.0) * 1000.0
             Caja {
-                Etiqueta("Para comprarlos acá")
+                Etiqueta("Para comprarlos acá", ayuda = "Cuántos pesos en efectivo llevar a una casa de cambio de acá (Mendoza) para comprar esa cantidad de la moneda de allá.\n\nCuenta: lo que escribiste arriba × lo que cobra la casa de cambio por cada unidad (el último renglón de Cotizaciones), redondeado para arriba a los mil.\n\nSi no cargaste lo que cobra tu casa de cambio, se estima con el oficial + 16%.")
                 Text("Para ${montoMoneda(n, mon)} llevá unos ${dinero(llevar)} en efectivo a la casa de cambio.", fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold, color = k.texto)
                 Text(if (acaEditado) "Con la cotización que cargaste abajo." else
@@ -143,7 +143,7 @@ fun PantallaCambio(monedaViaje: String) {
         }
 
         Caja {
-            Etiqueta("Cotizaciones (tocá para cambiarlas)")
+            Etiqueta("Cotizaciones (tocá para cambiarlas)", ayuda = "Los números con los que la app hace todas las cuentas. Se bajan solos de internet cada día, pero si ves otro precio (en el banco o en la casa de cambio), tocalo y cambialo: lo que cargás a mano queda guardado.")
             val cargado = cot != null
             var txtDolar by remember(cargado) { mutableStateOf(cot?.oficial?.let { textoMonto(Math.round(it * 100) / 100.0) } ?: "") }
             FilaEditable("🇺🇸 Dólar oficial (venta)", txtDolar, "$") { t ->
