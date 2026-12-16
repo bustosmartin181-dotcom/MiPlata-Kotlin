@@ -76,7 +76,9 @@ data class Movimiento(
 
 data class Ajuste(val amt: Double, val desde: String?, val date: String? = null, val note: String = "", val id: Long = 0)
 
-data class Recal(val day: Int?, val base: Double, val obj: Boolean = false)
+/** ext: lo que sumaban los ajustes al día cuando se recalibró. Si está, la plata que entra después
+    (aguinaldo a tus días, recomposiciones) también sube el día; si no (datos viejos), el día queda fijo como antes. */
+data class Recal(val day: Int?, val base: Double, val obj: Boolean = false, val ext: Double? = null)
 
 data class UsoFondo(val id: Long, val date: String, val amt: Double, val note: String = "", val para: String = "hoy")
 
@@ -193,7 +195,8 @@ data class Estado(
                 )
             },
             recal = (o["recal"] as? JsonObject)?.let {
-                Recal(day = (it["day"] as? JsonPrimitive)?.doubleOrNull?.toInt(), base = it["base"].num(), obj = it["obj"].verdadero())
+                Recal(day = (it["day"] as? JsonPrimitive)?.doubleOrNull?.toInt(), base = it["base"].num(), obj = it["obj"].verdadero(),
+                    ext = (it["ext"] as? JsonPrimitive)?.doubleOrNull)
             },
             ajustes = o.lista("ajustes").map {
                 Ajuste(it["amt"].num(), it["desde"].texto()?.takeIf { s -> s.isNotEmpty() }, it["date"].texto(), it["note"].texto() ?: "", it["id"].num().toLong())

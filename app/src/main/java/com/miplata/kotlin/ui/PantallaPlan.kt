@@ -264,7 +264,9 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             alGuardar = { t, p -> almacen.guardarAguinaldo(t, p); alCambiar(); aviso("Aguinaldo guardado 💰") },
             alUsar = { parte, n, m, como -> almacen.usarAguinaldo(parte, n, m, como); alCambiar()
                 aviso("Usaste ${dinero(m)} de $parte" + if (como == "gasto") " · tu día no cambia" else " · se reparte en tus días") },
-            alDeshacer = { almacen.deshacerUsoAguinaldo(it); alCambiar(); aviso("Deshecho: la plata volvió a su parte") })
+            alDeshacer = { almacen.deshacerUsoAguinaldo(it); alCambiar(); aviso("Deshecho: la plata volvió a su parte") },
+            alPasar = { m -> almacen.pasarAguinaldoAMP(m); alCambiar(); aviso("Pasaste ${dinero(m)} al dinero del mes 💸") },
+            cuentaAguinaldo = almacen.cuentaAguinaldo())
         HojaPlan.Sueldo -> HojaMiSueldo(S, almacen, alCambiar, aviso) { hoja = null }
         null -> {}
     }

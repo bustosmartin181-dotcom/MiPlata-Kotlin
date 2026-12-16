@@ -74,7 +74,7 @@ object Nucleo {
                 if (i >= d0) x.amt / max(1, dias - d0) else 0.0
             }
         }
-        val presupuestoDia: (Int) -> Double = { i -> if (recal != null && i >= recal.day!!) recal.base else base + extra(i) }
+        val presupuestoDia: (Int) -> Double = { i -> if (recal != null && i >= recal.day!!) recal.base + (recal.ext?.let { extra(i) - it } ?: 0.0) else base + extra(i) }
 
         fun idxDe(e: Movimiento) = Fechas.dia(e.date) - inicio
         fun gastado(a: Long, b: Long) = S.spent.filter { it.cuentaEnDia && idxDe(it) in a..b }.sumOf { it.amt }
@@ -314,7 +314,7 @@ object Nucleo {
         var arrastre = 0.0
         for (i in 0 until c.dias) {
             if (c.recal != null && i == c.recal.day) arrastre = 0.0
-            val sinArrastre = if (c.recal != null && i >= c.recal.day!!) c.recal.base else c.base + c.extra(i)
+            val sinArrastre = c.presupuestoDia(i)
             val presupuesto = if (i <= c.hoyIdx + 1) sinArrastre + arrastre else sinArrastre
             val n = inicio + i
             val iso = Fechas.iso(n)
