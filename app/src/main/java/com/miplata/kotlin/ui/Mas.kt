@@ -67,6 +67,8 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "14.11" to listOf("💸 Mi aguinaldo → Pasar al dinero del mes: elegís cuánto pasás (ej.: \$60.000) y se suma a tus días hasta el cobro. El resto queda aparte",
+        "🔄 Después de Empezar de hoy, la plata que sumás a tus días (como la del aguinaldo) ahora sí sube lo que podés gastar por día"),
     "14.10" to listOf("🔄 Empezar de hoy (Accesos rápidos): si dejaste de anotar, ponés cuánta plata tenés hoy y la app arranca de cero hasta el cobro: te dice si te alcanza y cuánto podés gastar por día. El historial no se borra"),
     "14.9" to listOf("🇨🇱 Peajes de todo Chile: al calcular la ruta, la app busca qué plazas de peaje cruza tu camino (ubicación del MOP, tarifas 2026) y las suma. Si alguna no tiene precio en la lista, te lo avisa"),
     "14.8" to listOf("🛣️ Peajes a Viña del Mar / Valparaíso: Las Cuevas, Panquehue, Las Vegas y Lateral Quillota (y Guardia Vieja a la vuelta). Si no hay lista para tu camino, te lo dice en vez de dejarlo vacío"),

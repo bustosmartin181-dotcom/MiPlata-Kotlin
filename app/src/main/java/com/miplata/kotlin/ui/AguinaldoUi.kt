@@ -36,7 +36,8 @@ fun TarjetaAguinaldo(S: Estado, alAbrir: () -> Unit) {
 
 @Composable
 fun HojaAguinaldo(S: Estado, alCerrar: () -> Unit, alGuardar: (Double, List<ParteAgui>) -> Unit,
-                  alUsar: (parte: String, nombre: String, monto: Double, como: String) -> Unit, alDeshacer: (Long) -> Unit) {
+                  alUsar: (parte: String, nombre: String, monto: Double, como: String) -> Unit, alDeshacer: (Long) -> Unit,
+                  alPasar: (Double) -> Unit = {}, cuentaAguinaldo: String? = null) {
     val k = LocalColores.current
     val a = Aguinaldo.desde(S.crudo)
     var cobrado by remember { mutableStateOf(textoMonto(a.cobrado)) }
@@ -54,6 +55,19 @@ fun HojaAguinaldo(S: Estado, alCerrar: () -> Unit, alGuardar: (Double, List<Part
     Hoja(alCerrar, "💰 Mi aguinaldo") {
         Subtitulo("Esta plata queda aparte: no se suma a tu límite de cada día hasta que vos decidas usarla.")
         CampoMonto(cobrado, { cobrado = it }, "¿Cuánto cobraste de aguinaldo?")
+
+        /* 💸 Pasar un monto al dinero del mes: entra como plata del mes y se reparte en los días que quedan */
+        if (a.cobrado > 0) Tarjeta(color = k.verdeClaro) {
+            var pasar by remember { mutableStateOf("") }
+            Titulo("💸 Pasar al dinero del mes")
+            Text("Elegí cuánto del aguinaldo pasás a Mercado Pago para gastar este mes. El resto queda aparte.", fontSize = 13.sp, color = k.texto)
+            CampoMonto(pasar, { pasar = it }, "¿Cuánto pasás?")
+            val m = aNumero(pasar)
+            if (m > a.queda && m > 0) Text("Ojo: es más de lo que te queda del aguinaldo (${dinero(a.queda)}).", fontSize = 13.sp, color = k.naranja)
+            Text(if (cuentaAguinaldo != null) "Sale de tu cuenta \"$cuentaAguinaldo\" y entra a Mercado Pago en Mis cuentas."
+                 else "Si en Mis cuentas tenés una cuenta \"Aguinaldo\", la plata pasa sola de esa cuenta a Mercado Pago.", fontSize = 12.sp, color = k.suave)
+            Button(onClick = { alPasar(m); pasar = "" }, Modifier.fillMaxWidth(), enabled = m > 0) { Text("Pasar ${if (m > 0) dinero(m) else ""} al mes") }
+        }
 
         Text("¿Cómo lo repartís?", fontWeight = FontWeight.SemiBold, color = k.texto)
         nombres.indices.forEach { i ->

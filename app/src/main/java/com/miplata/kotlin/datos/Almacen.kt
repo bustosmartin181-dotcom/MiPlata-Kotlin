@@ -351,6 +351,8 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     /** Usar plata de una parte del aguinaldo: como = "gasto" (gasto importante del mes, tu día no cambia)
         o "dias" (se suma y se reparte entre hoy y los días que quedan). */
     fun usarAguinaldo(parte: String, nombre: String, monto: Double, como: String) = AccionesSueldo.usarAguinaldo(this, parte, nombre, monto, como)
+    fun pasarAguinaldoAMP(monto: Double) = AccionesSueldo.pasarAguinaldoAMP(this, monto)
+    fun cuentaAguinaldo(): String? = crudo?.let { AccionesSueldo.cuentaAguinaldo(it) }
 
     /** Deshacer un uso del aguinaldo: la plata vuelve a su parte y se va el gasto o lo repartido. */
     fun deshacerUsoAguinaldo(id: Long) = AccionesSueldo.deshacerUsoAguinaldo(this, id)

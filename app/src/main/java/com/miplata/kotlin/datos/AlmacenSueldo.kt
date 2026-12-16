@@ -9,6 +9,10 @@ import kotlinx.serialization.json.*
 
 /* Sueldo, período nuevo, aguinaldo, vacaciones y súper.
    Salió de Almacen.kt sin cambios: las funciones públicas siguen en Almacen (con el mismo nombre) y llaman a estas. */
+/** Nombre del uso cuando pasás aguinaldo a Mercado Pago */
+const val NOTA_PASADO_MP = "Pasado a Mercado Pago"
+const val PARTE_AL_MES = "Pasado al mes"
+
 internal object AccionesSueldo {
 
     fun guardarSuper(a: Almacen, s: com.miplata.kotlin.nucleo.Super) = with(a) { cambiar(moverCuenta = false) { this[com.miplata.kotlin.nucleo.Super.CLAVE] = s.aJson() } }
@@ -44,13 +48,44 @@ internal object AccionesSueldo {
         }
     } }
 
+    /** 💸 Pasar plata del aguinaldo a Mercado Pago (la caja del día a día): se suma a tus días desde hoy y,
+        si en Mis cuentas tenés una cuenta "Aguinaldo", la plata pasa de esa cuenta a Mercado Pago. */
+    fun pasarAguinaldoAMP(a: Almacen, monto: Double) { with(a) {
+        if (monto <= 0) return
+        /* como "Devuelto al mes": una parte propia que crece con cada pase, así no hay que elegir de dónde sale */
+        val parte = PARTE_AL_MES
+        cambiarTodo { x -> val ag = com.miplata.kotlin.nucleo.Aguinaldo.desde(x)
+            val partes = if (ag.partes.any { it.n == parte }) ag.partes.map { if (it.n == parte) it.copy(m = it.m + monto) else it }
+                else ag.partes + com.miplata.kotlin.nucleo.ParteAgui(parte, monto)
+            JsonObject(x + (com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to ag.copy(partes = partes).aJson())) }
+        usarAguinaldo(a, parte, NOTA_PASADO_MP, monto, "dias")
+        cambiarTodo { o ->
+            val cta = cuentaAguinaldo(o) ?: return@cambiarTodo o
+            val l = lista(o, "ajustes")
+            val i = l.indexOfLast { (it as? JsonObject)?.get("note").texto()?.endsWith(NOTA_PASADO_MP) == true && (it as JsonObject)["agu"] != null }
+            if (i >= 0) l[i] = JsonObject((l[i] as JsonObject) + ("ctaAgui" to JsonPrimitive(cta)))
+            moverEntre(JsonObject(o + ("ajustes" to JsonArray(l))), cta, null, monto)
+        }
+    } }
+
+    /** La cuenta de Mis cuentas donde guardás el aguinaldo (la que dice "aguinaldo"), si hay. */
+    internal fun cuentaAguinaldo(o: JsonObject): String? = cuentasDe(o)?.map { it["n"].texto() ?: "" }
+        ?.firstOrNull { it.lowercase().contains("aguinaldo") }
+
     fun deshacerUsoAguinaldo(a: Almacen, id: Long) = with(a) { cambiarTodo { o ->
         val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
         val u = a.usos.firstOrNull { it.id == id } ?: return@cambiarTodo o
         val items = (o["items"] as? JsonArray).orEmpty().filter { e -> u.vac == null || (e as? JsonObject)?.get("vac")?.num()?.toLong() != u.vac }
         val aj = lista(o, "ajustes").filter { e -> (e as? JsonObject)?.get("agu")?.num()?.toLong() != id }
-        sincronizarAparte(JsonObject(o + mapOf("items" to JsonArray(items), "ajustes" to JsonArray(aj),
-            com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to a.copy(usos = a.usos.filter { it.id != id }).aJson())))
+        /* si al pasarlo a Mercado Pago se movió de la cuenta Aguinaldo, vuelve */
+        val cta = lista(o, "ajustes").firstOrNull { e -> (e as? JsonObject)?.get("agu")?.num()?.toLong() == id }
+            ?.let { (it as JsonObject)["ctaAgui"].texto() }
+        val o2 = if (cta != null) moverEntre(o, null, cta, u.amt) else o
+        /* lo pasado al mes vuelve a quedar sin repartir */
+        val partes = if (u.parte == PARTE_AL_MES) a.partes.map { if (it.n == PARTE_AL_MES) it.copy(m = Math.max(0.0, it.m - u.amt)) else it }
+            .filter { it.n != PARTE_AL_MES || it.m >= 1 } else a.partes
+        sincronizarAparte(JsonObject(o2 + mapOf("items" to JsonArray(items), "ajustes" to JsonArray(aj),
+            com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to a.copy(partes = partes, usos = a.usos.filter { it.id != id }).aJson())))
     } }
 
     fun guardarIngresos(a: Almacen, lista: List<Pair<String, Double>>) = with(a) { cambiarTodo { o ->
