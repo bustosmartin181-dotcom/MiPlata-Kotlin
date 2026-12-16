@@ -32,6 +32,10 @@ import com.miplata.kotlin.ui.aDecimalPesos
 import com.miplata.kotlin.ui.aNumero
 import com.miplata.kotlin.ui.bien
 import com.miplata.kotlin.ui.cotizacionesGuardadas
+import com.miplata.kotlin.ui.cotizacionVieja
+import com.miplata.kotlin.ui.soloEfectivo
+import com.miplata.kotlin.ui.ponerSoloEfectivo
+import com.miplata.kotlin.ui.horaCotizacion
 import com.miplata.kotlin.ui.dinero
 import com.miplata.kotlin.ui.guardarCotizaciones
 import com.miplata.kotlin.ui.montoMoneda
@@ -50,7 +54,7 @@ private const val MARGEN_ACA = com.miplata.kotlin.nucleo.InformeViaje.MARGEN_CAS
 private fun prefs(ctx: Context) = ctx.getSharedPreferences("divisas", Context.MODE_PRIVATE)
 
 @Composable
-fun PantallaCambio(monedaViaje: String) {
+fun PantallaCambio(monedaViaje: String, alAnotar: ((String, Double, String, Double) -> Unit)? = null) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -67,7 +71,9 @@ fun PantallaCambio(monedaViaje: String) {
             r.onSuccess { cot = it; guardarCotizaciones(ctx, it); hora = java.time.LocalTime.now().toString().take(5) }.onFailure { aviso = it.message }
         }
     }
-    LaunchedEffect(Unit) { if (cot?.fecha != hoy) actualizar() }
+    LaunchedEffect(Unit) { if (cotizacionVieja(ctx, hoy)) actualizar() }
+    var efectivo by remember { mutableStateOf(soloEfectivo(ctx)) }
+    var camara by remember { mutableStateOf(false) }
 
     var mon by remember { mutableStateOf(if (monedaViaje == "ARS") "USD" else monedaViaje) }
     var monto by remember { mutableStateOf("") }
@@ -88,7 +94,7 @@ fun PantallaCambio(monedaViaje: String) {
         Divisas.Forma.TARJETA_DOLARES -> Forma("💳 Tarjeta, pagás en dólares", "sin el 30%", o.pesosPorUnidad, corto = "tarjeta pagando en dólares")
         Divisas.Forma.TARJETA_PESOS -> Forma("💳 Tarjeta en pesos", "dólar oficial + ${(Divisas.PERCEPCION * 100).toInt()}%", o.pesosPorUnidad, cara = true, corto = "tarjeta en pesos")
     } } + listOfNotNull(if (mon != "USD" && pesosAca > 0) Forma("🏦 ${m.codigo} comprados acá", "con pesos en efectivo, en una casa de cambio de acá" +
-        if (acaEditado) "" else " · estimado (+${(MARGEN_ACA * 100).toInt()}%)", pesosAca, corto = "comprarlos acá con pesos") else null)).sortedBy { it.ppu }
+        if (acaEditado) "" else " · estimado (+${(MARGEN_ACA * 100).toInt()}%)", pesosAca, corto = "comprarlos acá con pesos") else null)).filter { !efectivo || !it.titulo.startsWith("💳") }.sortedBy { it.ppu }
     val mejor = formas.firstOrNull()
     val n = aNumero(monto).takeIf { it > 0 } ?: if (alReves) 10_000.0 else (if (mon == "USD" || mon == "EUR") 10.0 else 10_000.0)
     fun resultado(ppu: Double) = if (alReves) montoMoneda(n / ppu, mon) else dinero(n * ppu)
@@ -96,10 +102,11 @@ fun PantallaCambio(monedaViaje: String) {
     Cabecera("¿Cuánto me sale?", "${m.nombre.lowercase()} ${m.bandera} · " + when {
         buscando -> "buscando…"
         cot == null -> "sin cotización"
-        cot!!.fecha == hoy -> "hoy" + if (hora.isNotBlank()) " $hora" else ""
+        cot!!.fecha == hoy -> "hoy " + (hora.ifBlank { horaCotizacion(ctx).substringAfter(' ') })
         else -> "del ${Fechas.diaYMes(cot!!.fecha)}"
     })
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (mon != "USD") BotonCamara { camara = true }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Divisas.MONEDAS.filter { it.codigo != "ARS" }.forEach { mo ->
                 FilterChip(selected = mon == mo.codigo, onClick = { mon = mo.codigo }, label = { Text("${mo.bandera} ${mo.codigo}") })
@@ -129,6 +136,15 @@ fun PantallaCambio(monedaViaje: String) {
             }
         } else if (!buscando) Text(aviso ?: "Sin cotización para ${m.nombre.lowercase()}: cargala abajo o traela de nuevo.", fontSize = 12.5.sp, color = k.naranja)
         mejor?.takeIf { formas.size > 1 }?.let { f -> Pastilla("✓ Lo más barato: " + f.corto) }
+        Caja(relleno = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("💵 Solo efectivo", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.texto)
+                    Text(if (efectivo) "Las formas con tarjeta están escondidas" else "También muestra pagar con tarjeta", fontSize = 12.5.sp, color = k.suave)
+                }
+                Switch(efectivo, { efectivo = it; ponerSoloEfectivo(ctx, it) })
+            }
+        }
         /* cuánta plata llevar a la casa de cambio de acá */
         if (!alReves && mon != "USD" && pesosAca > 0) {
             val llevar = Math.ceil(n * pesosAca / 1000.0) * 1000.0
@@ -174,8 +190,9 @@ fun PantallaCambio(monedaViaje: String) {
             if (cot?.aproximado == true) Text("⚠️ No pude traer el dólar del banco: es aproximado.", fontSize = 12.sp, color = k.naranja)
         }
         BotonSuave(if (buscando) "Buscando…" else "🔄 Traer las cotizaciones de hoy", cargando = buscando) { actualizar() }
-        Text("El 30% de la tarjeta se puede descontar de Ganancias o Bienes Personales, o pedir que te lo devuelvan.", fontSize = 12.sp, color = k.suave)
+        if (!efectivo) Text("El 30% de la tarjeta se puede descontar de Ganancias o Bienes Personales, o pedir que te lo devuelvan.", fontSize = 12.sp, color = k.suave)
     }
+    if (camara) CamaraPrecios(mon, alCerrar = { camara = false; cot = cotizacionesGuardadas(ctx) }, alAnotar = alAnotar)
 }
 
 /** Un renglón de cotización: el nombre a la izquierda y el número a la derecha, que se toca y se cambia. */

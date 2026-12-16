@@ -81,7 +81,14 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
             when (pestana) {
                 Pestana.VIAJE -> if (!listo) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     else key(datos.vuelta) { MiViaje(datos, aguinaldo, ::avisar) }
-                Pestana.CAMBIO -> Desplazable { PantallaCambio(Vacaciones.desde(datos.crudo).moneda) }
+                Pestana.CAMBIO -> Desplazable { PantallaCambio(Vacaciones.desde(datos.crudo).moneda, alAnotar = { n, monto, mon, pesos ->
+                    val v = Vacaciones.desde(datos.crudo)
+                    if (v.destino.isBlank()) avisar("Primero armá el viaje en Mi viaje")
+                    else {
+                        datos.guardarAnotados(v.destino, v.fechaIda, datos.anotados(v.destino, v.fechaIda) + Anotado(n, monto, mon, pesos, Fechas.hoy()))
+                        avisar("✓ Anotado en Lo que ya gastaron")
+                    }
+                }) }
                 Pestana.AJUSTES -> Desplazable { PantallaAjustes(datos, aguinaldo, ::avisar) }
             }
         }

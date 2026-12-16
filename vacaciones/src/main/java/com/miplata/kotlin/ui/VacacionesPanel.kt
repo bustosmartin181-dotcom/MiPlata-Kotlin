@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import com.miplata.kotlin.nucleo.Divisas
+import com.miplata.kotlin.nucleo.Fechas
 
 /* 🏖️ Piezas del panel del viaje: la tarjeta grande de arriba (con la cuenta regresiva),
    los mosaicos que llevan a cada parte y el conversor de divisas "¿Cuánto me sale?". */
@@ -52,8 +53,26 @@ internal fun cotizacionesGuardadas(ctx: Context): Divisas.Cotizaciones? = runCat
 }.getOrNull()
 
 internal fun guardarCotizaciones(ctx: Context, c: Divisas.Cotizaciones) {
-    prefsDivisas(ctx).edit().putString("ultima", c.aJson().toString()).apply()
+    prefsDivisas(ctx).edit().putString("ultima", c.aJson().toString()).putLong("ultima_ms", System.currentTimeMillis()).apply()
 }
+
+/** Cuándo se guardaron las cotizaciones: "16/12 22:05" (vacío = no se sabe). */
+internal fun horaCotizacion(ctx: Context): String {
+    val ms = prefsDivisas(ctx).getLong("ultima_ms", 0L)
+    if (ms <= 0) return cotizacionesGuardadas(ctx)?.fecha?.takeIf { it.length >= 10 }?.let { Fechas.diaYMes(it) } ?: ""
+    return java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(java.util.Date(ms))
+}
+
+/** ¿Hay que traerlas de nuevo? Si no son de hoy o tienen más de 3 horas. */
+internal fun cotizacionVieja(ctx: Context, hoy: String): Boolean {
+    val c = cotizacionesGuardadas(ctx) ?: return true
+    val ms = prefsDivisas(ctx).getLong("ultima_ms", 0L)
+    return c.fecha != hoy || (ms > 0 && System.currentTimeMillis() - ms > 3 * 3600_000L)
+}
+
+/** 💵 Solo efectivo: esconde las formas de pagar con tarjeta (viene prendido). */
+internal fun soloEfectivo(ctx: Context): Boolean = prefsDivisas(ctx).getBoolean("solo_efectivo", true)
+internal fun ponerSoloEfectivo(ctx: Context, si: Boolean) = prefsDivisas(ctx).edit().putBoolean("solo_efectivo", si).apply()
 
 /** "3.500,50" o "1450" o "1,53": miles con punto solo si hay coma o más de 2 cifras después del punto. */
 internal fun aDecimalPesos(t: String): Double = if (t.contains(',') || Regex("""\.\d{3}(\D|$)""").containsMatchIn(t)) aNumero(t) else aDecimal(t)
