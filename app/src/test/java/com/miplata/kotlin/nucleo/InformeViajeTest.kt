@@ -20,7 +20,7 @@ class InformeViajeTest {
         val t = InformeViaje.texto(v, "2026-12-15")
         println(t)
         listOf("*Viaje a La Serena", "Del 02/01 al 07/01", "TOTAL DEL VIAJE", "A pasos de todos", "airbnb.com.ar",
-            "Combustible", "Cristo Redentor", "Peajes*: 7 de ida y 7 de vuelta", "Panquehue", "Llevar en efectivo: CLP 42.000",
+            "Combustible", "Cristo Redentor", "Peajes*: 7 de ida y 7 de vuelta", "Panquehue", "Llevar en efectivo: CLP 42.500",
             "Dólares a comprar", "A tener en cuenta", "Faltan 18 días").forEach { assertTrue("falta: $it", it in t) }
     }
 

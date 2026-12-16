@@ -8,12 +8,18 @@ object GuiaGastos {
     data class Nivel(val icono: String, val nombre: String, val comida: Double, val salidas: Double, val detalle: String)
 
     val CHILE = listOf(
-        Nivel("🛒", "Cuidando", 35_000.0, 5_000.0, "Menú del día al mediodía; desayuno y cena del súper, cocinando ustedes"),
-        Nivel("🍽️", "Normal", 48_000.0, 15_000.0, "Menú del día, una cena sencilla (pizza y bebida) y desayuno del súper"),
-        Nivel("🦐", "Dándose gustos", 75_000.0, 30_000.0, "Menú del día y cena en un restaurante todas las noches"),
+        Nivel("🛒", "Cuidando", 25_000.0, 5_000.0, "Desayuno y cena cocinados con compras del súper; almuerzo liviano o vianda"),
+        Nivel("🍽️", "Normal", 42_000.0, 15_000.0, "Desayuno en el depto, menú del día al mediodía y algunas cenas afuera"),
+        Nivel("🦐", "Dándose gustos", 75_000.0, 30_000.0, "Cafetería, almuerzo y cena en restaurantes"),
     )
-    const val FUENTE = "Referencia de diciembre de 2026 para 2 personas. En la costa y en enero puede ser más caro."
+    /** Costa Atlántica argentina (y de referencia para viajes por Argentina), en pesos. */
+    val ARGENTINA = listOf(
+        Nivel("🛒", "Cuidando", 35_000.0, 10_000.0, "Compras de súper y verdulería, cocinando en el depto"),
+        Nivel("🍽️", "Normal", 65_000.0, 25_000.0, "Almuerzo rápido, minutas o rotisería y alguna salida de noche"),
+        Nivel("🦐", "Dándose gustos", 120_000.0, 45_000.0, "Restaurantes, parrillas, cafetería y balneario o espectáculos"),
+    )
+    const val FUENTE = "Referencia de diciembre de 2026 para 2 personas con cocina en el alojamiento (Gemini). Se puede cambiar todo."
 
     /** Los niveles para esa moneda. Vacío = todavía no hay guía para ese país. */
-    fun para(moneda: String): List<Nivel> = if (moneda == "CLP") CHILE else emptyList()
+    fun para(moneda: String): List<Nivel> = when (moneda) { "CLP" -> CHILE; "ARS" -> ARGENTINA; else -> emptyList() }
 }

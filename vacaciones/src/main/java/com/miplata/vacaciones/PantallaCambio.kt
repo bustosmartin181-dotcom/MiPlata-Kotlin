@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
    Las cotizaciones se traen solas y se pueden corregir a mano (lo que te dicen en la casa de cambio). */
 
 /** Lo que suele cobrar de más una casa de cambio de acá sobre el cambio oficial cruzado (estimado). */
-private const val MARGEN_ACA = 0.08
+private const val MARGEN_ACA = com.miplata.kotlin.nucleo.InformeViaje.MARGEN_CASA_ACA
 
 private fun prefs(ctx: Context) = ctx.getSharedPreferences("divisas", Context.MODE_PRIVATE)
 

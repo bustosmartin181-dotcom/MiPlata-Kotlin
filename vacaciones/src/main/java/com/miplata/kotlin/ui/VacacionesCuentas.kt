@@ -32,6 +32,6 @@ internal fun nivelDe(v: Vacaciones): com.miplata.kotlin.nucleo.GuiaGastos.Nivel?
     val c = v.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith("Comida", true) } ?: return null
     val s = v.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith("Salidas", true) } ?: return null
     fun igual(r: com.miplata.kotlin.nucleo.Rubro, x: Double) =
-        if (r.extranjera) Math.abs(r.monto - x) < 1 else v.factorMoneda > 1.0 && Math.abs(r.monto - Math.round(x * v.factorMoneda)) < 2
+        if (r.extranjera || !v.usaOtraMoneda) Math.abs(r.monto - x) < 1 else v.factorMoneda > 1.0 && Math.abs(r.monto - Math.round(x * v.factorMoneda)) < 2
     return guia.firstOrNull { n -> igual(c, n.comida) && igual(s, n.salidas) }
 }
