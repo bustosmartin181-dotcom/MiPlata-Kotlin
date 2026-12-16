@@ -30,7 +30,7 @@ object InformeViaje {
         @param pesosAca cuántos pesos te cobra una casa de cambio de acá por 1 unidad de la moneda de allá (0 = el oficial cruzado + 8%). */
     data class Efectivo(val pesos: Double, val alla: Double, val pesosParaComprarAlla: Double, val porUnidad: Double, val dolares: Double?)
 
-    const val MARGEN_CASA_ACA = 0.08
+    const val MARGEN_CASA_ACA = 0.16   // Mendoza dic 2026: CLP a $1,85 con el oficial a $1,595 (Gemini)
 
     fun efectivo(v: Vacaciones, pesosAca: Double = 0.0): Efectivo? {
         val plan = v.planCarga ?: return null

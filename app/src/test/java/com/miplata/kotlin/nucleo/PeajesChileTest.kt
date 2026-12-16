@@ -16,7 +16,7 @@ class PeajesChileTest {
         assertEquals(listOf("Guardia Vieja", "Panquehue", "Las Vegas", "El Melón", "Pichidangui", "Troncal Sur (Angostura de Gálvez)", "Troncal Norte (Cerrillos Bajos)"), n)
         val l = PeajesRuta.para("Cristo Redentor", -29.9027, -71.2519, n)!!
         assertEquals(7 to 7, PeajesRuta.cantidad(l))
-        assertEquals(19_350.0, PeajesRuta.suma(l, "CLP", false), 1e-9)
+        assertEquals(19_600.0, PeajesRuta.suma(l, "CLP", false), 1e-9)
     }
 
     @Test fun aSantiagoPorLaRuta57SinPanquehue() {

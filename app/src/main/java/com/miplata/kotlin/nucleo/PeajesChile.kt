@@ -68,7 +68,7 @@ object PeajesChile {
     )
 
     /** Panquehue (Ruta 60) es nueva y no está en la capa del MOP: se paga si desde Los Andes seguís hacia la costa o la Ruta 5. */
-    val PANQUEHUE = Plaza("Panquehue", "Ruta 60", -32.80, -70.83, 2_150.0)
+    val PANQUEHUE = Plaza("Panquehue", "Ruta 60", -32.80, -70.83, 2_400.0)  // Gemini, dic 2026
 
     fun buscar(nombre: String): Plaza? = TRONCALES.firstOrNull { it.nombre == nombre } ?: PANQUEHUE.takeIf { it.nombre == nombre }
 

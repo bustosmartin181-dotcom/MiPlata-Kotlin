@@ -68,29 +68,29 @@ class ViajeJsonTest {
         assertTrue(v.peajesDelCamino!!.any { it.nombre == "Panquehue" })
         val json = ViajeJson.paraGemini(v, ViajeJson.Extras(porDolarAlla = 900.0, pesosAca = 1.62))
         assertTrue(json.contains("\"peajes\""))
-        val nuevo = json.replace(Regex("(\"nombre\": \"Panquehue\",[^}]*\"tarifa\": )2150.0"), "$12300")
+        val nuevo = json.replace(Regex("(\"nombre\": \"Panquehue\",[^}]*\"tarifa\": )2400.0"), "$12300")
             .replace("\"monedaAllaPorDolarEnCasaDeCambioAlla\": 900.0", "\"monedaAllaPorDolarEnCasaDeCambioAlla\": 920")
         val r = bien(ViajeJson.importar(v, nuevo, ViajeJson.Extras(900.0, 1.62)))
         assertEquals(2300.0, r.viaje.peajesDelCamino!!.first { it.nombre == "Panquehue" }.monto, 0.0)
         assertEquals(mapOf("Panquehue" to 2300.0), r.viaje.tarifas)
         assertEquals(920.0, r.extras.porDolarAlla, 0.0); assertEquals(1.62, r.extras.pesosAca, 0.0)
-        assertTrue(r.cambios.any { it.startsWith("🛣️ Panquehue: 2.150 → 2.300") })
+        assertTrue(r.cambios.any { it.startsWith("🛣️ Panquehue: 2.400 → 2.300") })
         /* se guarda y se vuelve a leer */
         assertEquals(r.viaje.tarifas, Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to r.viaje.aJson()))).tarifas)
         /* volver al precio de la app borra la corrección */
-        val atras = bien(ViajeJson.importar(r.viaje, ViajeJson.paraGemini(r.viaje).replace("2300.0", "2150")))
+        val atras = bien(ViajeJson.importar(r.viaje, ViajeJson.paraGemini(r.viaje).replace("2300.0", "2400")))
         assertTrue(atras.viaje.tarifas.isEmpty())
     }
 
     @Test fun gemini_corrigeLaGuiaYLaComida() {
         val json = ViajeJson.paraGemini(v)
         assertTrue(json.contains("cocina"))
-        val nuevo = json.replace("\"comidaPorDia\": 48000.0", "\"comidaPorDia\": 30000")
+        val nuevo = json.replace("\"comidaPorDia\": 42000.0", "\"comidaPorDia\": 30000")
             .replace("\"imprevistosPorciento\": 10", "\"imprevistosPorciento\": 5")
         val r = bien(ViajeJson.importar(v, nuevo))
         assertEquals(30000.0, r.viaje.guiaGastos.first { it.nombre == "Normal" }.comida, 0.0)
         assertEquals("CLP", r.viaje.guiaMoneda); assertEquals(5, r.viaje.imprevistos)
-        assertTrue(r.cambios.any { it.contains("Normal, comida por día: 48.000 → 30.000 CLP") })
+        assertTrue(r.cambios.any { it.contains("Normal, comida por día: 42.000 → 30.000 CLP") })
         val leido = Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to r.viaje.aJson())))
         assertEquals(r.viaje.guiaGastos, leido.guiaGastos)
         /* sin corregir, la guía es la de la app */

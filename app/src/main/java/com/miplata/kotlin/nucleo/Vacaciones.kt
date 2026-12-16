@@ -54,7 +54,7 @@ data class Viaje(
         const val KML_DUNA = 18.1
         /** Si no se encuentra el precio oficial de la súper en el camino: súper YPF en Mendoza ($ 2.125 el 28/9/2026,
             Diario Mendoza) redondeado para arriba. Es estimado: se avisa y se puede cambiar. */
-        const val SUPER_ESTIMADA = 2_150.0
+        const val SUPER_ESTIMADA = 2_176.0   // YPF Mendoza, dic 2026 (Gemini)
         const val FUENTE_SUPER = "Puse \$ 2.150 el litro de súper: es lo que costaba la YPF en Mendoza a fines de septiembre 2026 (\$ 2.125), un poco redondeado. Es estimado: cambialo si ves otro precio."
 
         fun desde(o: JsonObject) = Viaje(if (o["medio"].texto() == AVION) AVION else AUTO, o["km"].num(), o["kml"].num(), o["pl"].num(),

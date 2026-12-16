@@ -145,7 +145,7 @@ private fun extrasDe(ctx: Context, v: Vacaciones): ViajeJson.Extras {
     val p = ctx.getSharedPreferences("divisas", Context.MODE_PRIVATE)
     val alla = p.getString("alla_${v.moneda}", null)?.toDoubleOrNull()
         ?: cotizacionesGuardadas(ctx)?.let { runCatching { Divisas.porDolarCasa(v.moneda, it) }.getOrNull() } ?: 0.0
-    val aca = pesosAca(ctx, v.moneda).takeIf { it > 0 } ?: Math.round(v.cambio * 1.08 * 100) / 100.0
+    val aca = pesosAca(ctx, v.moneda).takeIf { it > 0 } ?: Math.round(v.cambio * (1 + com.miplata.kotlin.nucleo.InformeViaje.MARGEN_CASA_ACA) * 100) / 100.0
     return ViajeJson.Extras(alla, aca)
 }
 

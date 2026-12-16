@@ -41,7 +41,7 @@ object PeajesRuta {
     val CRISTO_RUTA5 = listOf(
         LAS_CUEVAS,
         Peaje("Guardia Vieja", "Ruta 60, subiendo a la cordillera", 3_300.0, "CLP", Sentido.VUELTA, -32.90),
-        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_150.0, "CLP", Sentido.AMBOS, -32.80),
+        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_400.0, "CLP", Sentido.AMBOS, -32.80),
         Peaje("Las Vegas", "Ruta 5, Llay Llay", 2_900.0, "CLP", Sentido.AMBOS, -32.84),
         Peaje("El Melón", "Ruta 5, Nogales (túnel El Melón)", 2_900.0, "CLP", Sentido.AMBOS, -32.68),
         Peaje("Pichidangui", "Ruta 5, Los Vilos", 2_900.0, "CLP", Sentido.AMBOS, -32.13),
@@ -54,7 +54,7 @@ object PeajesRuta {
     val CRISTO_VINA = listOf(
         LAS_CUEVAS,
         Peaje("Guardia Vieja", "Ruta 60, subiendo a la cordillera", 3_300.0, "CLP", Sentido.VUELTA, -32.90),
-        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_150.0, "CLP", Sentido.AMBOS, -32.80),
+        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_400.0, "CLP", Sentido.AMBOS, -32.80),
         Peaje("Las Vegas", "Ruta 5, Llay Llay", 2_900.0, "CLP", Sentido.AMBOS, -32.84),
         Peaje("Lateral Quillota Poniente", "Ruta 60, bajando a la costa", 2_850.0, "CLP", Sentido.AMBOS, -32.88),
     )
@@ -128,7 +128,7 @@ object PeajesRuta {
     }
 
     /* ⛽ La bencina en Chile (estimado; se puede cambiar en la app) */
-    const val BENCINA_CL = 1_590.0
-    const val FUENTE_BENCINA = "Bencina 93: promedio de la Región de Coquimbo CLP 1.625 (Mi Radio LS, 24/10/2026), " +
-        "bajó unos CLP 33 el 3/12/2026 (Pauta). Es estimado: cambialo si ves otro precio en el surtidor."
+    const val BENCINA_CL = 1_486.0
+    const val FUENTE_BENCINA = "Bencina 93: promedio zona central / Valparaíso CLP 1.486 (referencia de Gemini, dic 2026; " +
+        "antes Coquimbo CLP 1.625, Mi Radio LS 24/10/2026). Es estimado: cambialo si ves otro precio en el surtidor."
 }

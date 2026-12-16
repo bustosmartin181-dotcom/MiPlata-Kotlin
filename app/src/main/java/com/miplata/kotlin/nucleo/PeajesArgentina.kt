@@ -23,6 +23,7 @@ object PeajesArgentina {
     private const val AUBASA = "Infobae 10/7/2026 + 7% (MDZ 8/10/2026)"
     private const val CBA = "Cadena 3, 7/8/2026"
     private const val MERC = "Letra P, 13/6/2026"
+    private const val GEM = "Referencia de Gemini, dic 2026 (TelePASE / hora pico)"
 
     val PLAZAS = listOf(
         /* Ruta 7 en Mendoza (la de Las Cuevas va aparte, con el Cristo Redentor) */
@@ -67,12 +68,12 @@ object PeajesArgentina {
         Plaza("El Dorado", "Ruta 226, Balcarce", -37.720, -58.400, 1_802.0, CSUR),
         Plaza("La Vasconia", "Ruta 226, Mar del Plata", -37.900, -57.800, 1_802.0, CSUR),
         /* AUBASA: rutas a la Costa */
-        Plaza("Hudson", "Autopista Buenos Aires–La Plata", -34.800, -58.150, 2_500.0, "Cronista oct 2025 (estimado)"),
-        Plaza("Samborombón", "Autovía 2", -35.460, -57.920, 8_508.0, AUBASA),
-        Plaza("Maipú", "Autovía 2", -36.850, -57.890, 8_508.0, AUBASA),
-        Plaza("La Huella", "Ruta 11, costa", -36.470, -57.330, 8_508.0, AUBASA),
-        Plaza("Mar Chiquita", "Ruta 11, costa", -37.740, -57.430, 3_877.0, AUBASA),
-        Plaza("General Madariaga", "Ruta 74", -37.000, -57.150, 3_540.0, AUBASA),
+        Plaza("Hudson", "Autopista Buenos Aires–La Plata", -34.800, -58.150, 2_200.0, GEM),
+        Plaza("Samborombón", "Autovía 2", -35.460, -57.920, 8_600.0, GEM),
+        Plaza("Maipú", "Autovía 2", -36.850, -57.890, 8_600.0, GEM),
+        Plaza("La Huella", "Ruta 11, costa", -36.470, -57.330, 8_600.0, GEM),
+        Plaza("Mar Chiquita", "Ruta 11, costa", -37.740, -57.430, 4_000.0, GEM),
+        Plaza("General Madariaga", "Ruta 74", -37.000, -57.150, 3_600.0, GEM),
         Plaza("Esquina de Crotto", "Ruta 63", -36.230, -57.530, null, "sin tarifa encontrada"),
         /* Caminos de las Sierras (Córdoba) */
         Plaza("Bower", "Ruta 36, Córdoba", -31.580, -64.100, 1_861.0, CBA),
@@ -84,7 +85,7 @@ object PeajesArgentina {
         Plaza("Córdoba–Pilar", "Ruta 9 Sur, Córdoba", -31.620, -63.950, 1_861.0, CBA),
         Plaza("Ruta 19 (Córdoba)", "Ruta 19, Córdoba", -31.420, -63.950, 1_861.0, CBA),
         /* Autovía del Mercosur (Ruta 12/14) */
-        Plaza("Zárate–Brazo Largo", "Ruta 12, puente", -34.060, -59.000, 4_707.0, MERC),
+        Plaza("Zárate–Brazo Largo", "Ruta 12, puente", -34.060, -59.000, 5_867.0, GEM),
         Plaza("Colonia Elía", "Ruta 14, Entre Ríos", -32.670, -58.310, 2_233.0, MERC),
         Plaza("Yeruá", "Ruta 14, Entre Ríos", -31.470, -58.270, 2_233.0, MERC),
         Plaza("Piedritas", "Ruta 14, Corrientes", -29.950, -57.850, 2_233.0, MERC),
