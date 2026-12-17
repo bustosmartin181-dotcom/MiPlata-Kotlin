@@ -166,7 +166,8 @@ private fun DialogoAnotar(a: Anotado?, monedaViaje: String, v: Vacaciones, hoy: 
                 else "Falta la cotización: lo anoto, pero sin pasarlo a pesos.", fontSize = 12.5.sp, color = k.suave)
         } },
         confirmButton = { TextButton(onClick = {
-            if (aNumero(m) > 0) alGuardar(Anotado(n.trim().ifBlank { "Gasto" }, aNumero(m), mon, aNumero(m) * factor, a?.fecha ?: hoy))
+            if (aNumero(m) > 0) alGuardar(Anotado(n.trim().ifBlank { "Gasto" }, aNumero(m), mon, aNumero(m) * factor, a?.fecha ?: hoy,
+                a?.tipo ?: "", a?.litros ?: 0.0, a?.parada ?: ""))
         }) { Text("Guardar") } },
         dismissButton = { Row {
             alQuitar?.let { TextButton(onClick = it) { Text("Quitar", color = k.rojo) } }

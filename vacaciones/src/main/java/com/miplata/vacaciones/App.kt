@@ -132,6 +132,8 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
     /* 💾 se guarda solo con cada cambio */
     LaunchedEffect(v) { datos.guardarViaje(v) }
     var parte by rememberSaveable { mutableStateOf(Parte.PANEL) }
+    var abrirProxima by remember { mutableStateOf(false) }
+    var anotados by remember(v.destino, v.fechaIda, datos.crudo) { mutableStateOf(datos.anotados(v.destino, v.fechaIda)) }
     BackHandler(enabled = parte != Parte.PANEL) { parte = Parte.PANEL }
     val elegirCaptura = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { e.leerCaptura(it) } }
     fun captura() = elegirCaptura.launch("image/*")
@@ -145,13 +147,18 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
             when (p) {
                 Parte.PANEL -> PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = { parte = it },
                     alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") },
-                    alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") })
+                    alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") },
+                    anotados = anotados, alAnotarProxima = { abrirProxima = true; parte = Parte.CAMINO })
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver)
-                Parte.GASTOS -> {
-                    var anotados by remember(e.destino, e.fechaIda) { mutableStateOf(datos.anotados(e.destino, e.fechaIda)) }
-                    PantallaGastos(e, v, anotados, alAnotar = { l -> anotados = l; datos.guardarAnotados(e.destino, e.fechaIda, l) }, alVolver = volver)
+                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> anotados = l; datos.guardarAnotados(e.destino, e.fechaIda, l) }, alVolver = volver)
+                Parte.CAMINO -> {
+                    val prox = abrirProxima
+                    LaunchedEffect(Unit) { abrirProxima = false }
+                    PantallaCamino(v, e.hoy, anotados, alGuardar = { l -> anotados = l; datos.guardarAnotados(v.destino, v.fechaIda, l) },
+                        bolsillo = datos.bolsillo(v.destino, v.fechaIda), alGuardarBolsillo = { datos.guardarBolsillo(v.destino, v.fechaIda, it) },
+                        alVolver = volver, abrirProxima = prox)
                 }
                 Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver)
             }

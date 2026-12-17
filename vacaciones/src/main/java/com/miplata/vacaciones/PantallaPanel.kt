@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miplata.kotlin.nucleo.Divisas
+import com.miplata.kotlin.nucleo.EnElCamino
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.InformeViaje
 import com.miplata.kotlin.nucleo.LinkAlojamiento
@@ -34,11 +35,12 @@ import com.miplata.kotlin.ui.nivelDe
    y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
 
 /** Las partes del viaje. */
-enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA }
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
-                  alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit, alImportar: (Vacaciones) -> Unit = {}) {
+                  alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit, alImportar: (Vacaciones) -> Unit = {},
+                  anotados: List<Anotado> = emptyList(), alAnotarProxima: () -> Unit = {}) {
     val k = LocalColores.current
     var menu by remember { mutableStateOf(false) }
     var borrando by remember { mutableStateOf(false) }
@@ -73,7 +75,15 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
 
     if (e.destino.isBlank()) { SinViaje { ir(Parte.DESTINO) }; return }
 
-    Heroe(e, v) { ir(Parte.DESTINO) }
+    /* 🚗 durante el viaje, arriba de todo va "En el camino" con lo próximo que toca */
+    val dia = EnElCamino.diaDelViaje(v, e.hoy)
+    if (dia != null) {
+        val paradas = remember(v) { EnElCamino.paradas(v) }
+        val hechas = anotados.map { it.parada }.toSet()
+        val proxima = paradas.firstOrNull { it.id !in hechas }
+        TarjetaProxima(v, dia, proxima, aPesosDelViaje(v), todasHechas = paradas.isNotEmpty() && proxima == null,
+            alVerTodo = { ir(Parte.CAMINO) }, alAnotar = alAnotarProxima)
+    } else Heroe(e, v) { ir(Parte.DESTINO) }
     Spacer(Modifier.height(12.dp))
     FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) }
     Spacer(Modifier.height(12.dp))
@@ -113,6 +123,18 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 when { fondo <= 0 -> "¿quién pone cuánto?"; sobra >= 0 -> "te sobra"; else -> "falta juntar" },
                 Modifier.weight(1f).fillMaxHeight(),
                 colorMonto = when { fondo <= 0 -> faltaColor; sobra >= 0 -> k.bien; else -> k.rojo }) { ir(Parte.PLATA) }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    if (dia == null) Caja(relleno = 12.dp, alTocar = { ir(Parte.CAMINO) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🚗", fontSize = 24.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("En el camino", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
+                Text("Para el viaje: anotás lo real y lo comparás con el plan", fontSize = 12.5.sp, color = k.suave)
+            }
+            Text("›", fontSize = 22.sp, color = k.suave)
         }
     }
     Spacer(Modifier.height(12.dp))
