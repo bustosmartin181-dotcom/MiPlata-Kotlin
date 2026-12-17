@@ -44,7 +44,18 @@ data class Fondo(val aportes: List<Aporte> = DE_FABRICA) {
 }
 
 /** Un gasto que ya hicieron allá ("Día 1 · Jumbo, CLP 38.500"). [pesos] = lo que salió en pesos al anotarlo. */
-data class Anotado(val n: String, val monto: Double, val moneda: String, val pesos: Double, val fecha: String)
+data class Anotado(val n: String, val monto: Double, val moneda: String, val pesos: Double, val fecha: String,
+                   /** nafta, peaje, comida, super, salida, otro ("" = se adivina por el nombre). */
+                   val tipo: String = "",
+                   /** Litros cargados (solo nafta). */
+                   val litros: Double = 0.0,
+                   /** La parada del plan que cumple ("usp-ida"…), si es una. Monto 0 = "no hizo falta". */
+                   val parada: String = "") {
+    val tipoReal: String get() = tipo.ifEmpty { com.miplata.kotlin.nucleo.EnElCamino.adivinar(n) }
+}
+
+/** La plata en efectivo con la que salen (por moneda) y lo que cambiaron en el camino. */
+data class Bolsillo(val inicio: Map<String, Double> = emptyMap(), val cambios: List<com.miplata.kotlin.nucleo.EnElCamino.Cambio> = emptyList())
 
 class Datos(ctx: Context) {
     private val archivo = File(ctx.filesDir, "viajes.json")
@@ -86,13 +97,34 @@ class Datos(ctx: Context) {
             val a = e as? JsonObject ?: return@mapNotNull null
             fun t(c: String) = (a[c] as? JsonPrimitive)?.contentOrNull ?: ""
             fun n(c: String) = (a[c] as? JsonPrimitive)?.doubleOrNull ?: 0.0
-            Anotado(t("n"), n("m"), t("mo").ifEmpty { "ARS" }, n("p"), t("f"))
+            Anotado(t("n"), n("m"), t("mo").ifEmpty { "ARS" }, n("p"), t("f"), t("t"), n("l"), t("pa"))
         }
     fun guardarAnotados(destino: String, fechaIda: String, lista: List<Anotado>) = cambiar { o ->
         val todos = (o["gastado"] as? JsonObject) ?: JsonObject(emptyMap())
         val nuevo = JsonArray(lista.map { JsonObject(mapOf("n" to JsonPrimitive(it.n), "m" to JsonPrimitive(it.monto),
-            "mo" to JsonPrimitive(it.moneda), "p" to JsonPrimitive(it.pesos), "f" to JsonPrimitive(it.fecha))) })
+            "mo" to JsonPrimitive(it.moneda), "p" to JsonPrimitive(it.pesos), "f" to JsonPrimitive(it.fecha)) +
+            (if (it.tipo.isNotEmpty()) mapOf("t" to JsonPrimitive(it.tipo)) else emptyMap()) +
+            (if (it.litros > 0) mapOf("l" to JsonPrimitive(it.litros)) else emptyMap()) +
+            (if (it.parada.isNotEmpty()) mapOf("pa" to JsonPrimitive(it.parada)) else emptyMap())) })
         JsonObject(o + ("gastado" to JsonObject(todos + (claveViaje(destino, fechaIda) to nuevo))))
+    }
+
+    /* 👛 La plata en el bolsillo de cada viaje: con cuánto salen y los cambios de moneda que hicieron */
+    fun bolsillo(destino: String, fechaIda: String): Bolsillo {
+        val b = (crudo["bolsillo"] as? JsonObject)?.get(claveViaje(destino, fechaIda)) as? JsonObject ?: return Bolsillo()
+        fun n(o: JsonObject, c: String) = (o[c] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+        fun t(o: JsonObject, c: String) = (o[c] as? JsonPrimitive)?.contentOrNull ?: ""
+        val inicio = (b["i"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }
+        val cambios = (b["c"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let {
+            com.miplata.kotlin.nucleo.EnElCamino.Cambio(t(it, "de"), n(it, "md"), t(it, "a"), n(it, "ma"), t(it, "f")) } }
+        return Bolsillo(inicio, cambios)
+    }
+    fun guardarBolsillo(destino: String, fechaIda: String, b: Bolsillo) = cambiar { o ->
+        val todos = (o["bolsillo"] as? JsonObject) ?: JsonObject(emptyMap())
+        val nuevo = JsonObject(mapOf("i" to JsonObject(b.inicio.mapValues { JsonPrimitive(it.value) }),
+            "c" to JsonArray(b.cambios.map { JsonObject(mapOf("de" to JsonPrimitive(it.de), "md" to JsonPrimitive(it.montoDe),
+                "a" to JsonPrimitive(it.a), "ma" to JsonPrimitive(it.montoA), "f" to JsonPrimitive(it.fecha))) })))
+        JsonObject(o + ("bolsillo" to JsonObject(todos + (claveViaje(destino, fechaIda) to nuevo))))
     }
 
     /** Trae los viajes de Mis cosas (el abierto y los otros) y los pone acá. Lo de Mis cosas no se toca. */
