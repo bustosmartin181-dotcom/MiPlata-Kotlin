@@ -23,6 +23,7 @@ import com.miplata.kotlin.ui.bien
 /* 🧳 Lista para salir: lo que hay que preparar, agrupado y para tildar (idea sacada de GoTripper, adaptada al viaje en auto).
    Arriba, cuánto falta (y si falta algo de la frontera). Cada grupo se pliega tocando su título. */
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambiar: (ListaSalir) -> Unit, alVolver: () -> Unit) {
     val k = LocalColores.current
@@ -34,7 +35,7 @@ fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambia
     var borrarGrupo by remember { mutableStateOf<Int?>(null) }
     var destildar by remember { mutableStateOf(false) }
 
-    Cabecera("Lista para salir", "Tildá a medida que lo preparás · tocá sin soltar para borrar", alVolver)
+    Cabecera("Lista para salir", "Ya viene todo cargado: solo tildá lo que vas preparando", alVolver)
 
     /* 🎯 cuánto falta */
     val frontera = lista.grupos.firstOrNull { it.n == "Frontera" }
@@ -58,31 +59,31 @@ fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambia
         lista.grupos.forEachIndexed { g, grupo ->
             val abierto = abiertos[g] ?: !grupo.completo
             Caja {
-                Row(Modifier.fillMaxWidth().clickable { abiertos[g] = !abierto }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { abiertos[g] = !abierto }, onLongClick = { borrarGrupo = g }),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Etiqueta("${grupo.icono} ${grupo.n}", Modifier.weight(1f))
-                    Text("${grupo.hechos} de ${grupo.total}" + if (abierto) "  ▴" else "  ▾", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold,
+                    Text(if (grupo.completo) "✓ listo" else "${grupo.hechos} de ${grupo.total}", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold,
                         color = if (grupo.completo) k.bien else k.suave)
+                    Text(if (abierto) "  ▴" else "  ▾", fontSize = 12.5.sp, color = k.suave)
                 }
                 if (abierto) {
                     grupo.items.forEachIndexed { i, it ->
                         RenglonTilde(it.t, it.nota, it.hecho, alTocar = { alCambiar(lista.tildar(g, i)) }, alMantener = { borrarItem = g to i })
                     }
-                    Row {
-                        Text("＋ Agregar algo", fontSize = 14.sp, color = k.verde, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).clickable { agregandoEn = g }.padding(vertical = 4.dp))
-                        if (grupo.items.isEmpty()) Text("Borrar grupo", fontSize = 13.sp, color = k.rojo,
-                            modifier = Modifier.clickable { borrarGrupo = g }.padding(vertical = 4.dp))
-                    }
+                    /* opcional y discreto: la lista ya viene completa */
+                    Text("＋ algo tuyo", fontSize = 12.sp, color = k.suave,
+                        modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(8.dp)).clickable { agregandoEn = g }.padding(horizontal = 6.dp, vertical = 2.dp))
                 }
             }
         }
-        BotonPunteado("＋ Nuevo grupo") { grupoNuevo = true }
-        if (frontera != null) Text("Lo de la frontera es orientativo: confirmá los requisitos en Migraciones antes de salir.",
-            fontSize = 12.sp, color = k.suave)
+        if (frontera != null) Text("Lo de la frontera sale de lo que piden ARCA (Aduana), Migraciones, el SAG y Carabineros de Chile (dic 2026). Confirmalo igual unos días antes de salir.",
+            fontSize = 12.sp, color = k.suave, lineHeight = 16.sp)
         Caja(alTocar = { destildar = true }) {
             Text("↺ Destildar todo", fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = k.texto)
             Text("Para el próximo viaje: deja la lista igual pero sin tildes.", fontSize = 12.5.sp, color = k.suave)
         }
+        Text("Tocá sin soltar un renglón o un grupo para sacarlo · ＋ grupo propio", fontSize = 12.sp, color = k.suave,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { grupoNuevo = true }.padding(vertical = 4.dp))
     }
 
     agregandoEn?.let { g ->
@@ -103,7 +104,8 @@ fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambia
     }
     borrarGrupo?.let { g ->
         AlertDialog(onDismissRequest = { borrarGrupo = null }, containerColor = k.tarjeta,
-            title = { Text("¿Borrar el grupo ${lista.grupos.getOrNull(g)?.n ?: ""}?", fontWeight = FontWeight.Bold) },
+            title = { Text("¿Sacar el grupo ${lista.grupos.getOrNull(g)?.n ?: ""}?", fontWeight = FontWeight.Bold) },
+            text = { Text("Se saca con todo lo que tiene adentro. Si después lo querés de vuelta, sumalo como grupo propio.") },
             confirmButton = { TextButton(onClick = { alCambiar(lista.borrarGrupo(g)); borrarGrupo = null }) { Text("Borrar", color = k.rojo) } },
             dismissButton = { TextButton(onClick = { borrarGrupo = null }) { Text("No") } })
     }
