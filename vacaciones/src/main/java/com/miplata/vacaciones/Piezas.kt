@@ -90,11 +90,12 @@ fun VentanaAyuda(titulo: String, texto: String, alCerrar: () -> Unit) {
 /** Un renglón: a la izquierda qué es (y abajo, chiquito, de dónde sale), a la derecha cuánto. */
 @Composable
 fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Color = LocalColores.current.texto,
-         grande: Boolean = false, linea: Boolean = true, alTocar: (() -> Unit)? = null) {
+         grande: Boolean = false, linea: Boolean = true, izquierda: (@Composable () -> Unit)? = null, alTocar: (() -> Unit)? = null) {
     val k = LocalColores.current
     Column {
         Row(Modifier.fillMaxWidth().then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier).padding(vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically) {
+            if (izquierda != null) { izquierda(); Spacer(Modifier.width(10.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(titulo, fontSize = 15.sp, color = k.texto, fontWeight = if (grande) FontWeight.Bold else FontWeight.Normal)
                 detalle?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp) }
@@ -267,5 +268,58 @@ fun Modifier.atardecer(): Modifier = this.background(ATARDECER).drawBehind {
 fun Inicial(nombre: String, color: Color) {
     Box(Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(color), contentAlignment = Alignment.Center) {
         Text(nombre.trim().take(1).uppercase().ifBlank { "?" }, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+    }
+}
+
+/* ---------------- 👫 Viajar de a dos ---------------- */
+
+/** El color de cada persona del viaje: siempre el mismo para el mismo nombre (azul, violeta, verde, rosa…). */
+fun colorDe(nombre: String): Color {
+    val colores = listOf(Color(0xFF3B7BE0), Color(0xFFA24BE0), Color(0xFF12A366), Color(0xFFE8487E), Color(0xFFFF7A45), Color(0xFF0E9AA7))
+    return colores[Math.floorMod(nombre.trim().lowercase().hashCode(), colores.size)]
+}
+
+/** La carita de quien tildó o anotó algo: un circulito de color con su inicial ("M", "Ma"). */
+@Composable
+fun Carita(nombre: String, todos: Collection<String>, tamano: Dp = 24.dp) {
+    Box(Modifier.size(tamano).clip(RoundedCornerShape(50)).background(colorDe(nombre)), contentAlignment = Alignment.Center) {
+        Text(com.miplata.kotlin.nucleo.ViajeCompartido.iniciales(nombre, todos + nombre), color = Color.White,
+            fontWeight = FontWeight.ExtraBold, fontSize = (tamano.value * 0.42f).sp, maxLines = 1)
+    }
+}
+
+/** La carita para poner a la izquierda de un renglón (null si no viajan de a dos o no se sabe quién fue). */
+fun caritaDe(quien: String, s: Sincro?): (@Composable () -> Unit)? =
+    if (s == null || quien.isBlank()) null else { { Carita(quien, s.gente) } }
+
+/** El cartelito de arriba cuando el viaje está compartido: verde "Al día con Mariela" o naranja "Sin señal, 2 esperando". */
+@Composable
+fun CartelCompartido(s: Sincro) {
+    val k = LocalColores.current
+    val esperando = s.pendientes.size
+    val ahora = System.currentTimeMillis()
+    val hace = ((ahora - s.ultimoCambio) / 60_000).toInt()
+    val cuando = when {
+        s.ultimoCambio <= 0L -> ""
+        hace < 1 -> " · último cambio recién"
+        hace < 60 -> " · último cambio hace $hace min"
+        hace < 60 * 24 -> " · último cambio hace ${hace / 60} h"
+        else -> ""
+    }
+    val (fondo, borde, color) = if (s.sinSenal || esperando > 0) Triple(Color(0xFFFFF4E0), Color(0xFFFFD79A), Color(0xFF8A5A00))
+        else Triple(Color(0xFFE6F7EF), Color(0xFFA6E3C6), Color(0xFF0D7A4C))
+    val forma = RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(forma).background(fondo).border(1.dp, borde, forma).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(if (s.sinSenal) "📴" else if (esperando > 0) "⏳" else "🟢", fontSize = 15.sp)
+        Spacer(Modifier.width(8.dp))
+        val quien = s.conQuienes.ifBlank { "" }
+        Text(when {
+            s.sinSenal && esperando > 0 -> "Sin señal. ${if (esperando == 1) "1 cambio esperando" else "$esperando cambios esperando"}: se mandan solos cuando vuelva."
+            s.sinSenal -> "Sin señal. Lo que anotes se manda solo cuando vuelva."
+            esperando > 0 -> "Mandando ${if (esperando == 1) "1 cambio" else "$esperando cambios"}…"
+            quien.isBlank() -> "Compartido · todavía no se sumó nadie"
+            else -> "Al día $quien$cuando"
+        }, fontSize = 13.5.sp, color = color, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
     }
 }

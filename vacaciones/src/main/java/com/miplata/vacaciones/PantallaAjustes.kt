@@ -20,7 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/* ⚙️ 7 · Ajustes: cómo se ve la app (Claro, Oscuro o Auto), la conexión con Mi plata, las claves de la IA y la versión. */
+/* ⚙️ 7 · Ajustes: cómo se ve la app (Claro, Oscuro o Auto), viajar de a dos, la conexión con Mi plata, las claves de la IA y la versión. */
 
 /** El modo de pantalla elegido, guardado en el teléfono. */
 object Pantalla {
@@ -52,6 +52,8 @@ fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
             }
             Text("Auto cambia solo cuando el teléfono pasa a modo oscuro.", fontSize = 12.5.sp, color = k.suave)
         }
+        /* 👫 compartir el viaje con quien viaja con vos */
+        SeccionDeADos(datos, avisar)
         Caja {
             Etiqueta("🔗 Mi plata")
             Fila(if (hayMiPlata) "Conectada" else "No la encontré", if (hayMiPlata) "✓" else "!",

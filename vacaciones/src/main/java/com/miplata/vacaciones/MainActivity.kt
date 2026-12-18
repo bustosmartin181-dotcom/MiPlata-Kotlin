@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         datos = Datos(applicationContext)
+        /* 👫 Viajar de a dos: si el viaje está compartido, escucha los cambios del otro teléfono */
+        Sincro.de(applicationContext, datos).arrancar()
         leerCompartido(intent)
         Pantalla.cargar(applicationContext)
         CotizacionesDelDia.programar(applicationContext)

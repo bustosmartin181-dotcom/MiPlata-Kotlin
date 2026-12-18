@@ -59,7 +59,8 @@ private data class Edicion(val tipo: Tipo, val parada: Parada? = null, val indic
 
 @Composable
 fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuardar: (List<Anotado>) -> Unit,
-                   bolsillo: Bolsillo, alGuardarBolsillo: (Bolsillo) -> Unit, alVolver: () -> Unit, abrirProxima: Boolean = false) {
+                   bolsillo: Bolsillo, alGuardarBolsillo: (Bolsillo) -> Unit, alVolver: () -> Unit, abrirProxima: Boolean = false,
+                   sincro: Sincro? = null) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     val aPesos = aPesosDelViaje(v)
@@ -84,6 +85,8 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
         v.fechaIda.isNotBlank() && v.diasHasta(hoy) != null -> "Arranca el ${Fechas.diaYMes(v.fechaIda)} · ya lo podés mirar"
         else -> "Lo real contra el plan"
     }, alVolver)
+    /* 👫 si viajan de a dos: cómo está la conexión (en la cordillera, "sin señal": se manda solo después) */
+    sincro?.let { CartelCompartido(it) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         /* ---- 🧭 lo que toca ahora ---- */
@@ -120,8 +123,10 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
                 val t = Tipo.de(a.tipoReal) ?: Tipo.OTRO
                 Fila("${t.icono} ${a.n}", if (a.monto > 0) montoMoneda(a.monto, a.moneda) else "no hizo falta",
                     listOfNotNull(Fechas.diaYMes(a.fecha), a.litros.takeIf { it > 0 }?.let { "${litrosTxt(it)} L" },
-                        if (a.moneda != "ARS" && a.monto > 0) "≈ ${dinero(a.pesos)}" else null).joinToString(" · "),
-                    linea = i > 0) { editando = Edicion(t, paradas.firstOrNull { it.id == a.parada }, i) }
+                        if (a.moneda != "ARS" && a.monto > 0) "≈ ${dinero(a.pesos)}" else null,
+                        /* 👫 si viajan de a dos: si ya le llegó al otro */
+                        sincro?.let { s -> if (a.id in s.pendientes) "⏳ esperando señal" else "✓ compartido" }).joinToString(" · "),
+                    linea = i > 0, izquierda = caritaDe(a.quien, sincro)) { editando = Edicion(t, paradas.firstOrNull { it.id == a.parada }, i) }
             }
         }
     }
@@ -330,7 +335,7 @@ private fun DialogoReal(ed: Edicion, a: Anotado?, v: Vacaciones, monedas: List<S
     fun guardar(montoFinal: Double) {
         val nombre = n.trim().ifBlank { p?.titulo ?: tipoElegido.nombre }
         alGuardar(Anotado(nombre, montoFinal, mon, aPesos.de(montoFinal, mon), a?.fecha ?: hoy, tipoElegido.clave,
-            if (esNafta) aNumero(litros) else 0.0, p?.id ?: a?.parada ?: ""))
+            if (esNafta) aNumero(litros) else 0.0, p?.id ?: a?.parada ?: "", a?.id ?: "", a?.quien ?: ""))
     }
 
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,

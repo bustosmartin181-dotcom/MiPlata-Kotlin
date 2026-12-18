@@ -134,6 +134,8 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
     var parte by rememberSaveable { mutableStateOf(Parte.PANEL) }
     var abrirProxima by remember { mutableStateOf(false) }
     var anotados by remember(v.destino, v.fechaIda, datos.crudo) { mutableStateOf(datos.anotados(v.destino, v.fechaIda)) }
+    /* 👫 Viajar de a dos: solo si el viaje está compartido */
+    val sincro = datos.sincro?.takeIf { it.activo }
     BackHandler(enabled = parte != Parte.PANEL) { parte = Parte.PANEL }
     val elegirCaptura = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { e.leerCaptura(it) } }
     fun captura() = elegirCaptura.launch("image/*")
@@ -153,16 +155,16 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver)
-                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> anotados = l; datos.guardarAnotados(e.destino, e.fechaIda, l) }, alVolver = volver)
+                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro)
                 Parte.CAMINO -> {
                     val prox = abrirProxima
                     LaunchedEffect(Unit) { abrirProxima = false }
-                    PantallaCamino(v, e.hoy, anotados, alGuardar = { l -> anotados = l; datos.guardarAnotados(v.destino, v.fechaIda, l) },
+                    PantallaCamino(v, e.hoy, anotados, alGuardar = { l -> datos.guardarAnotados(v.destino, v.fechaIda, l); anotados = datos.anotados(v.destino, v.fechaIda) },
                         bolsillo = datos.bolsillo(v.destino, v.fechaIda), alGuardarBolsillo = { datos.guardarBolsillo(v.destino, v.fechaIda, it) },
-                        alVolver = volver, abrirProxima = prox)
+                        alVolver = volver, abrirProxima = prox, sincro = sincro)
                 }
                 Parte.LISTA -> PantallaLista(datos.lista(v.fuera, e.enAuto, v.moneda), v.diasHasta(e.hoy),
-                    com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(','), alCambiar = { datos.guardarLista(it) }, alVolver = volver)
+                    com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(','), alCambiar = { datos.guardarLista(it) }, alVolver = volver, sincro = sincro)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver)
             }

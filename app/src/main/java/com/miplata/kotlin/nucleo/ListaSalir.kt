@@ -6,7 +6,8 @@ import kotlinx.serialization.json.*
    Se tilda a medida que lo preparan y queda guardada. Es UNA sola lista que se reusa de viaje en viaje:
    "Destildar todo" la deja igual pero sin tildes. La primera vez se arma sola según el viaje (si sale del país, si va en auto). */
 
-data class ItemLista(val t: String, val nota: String = "", val hecho: Boolean = false)
+/** [id] = para compartir la lista con otro teléfono (se pone solo al guardar). [quien] = quién lo tildó (solo si la comparten). */
+data class ItemLista(val t: String, val nota: String = "", val hecho: Boolean = false, val id: String = "", val quien: String = "")
 
 data class GrupoLista(val icono: String, val n: String, val items: List<ItemLista> = emptyList()) {
     val hechos: Int get() = items.count { it.hecho }
@@ -42,7 +43,9 @@ data class ListaSalir(val grupos: List<GrupoLista>) {
         JsonObject(mapOf("i" to JsonPrimitive(g.icono), "n" to JsonPrimitive(g.n), "it" to JsonArray(g.items.map {
             JsonObject(mapOf("t" to JsonPrimitive(it.t)) +
                 (if (it.nota.isNotEmpty()) mapOf("no" to JsonPrimitive(it.nota)) else emptyMap()) +
-                (if (it.hecho) mapOf("h" to JsonPrimitive(true)) else emptyMap()))
+                (if (it.hecho) mapOf("h" to JsonPrimitive(true)) else emptyMap()) +
+                (if (it.id.isNotEmpty()) mapOf("id" to JsonPrimitive(it.id)) else emptyMap()) +
+                (if (it.quien.isNotEmpty()) mapOf("q" to JsonPrimitive(it.quien)) else emptyMap()))
         })))
     })))
 
@@ -102,7 +105,7 @@ data class ListaSalir(val grupos: List<GrupoLista>) {
                 val g = e as? JsonObject ?: return@mapNotNull null
                 GrupoLista(t(g, "i").ifEmpty { "📦" }, t(g, "n"), (g["it"] as? JsonArray).orEmpty().mapNotNull { x ->
                     val it = x as? JsonObject ?: return@mapNotNull null
-                    ItemLista(t(it, "t"), t(it, "no"), (it["h"] as? JsonPrimitive)?.booleanOrNull == true)
+                    ItemLista(t(it, "t"), t(it, "no"), (it["h"] as? JsonPrimitive)?.booleanOrNull == true, t(it, "id"), t(it, "q"))
                 }.filter { it.t.isNotBlank() })
             })
         }
