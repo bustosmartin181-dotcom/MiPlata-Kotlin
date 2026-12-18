@@ -124,6 +124,18 @@ fun PantallaCambio(monedaViaje: String, alAnotar: ((String, Double, String, Doub
                     modifier = Modifier.width(IntrinsicSize.Min).widthIn(min = 60.dp),
                     decorationBox = { campo -> Box { if (monto.isEmpty()) Text(textoMonto(n), fontSize = 34.sp, fontWeight = FontWeight.Black, color = k.suave.copy(alpha = 0.5f)); campo() } })
             }
+            /* 💵 cuántos dólares son (Martin viaja con dólares): lo de allá ÷ lo que te dan por dólar allá; los pesos ÷ oficial */
+            val dolares = when {
+                mon == "USD" -> null
+                alReves -> cot?.oficial?.takeIf { it > 0 }?.let { n / it }
+                else -> porDolarAlla.takeIf { it > 0 }?.let { n / it }
+            }
+            dolares?.let { d ->
+                Text("= US$ ${textoMonto(Math.ceil(d - 1e-9))}", fontSize = 26.sp, fontWeight = FontWeight.Black, color = k.bien,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text(if (alReves) "en dólares, al oficial (${dinero(cot!!.oficial)})" else "en dólares, a ${montoMoneda(porDolarAlla, mon)} por dólar allá",
+                    fontSize = 12.5.sp, color = k.suave, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
             Text("⇅ tocá para escribir en ${if (alReves) m.nombre.lowercase() else "pesos"}", fontSize = 13.sp, color = k.suave, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().clickable { alReves = !alReves; monto = "" }.padding(4.dp))
         }
