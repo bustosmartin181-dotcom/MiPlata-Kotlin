@@ -165,6 +165,7 @@ class Sincro private constructor(private val ctx: Context) {
     /** Deja de compartir en este teléfono. Lo anotado queda acá, tal cual. */
     fun dejar() {
         quitarEscuchas()
+        mano.removeCallbacks(mandarViaje); viajeEnEspera = null
         val uid = auth()?.currentUser?.uid
         if (uid != null) raiz()?.collection("gente")?.document(uid)?.delete()
         prefs.edit().remove("codigo").remove("viajeAplicado").remove("viajeSubido").apply()
