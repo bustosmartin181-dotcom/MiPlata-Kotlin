@@ -146,9 +146,9 @@ object InformeViaje {
         }
 
         appendLine("📝 *A tener en cuenta*")
-        if (v.dolar > 0) appendLine("• Dólares al oficial del banco (${pesos(v.dolar)}), sin el 30%.")
+        if (v.dolar > 0) appendLine("• Dólares al oficial del banco (${pesos(v.dolar)}).")
         if (v.usaOtraMoneda) appendLine(if (v.conTarjeta) "• Los pesos incluyen el 30% de la tarjeta en lo que se paga allá. Pagando con dólares, sale lo de los paréntesis."
-            else "• Calculado pagando allá con dólares propios (sin el 30%).")
+            else "• Calculado pagando allá en efectivo (dólares comprados acá).")
         v.alojamiento?.takeIf { it.monto > 0 && it.moneda.ifEmpty { "ARS" } == "ARS" && !it.extranjera }?.let {
             appendLine("• El alojamiento está en pesos como lo mostró la página: sin impuestos agregados.") }
         if (v.peajesDeLista) appendLine("• Peajes: tarifas de ${PeajesRuta.FECHA_PRECIOS}, pueden subir un poco.")

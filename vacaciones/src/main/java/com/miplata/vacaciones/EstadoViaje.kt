@@ -28,6 +28,9 @@ import com.miplata.kotlin.ui.dinero
 import com.miplata.kotlin.ui.guardarCotizaciones
 import com.miplata.kotlin.ui.jpegDeImagen
 import com.miplata.kotlin.ui.pesosCentavos
+import com.miplata.kotlin.ui.pesosEfectivo
+import com.miplata.kotlin.ui.porDolarAlla
+import com.miplata.kotlin.ui.soloEfectivo
 import com.miplata.kotlin.ui.resumenDe
 import com.miplata.kotlin.ui.textoMonto
 import kotlinx.coroutines.CoroutineScope
@@ -130,6 +133,9 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     val monedasAloj: List<String> get() = listOf("ARS", "USD", moneda).distinct()
     val alojMon: String get() = alojElegida.takeIf { it in monedasAloj } ?: "ARS"
 
+    /** 💵 Solo efectivo (Cambio → interruptor): sin tarjeta y la moneda de allá con dólares comprados acá y cambiados allá. */
+    val efectivo: Boolean get() = soloEfectivo(ctx)
+
     /** El viaje tal como está ahora (se guarda solo cada vez que cambia). */
     fun armar(): Vacaciones {
         val viaje = if (enAuto) Viaje(Viaje.AUTO, kmIda, aDecimal(kml), aNumero(precioLitro), idaYVuelta, aNumero(peajes),
@@ -142,10 +148,14 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
             lugarDestino?.lat ?: 0.0, lugarDestino?.lon ?: 0.0, lugarDesde?.lat ?: 0.0, lugarDesde?.lon ?: 0.0, fechaIda, conMascota,
             horasMax, if (enAuto) horasIda else 0.0, etapas, huecos, aNumero(nochePaso), fuera,
             cadaHoras = cadaHoras, paradas = if (enAuto) descansos else emptyList(),
-            moneda = moneda, cambio = cot?.pesos(moneda)?.takeIf { it > 0 } ?: g.cambio.takeIf { moneda == g.moneda } ?: 0.0,
-            dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta,
+            moneda = moneda, cambio = (if (efectivo) pesosEfectivo(ctx, moneda, cot).takeIf { it > 0 } else null)
+                ?: cot?.pesos(moneda)?.takeIf { it > 0 } ?: g.cambio.takeIf { moneda == g.moneda } ?: 0.0,
+            dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta && !efectivo,
             linkAloj = linkAloj, nombreAloj = nombreAloj, alojLat = alojLat, alojLon = alojLon, alojBuscado = alojBuscado, tarifas = g.tarifas, guia = g.guia, guiaMoneda = g.guiaMoneda)
     }
+
+    /** Cuánto te dan por dólar allá (para decir cuántos dólares llevar). */
+    fun dolarAlla(codigo: String): Double = porDolarAlla(ctx, codigo, cot)
 
     /** Un monto de los gastos de allá pasado a pesos (con el 30% si va con tarjeta). */
     fun enPesos(v: Vacaciones, x: Double) = if (alla) x * v.factorMoneda else x

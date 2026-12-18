@@ -31,7 +31,7 @@ import com.miplata.kotlin.ui.montoMoneda
 import com.miplata.kotlin.ui.textoMonto
 
 /* 🏠 3 · Alojamiento: pegás el link de Airbnb o Booking (o lo compartís desde su app) y se completa solo.
-   Arriba la tarjeta del lugar; abajo el precio con las tres formas de pagarlo. */
+   Arriba la tarjeta del lugar; abajo el precio: en efectivo (dólares a llevar y pesos para comprarlos) o, sin Solo efectivo, con tarjeta / con dólares. */
 
 @Composable
 fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, alVolver: () -> Unit) {
@@ -79,7 +79,18 @@ fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, al
                 val totalMon = noche * e.dias
                 Fila("Precio publicado", montoMoneda(totalMon, mon), "${montoMoneda(noche, mon)} la noche")
                 if (mon == "ARS") Fila("En pesos", dinero(totalMon), "tal cual la página: no le sumo impuestos", linea = false)
-                else {
+                else if (e.efectivo) {
+                    /* 💵 solo efectivo: dólares comprados acá al oficial; si el precio no es en dólares, se cambian allá */
+                    val oficial = e.cot?.oficial ?: v.dolar
+                    val alla = if (mon == "USD") 1.0 else e.dolarAlla(mon)
+                    if (oficial > 0 && alla > 0) {
+                        val dolares = Math.ceil(totalMon / alla - 1e-9)
+                        Fila("💵 Dólares para llevar", montoMoneda(dolares, "USD"),
+                            if (mon == "USD") "lo pagás directo en dólares" else "allá te dan ${montoMoneda(alla, mon)} por dólar")
+                        Fila("Pesos para comprarlos", dinero(dolares * oficial), "en Mendoza, al oficial (${dinero(oficial)} el dólar)",
+                            colorMonto = k.bien, linea = false)
+                    } else Text("⚠️ Falta la cotización para pasarlo a pesos: traela en Cambio.", fontSize = 12.5.sp, color = k.naranja)
+                } else {
                     val conTarj = v.copy(conTarjeta = true).factorDe(mon) * totalMon
                     val sinTarj = v.copy(conTarjeta = false).factorDe(mon) * totalMon
                     if (conTarj > 0) {

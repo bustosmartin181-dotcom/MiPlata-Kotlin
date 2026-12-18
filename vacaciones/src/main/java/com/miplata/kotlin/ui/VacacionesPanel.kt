@@ -71,8 +71,28 @@ internal fun cotizacionVieja(ctx: Context, hoy: String): Boolean {
 }
 
 /** 💵 Solo efectivo: esconde las formas de pagar con tarjeta (viene prendido). */
-internal fun soloEfectivo(ctx: Context): Boolean = prefsDivisas(ctx).getBoolean("solo_efectivo", true)
-internal fun ponerSoloEfectivo(ctx: Context, si: Boolean) = prefsDivisas(ctx).edit().putBoolean("solo_efectivo", si).apply()
+private val efectivoEstado = mutableStateOf<Boolean?>(null)
+/** Se lee como estado de Compose: si se cambia en Cambio, las demás pantallas se redibujan solas. */
+internal fun soloEfectivo(ctx: Context): Boolean =
+    efectivoEstado.value ?: prefsDivisas(ctx).getBoolean("solo_efectivo", true).also { efectivoEstado.value = it }
+internal fun ponerSoloEfectivo(ctx: Context, si: Boolean) {
+    efectivoEstado.value = si
+    prefsDivisas(ctx).edit().putBoolean("solo_efectivo", si).apply()
+}
+
+/** Cuánto te dan por 1 dólar en una casa de cambio de allá: lo que cargaste en Cambio o el mercado −2%. 0 = no se sabe. */
+internal fun porDolarAlla(ctx: Context, codigo: String, cot: Divisas.Cotizaciones?): Double =
+    prefsDivisas(ctx).getString("alla_$codigo", null)?.toDoubleOrNull()?.takeIf { it > 0 }
+        ?: cot?.takeIf { it.tiene(codigo) && it.oficial > 0 }?.let { Divisas.porDolarCasa(codigo, it) } ?: 0.0
+
+/** 💵 Pagando en efectivo: pesos por 1 unidad de la moneda de allá (dólares comprados acá al oficial y cambiados allá). 0 = falta un dato. */
+internal fun pesosEfectivo(ctx: Context, codigo: String, cot: Divisas.Cotizaciones?): Double {
+    val oficial = cot?.oficial ?: 0.0
+    if (oficial <= 0) return 0.0
+    if (codigo == "USD") return oficial
+    val alla = porDolarAlla(ctx, codigo, cot)
+    return if (alla > 0) oficial / alla else 0.0
+}
 
 /** "3.500,50" o "1450" o "1,53": miles con punto solo si hay coma o más de 2 cifras después del punto. */
 internal fun aDecimalPesos(t: String): Double = if (t.contains(',') || Regex("""\.\d{3}(\D|$)""").containsMatchIn(t)) aNumero(t) else aDecimal(t)

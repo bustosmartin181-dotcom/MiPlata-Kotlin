@@ -76,7 +76,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             val total = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) }
             Fila("Total allá", dinero(total), when {
                 !e.alla -> "en pesos"
-                v.cambio > 0 -> "1 ${e.moneda} = ${pesosCentavos(v.factorMoneda)}" + if (e.conTarjeta) " · con tarjeta (+30%)" else " · con dólares"
+                v.cambio > 0 -> "1 ${e.moneda} = ${pesosCentavos(v.factorMoneda)}" + when { e.efectivo -> " · en efectivo"; e.conTarjeta -> " · con tarjeta (+30%)"; else -> " · con dólares" }
                 else -> "⚠️ falta el cambio: traelo en Cambio"
             }, grande = true, linea = false)
         }
@@ -121,7 +121,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0, 5, 10, 15, 20).forEach { p -> Opcion("", "$p%", null, e.imp == p, Modifier.weight(1f)) { e.imp = p } }
             }
-            if (e.moneda != "ARS") {
+            if (e.moneda != "ARS" && !e.efectivo) {
                 Text("¿Cómo pagan allá?", fontSize = 13.sp, color = k.suave)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Opcion("💳", "Tarjeta", "en pesos, +30%", e.conTarjeta, Modifier.weight(1f)) { e.conTarjeta = true }
@@ -164,7 +164,7 @@ private fun DialogoAnotar(a: Anotado?, monedaViaje: String, v: Vacaciones, hoy: 
                     Opcion(d.bandera, c, null, mon == c, Modifier.weight(1f)) { mon = c } }
             }
             CampoMonto(m, { m = it }, "Cuánto", prefijo = Divisas.moneda(mon).simbolo)
-            if (mon != "ARS") Text(if (factor > 0) "≈ ${dinero(aNumero(m) * factor)}" + if (v.conTarjeta) " con la tarjeta (+30%)" else " pagando con dólares"
+            if (mon != "ARS") Text(if (factor > 0) "≈ ${dinero(aNumero(m) * factor)}" + if (v.conTarjeta) " con la tarjeta (+30%)" else " en efectivo"
                 else "Falta la cotización: lo anoto, pero sin pasarlo a pesos.", fontSize = 12.5.sp, color = k.suave)
         } },
         confirmButton = { TextButton(onClick = {
