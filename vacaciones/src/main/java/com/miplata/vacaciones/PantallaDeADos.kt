@@ -21,6 +21,7 @@ import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.nucleo.ViajeCompartido
 import com.miplata.kotlin.ui.LocalColores
+import com.miplata.kotlin.ui.bien
 import kotlinx.coroutines.launch
 
 /* 👫 Ajustes → Viajar de a dos (maqueta aprobada: vacaciones/compartir/maqueta-viajar-de-a-dos.png).
