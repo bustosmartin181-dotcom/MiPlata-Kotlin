@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="actualizacion" path="actualizacion/" />
+    <!-- 📇 Las fotos de los documentos: para la cámara (guardar la foto) y para compartir una -->
+    <files-path name="documentos" path="documentos/" />
 </paths>

@@ -35,12 +35,13 @@ import com.miplata.kotlin.ui.nivelDe
    y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
 
 /** Las partes del viaje. */
-enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO }
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
                   alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit, alImportar: (Vacaciones) -> Unit = {},
-                  anotados: List<Anotado> = emptyList(), alAnotarProxima: () -> Unit = {}) {
+                  anotados: List<Anotado> = emptyList(), alAnotarProxima: () -> Unit = {},
+                  lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0) {
     val k = LocalColores.current
     var menu by remember { mutableStateOf(false) }
     var borrando by remember { mutableStateOf(false) }
@@ -136,6 +137,19 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             }
             Text("›", fontSize = 22.sp, color = k.suave)
         }
+    }
+    /* 🧳 Lista para salir y 📇 Documentos (ideas de GoTripper) */
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+        val l = lista
+        Mosaico("🧳", Color(0xFF8B5CF6), "Lista para salir",
+            when { l == null || l.total == 0 -> "Armala"; l.faltan == 0 -> "¡Lista!"; else -> "${l.hechos} de ${l.total}" },
+            when { l == null || l.total == 0 -> "qué llevar y qué hacer"; l.faltan == 0 -> "no falta nada"; else -> "faltan ${l.faltan}" },
+            Modifier.weight(1f).fillMaxHeight(), colorMonto = if (l != null && l.total > 0 && l.faltan == 0) k.bien else k.texto,
+            listo = l != null && l.total > 0 && l.faltan == 0) { ir(Parte.LISTA) }
+        Mosaico("📇", Color(0xFF0EA5E9), "Documentos", if (cantidadDocumentos > 0) "$cantidadDocumentos" else "Sumalos",
+            if (cantidadDocumentos > 0) "para mostrar sin señal" else "DNI, cédula, seguro…",
+            Modifier.weight(1f).fillMaxHeight(), colorMonto = if (cantidadDocumentos > 0) k.texto else faltaColor) { ir(Parte.DOCUMENTOS) }
     }
     Spacer(Modifier.height(12.dp))
     Compartir(v, e.hoy) { ir(Parte.ALOJAMIENTO) }

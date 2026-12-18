@@ -127,6 +127,12 @@ class Datos(ctx: Context) {
         JsonObject(o + ("bolsillo" to JsonObject(todos + (claveViaje(destino, fechaIda) to nuevo))))
     }
 
+    /* 🧳 La lista para salir (una sola, se reusa de viaje en viaje) y 📇 los documentos (sus fotos van en la carpeta "documentos") */
+    fun lista(fuera: Boolean, enAuto: Boolean, moneda: String) = com.miplata.kotlin.nucleo.ListaSalir.desde(crudo, fuera, enAuto, moneda)
+    fun guardarLista(l: com.miplata.kotlin.nucleo.ListaSalir) = cambiar { JsonObject(it + (com.miplata.kotlin.nucleo.ListaSalir.CLAVE to l.aJson())) }
+    val documentos: List<com.miplata.kotlin.nucleo.Documento> get() = com.miplata.kotlin.nucleo.Documentos.leer(crudo)
+    fun guardarDocumentos(l: List<com.miplata.kotlin.nucleo.Documento>) = cambiar { JsonObject(it + (com.miplata.kotlin.nucleo.Documentos.CLAVE to com.miplata.kotlin.nucleo.Documentos.aJson(l))) }
+
     /** Trae los viajes de Mis cosas (el abierto y los otros) y los pone acá. Lo de Mis cosas no se toca. */
     fun traerViajes(deMiPlata: JsonObject) {
         cambiarYRecargar { o -> JsonObject(o + deMiPlata.filterKeys { it == Vacaciones.CLAVE || it == Vacaciones.CLAVE_OTROS } + ("migrado" to JsonPrimitive(true))) }
