@@ -20,6 +20,8 @@
 
     <application
         android:allowBackup="true"
+        android:fullBackupContent="@xml/respaldo_viejo"
+        android:dataExtractionRules="@xml/respaldo"
         android:networkSecurityConfig="@xml/red_segura"
         android:label="Mis vacaciones"
         android:icon="@mipmap/ic_launcher"

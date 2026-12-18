@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia de Google del teléfono (Android 11 o anterior): va todo menos las fotos de los documentos (DNI, cédula…) -->
+<full-backup-content>
+    <exclude domain="file" path="documentos/" />
+</full-backup-content>

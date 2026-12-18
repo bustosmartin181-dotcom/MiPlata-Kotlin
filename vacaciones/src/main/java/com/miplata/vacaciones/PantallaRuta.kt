@@ -183,7 +183,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 listOf("Documento vigente de todos los que viajan", "Cédula del auto (y autorización si no es tuyo)",
                     "Seguro con cobertura en el otro país (Carta Verde)", "Plata del otro país o una tarjeta que funcione allá")
                     .forEach { Text("☐  $it", fontSize = 14.sp, color = k.texto) }
-                Text("Confirmá los requisitos en Migraciones antes de salir.", fontSize = 12.sp, color = k.suave)
+                Text("Confirmá los requisitos en Migraciones antes de salir. Para tildarlos, usá 🧳 Lista para salir en el panel.", fontSize = 12.sp, color = k.suave)
             }
         }
         Spacer(Modifier.height(4.dp))
