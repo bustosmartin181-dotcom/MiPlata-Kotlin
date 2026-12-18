@@ -8,3 +8,4 @@ captures/
 .kotlin/
 *.keystore
 *.jks
+herramientas/web-viaje/node_modules

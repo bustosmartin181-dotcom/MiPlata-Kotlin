@@ -1,0 +1,9 @@
+{
+  "name": "Nuestro viaje",
+  "short_name": "Nuestro viaje",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f8fb",
+  "theme_color": "#ff7a45",
+  "icons": [{ "src": "icono.png", "sizes": "256x256", "type": "image/png" }]
+}

@@ -60,11 +60,12 @@ fun SeccionDeADos(datos: Datos, avisar: (String) -> Unit) {
             Etiqueta("Código del viaje")
             Text(ViajeCompartido.mostrarCodigo(s.codigo), fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp,
                 color = k.texto, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Text("Que lo escriba en su Mis vacaciones: Ajustes → Viajar de a dos → Tengo un código", fontSize = 12.5.sp, color = k.suave,
+            Text("Mandale el link: lo abre en el navegador, sin instalar nada, y ya puede tildar la lista y anotar gastos.", fontSize = 12.5.sp, color = k.suave,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            BotonWhatsApp("📤 Mandar el código por WhatsApp") {
-                val texto = "Sumate a nuestro viaje en Mis vacaciones 🏖️\nAbrí Ajustes → Viajar de a dos → Tengo un código y escribí: " +
-                    ViajeCompartido.mostrarCodigo(s.codigo)
+            BotonWhatsApp("📤 Mandar el link por WhatsApp") {
+                val texto = "🏖️ Nuestro viaje: tocá el link para ver la lista para salir y anotar lo que gastamos (no hay que instalar nada)\n" +
+                    WEB_VIAJE + "#" + s.codigo + "\n\n(Si tenés Mis vacaciones: Ajustes → Viajar de a dos → Tengo un código: " +
+                    ViajeCompartido.mostrarCodigo(s.codigo) + ")"
                 val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto)
                 runCatching { ctx.startActivity(Intent(i).setPackage("com.whatsapp")) }
                     .onFailure { runCatching { ctx.startActivity(Intent.createChooser(i, "Mandar el código")) } }
@@ -104,7 +105,7 @@ fun SeccionDeADos(datos: Datos, avisar: (String) -> Unit) {
                 esperando = false
                 pidiendo = null
                 if (error != null) avisar(error)
-                else avisar(if (compartir) "👫 Listo: mandale el código" else "👫 Listo: ya están viajando de a dos")
+                else avisar(if (compartir) "👫 Listo: mandale el link" else "👫 Listo: ya están viajando de a dos")
             }
         }
     }

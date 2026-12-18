@@ -48,10 +48,13 @@ class APesos(val pesosPorLocal: Double, val dolar: Double) {
 @Composable
 fun aPesosDelViaje(v: Vacaciones): APesos {
     val ctx = LocalContext.current
-    return remember(v.moneda, v.cambio, v.dolar) {
-        val c = cuentasEfectivo(ctx, v.moneda)
-        APesos(c.pesosAca.takeIf { it > 0 } ?: v.cambio, c.dolar.takeIf { it > 0 } ?: v.dolar)
-    }
+    return remember(v.moneda, v.cambio, v.dolar) { aPesosDe(ctx, v) }
+}
+
+/** Lo mismo, fuera de las pantallas (para los gastos que llegan de la página web sin pasar a pesos). */
+fun aPesosDe(ctx: android.content.Context, v: Vacaciones): APesos {
+    val c = cuentasEfectivo(ctx, v.moneda)
+    return APesos(c.pesosAca.takeIf { it > 0 } ?: v.cambio, c.dolar.takeIf { it > 0 } ?: v.dolar)
 }
 
 /** Lo que se está anotando: un gasto nuevo de un tipo, una parada del plan o uno ya anotado ([indice]). */

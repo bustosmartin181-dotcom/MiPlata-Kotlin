@@ -1,0 +1,10 @@
+{
+  "name": "web-viaje",
+  "private": true,
+  "description": "Página web de Viajar de a dos (docs/viaje). Para rearmar app.js: npm install && npm run armar",
+  "scripts": {
+    "armar": "esbuild app.js --bundle --minify --format=esm --target=es2020 --outfile=../../docs/viaje/app.js"
+  },
+  "dependencies": { "firebase": "13.5.1" },
+  "devDependencies": { "esbuild": "*" }
+}
