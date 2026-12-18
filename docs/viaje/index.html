@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f8fb">
+<title>Nuestro viaje · Mis vacaciones</title>
+<link rel="icon" href="icono.png">
+<link rel="apple-touch-icon" href="icono.png">
+<link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--fondo:#f7f8fb;--tarjeta:#fff;--linea:#e3e7ee;--texto:#1b2230;--suave:#6b7486;--campo:#f0f2f7;--verde:#12a366;--rosa:#e8487e}
+@media (prefers-color-scheme:dark){:root{--fondo:#12151c;--tarjeta:#1c212b;--linea:#2c3240;--texto:#eef1f6;--suave:#9aa3b5;--campo:#262c38}}
+body{background:var(--fondo);color:var(--texto);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;min-height:100vh}
+#app{max-width:520px;margin:0 auto;padding:14px 16px 40px}
+.pan{border-radius:22px;padding:16px;color:#fff;background:linear-gradient(135deg,#ff9a3c,#ff5e62 45%,#c2409a 75%,#6a3fd1);margin-bottom:10px;box-shadow:0 8px 20px rgba(232,72,126,.25)}
+.pan .t{font-size:12px;font-weight:800;letter-spacing:1px;opacity:.92}.pan .g{font-size:26px;font-weight:900;margin:4px 0 4px}.pan .s{font-size:14px;opacity:.95}
+.cartel{border-radius:14px;padding:10px 12px;font-size:13.5px;display:flex;gap:8px;align-items:center;margin-bottom:10px;line-height:1.3}
+.cartel.ver{background:#e6f7ef;border:1px solid #a6e3c6;color:#0d7a4c}.cartel.nar{background:#fff4e0;border:1px solid #ffd79a;color:#8a5a00}
+.tabs{display:flex;background:var(--campo);border-radius:16px;padding:4px;margin-bottom:10px;position:sticky;top:6px;z-index:5}
+.tabs button{flex:1;border:0;background:none;padding:11px 6px;border-radius:12px;font-weight:700;font-size:14.5px;color:var(--suave);font-family:inherit}
+.tabs button.on{background:linear-gradient(135deg,#ff7a45,#e8487e);color:#fff;box-shadow:0 4px 12px rgba(232,72,126,.3)}
+.card{background:var(--tarjeta);border-radius:20px;padding:14px;border:1px solid var(--linea);margin-bottom:10px}
+.lab{font-size:12px;font-weight:800;letter-spacing:1px;color:var(--suave);margin-bottom:8px}
+.prog{background:var(--tarjeta);border:1px solid var(--linea);border-radius:20px;padding:14px;margin-bottom:10px}.prog b{font-size:19px}
+.bar{height:10px;border-radius:5px;background:var(--campo);margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--verde);border-radius:5px;transition:width .3s}
+.gtit{display:flex;justify-content:space-between;font-size:12px;font-weight:800;letter-spacing:1px;color:var(--suave);cursor:pointer;padding:2px 0 6px}
+.verde{color:var(--verde)}.suave{color:var(--suave)}
+.it{display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--linea);cursor:pointer;user-select:none}.it:last-of-type{border-bottom:0}
+.ck{width:26px;height:26px;border-radius:7px;border:2px solid var(--linea);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:15px;transition:all .15s}
+.hecho .ck{background:var(--verde);border-color:var(--verde)}
+.tx{flex:1;min-width:0}.tx small{display:block;color:var(--suave);font-size:12.5px;line-height:1.3;margin-top:1px}
+.hecho .tx{color:var(--suave);text-decoration:line-through}.hecho .tx small{text-decoration:none}
+.av{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#fff;flex:none}.av.ch{width:24px;height:24px;font-size:10.5px}
+.mas{text-align:right;font-size:12.5px;color:var(--suave);padding:6px 2px 0;cursor:pointer}
+.tipos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tipo{background:var(--campo);border:0;border-radius:16px;padding:12px 4px;font-size:13.5px;font-weight:700;color:var(--texto);font-family:inherit}.tipo b{display:block;font-size:28px;margin-bottom:2px}
+.tipo:active{transform:scale(.96)}
+.ren{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--linea);cursor:pointer}.ren:last-child{border:0}.ren>b{white-space:nowrap;font-size:15.5px}
+.bols{display:flex;gap:8px;flex-wrap:wrap}.bols div{flex:1;min-width:110px;background:var(--campo);border-radius:14px;padding:10px;text-align:center;font-size:12px;color:var(--suave);font-weight:700}.bols b{display:block;font-size:17px;color:var(--texto)}
+.vacio{text-align:center;color:var(--suave);padding:30px 10px}.vacio.chico{padding:12px 4px;text-align:left}
+.pie{text-align:center;color:var(--suave);font-size:12.5px;margin-top:16px}.pie a{color:var(--suave)}
+input{width:100%;border:1px solid var(--linea);background:var(--campo);color:var(--texto);border-radius:14px;padding:13px 14px;font-size:16px;font-family:inherit;margin-bottom:10px;outline:none}
+input:focus{border-color:var(--rosa)}input.grande{font-size:32px;font-weight:900;text-align:right}
+.fuerte{width:100%;border:0;border-radius:16px;padding:15px;font-weight:900;font-size:17px;color:#fff;background:linear-gradient(135deg,#ff7a45,#e8487e);font-family:inherit;margin-top:4px}
+p.suave{font-size:13.5px;margin-bottom:10px}
+.fondo{position:fixed;inset:0;background:rgba(10,12,18,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center;animation:ap .15s}
+.hoja{background:var(--tarjeta);width:100%;max-width:520px;border-radius:26px 26px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:sube .2s}
+.htit{font-size:20px;font-weight:800;margin-bottom:12px}
+.mons{display:flex;gap:8px;margin-bottom:10px}.mons button{flex:1;border:1px solid var(--linea);background:var(--campo);color:var(--texto);border-radius:12px;padding:10px 4px;font-weight:700;font-family:inherit;font-size:14px}
+.mons button.on{border:2px solid var(--rosa);background:#fff2f6;color:#c2185b}
+.hfila{display:flex;justify-content:space-between;margin-top:8px}.hfila button{border:0;background:none;font-weight:700;font-size:15px;padding:10px;font-family:inherit}.hfila .rojo{color:#d6336c}.hfila .suave{margin-left:auto}
+#aviso{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#1b2230;color:#fff;padding:11px 16px;border-radius:14px;font-size:14px;opacity:0;transition:all .2s;z-index:30;pointer-events:none;max-width:90vw;text-align:center}
+#aviso.on{opacity:1;transform:translate(-50%,0)}
+@keyframes ap{from{opacity:0}}@keyframes sube{from{transform:translateY(40%)}}
+</style>
+</head>
+<body>
+<div id="app"><div class="vacio">Abriendo el viaje…</div></div>
+<div id="aviso"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

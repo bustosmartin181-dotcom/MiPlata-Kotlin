@@ -41,7 +41,8 @@ import kotlin.coroutines.resumeWithException
 
    Sin señal (la cordillera): todo se guarda igual en el teléfono y Firebase lo deja en cola; apenas hay señal lo manda solo.
    En Firebase queda así:  viajes/{código}/lista/{id}, /gastos/{id}, /estado/viaje, /estado/bolsillo y /gente/{usuario}.
-   Cada registro guarda su contenido como texto JSON en "j" (el mismo formato que viajes.json). */
+   Cada registro guarda su contenido como texto JSON en "j" (el mismo formato que viajes.json).
+   También se puede sumar alguien SIN la app, desde la página web docs/viaje (WEB_VIAJE + "#" + código): lee y escribe lo mismo. */
 
 /** Los datos del proyecto de Firebase (de google-services.json). Vacíos = la app todavía no está conectada. */
 object ConfigFirebase {
@@ -55,6 +56,9 @@ object ConfigFirebase {
 private suspend fun <T> Task<T>.esperar(): T = suspendCancellableCoroutine { c ->
     addOnCompleteListener { t -> if (t.isSuccessful) c.resume(t.result) else c.resumeWithException(t.exception ?: Exception("Falló")) }
 }
+
+/** La página web para quien no tiene la app (Mariela abre el link y listo). El código va después del #. */
+const val WEB_VIAJE = "https://bustosmartin181-dotcom.github.io/MiPlata-Kotlin/viaje/"
 
 class Sincro private constructor(private val ctx: Context) {
     /** Los datos del teléfono (la pantalla los vuelve a crear al girar: siempre se usa el último). */
@@ -276,7 +280,10 @@ class Sincro private constructor(private val ctx: Context) {
         if (s.metadata.isFromCache && s.isEmpty) return
         val v = Vacaciones.desde(datos.crudo)
         if (v.destino.isBlank()) return
+        val aPesos by lazy { aPesosDe(ctx, v) }
         val lista = registros(s).map { (id, o) -> Anotado.desde(o).copy(id = id) }.sortedBy { it.id }
+            /* lo anotado en la página web sin cotización: se pasa a pesos acá, con las cotizaciones de este teléfono */
+            .map { a -> if (a.pesos <= 0 && a.monto > 0 && a.moneda != "ARS") a.copy(pesos = aPesos.de(a.monto, a.moneda)) else a }
         if (lista != datos.anotados(v.destino, v.fechaIda)) { datos.ponerAnotados(v.destino, v.fechaIda, lista); huboCambio() }
     }
 
