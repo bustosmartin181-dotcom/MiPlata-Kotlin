@@ -285,7 +285,7 @@ private fun PlanContraReal(v: Vacaciones, anotados: List<Anotado>) {
     val totalPlan = v.copy(conTarjeta = false).total
     val gastado = reales.sumOf { it.second }
     Caja {
-        Etiqueta("📊 Plan vs. real", ayuda = "El plan es lo que calculó la app pagando todo en efectivo (sin el 30% de la tarjeta).\n\n" +
+        Etiqueta("📊 Plan vs. real", ayuda = "El plan es lo que calculó la app pagando todo en efectivo.\n\n" +
             "Lo real es lo que fuiste anotando, pasado a pesos: los pesos chilenos al precio de la casa de cambio de acá y los dólares al oficial.\n\n" +
             "El súper se cuenta junto con la comida. El total del plan incluye los imprevistos.")
         rubros.forEachIndexed { i, r ->

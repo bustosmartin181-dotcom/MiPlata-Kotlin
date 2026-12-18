@@ -102,7 +102,7 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
         if (v.usaOtraMoneda && usd != null && usd > 0) Caja {
             Etiqueta("💵 Dólares para comprar")
             Text(dolaresTxt(usd), fontSize = 28.sp, fontWeight = FontWeight.Black, color = k.bien)
-            Text("Para lo que se paga allá (alojamiento, bencina, peajes, comida y salidas). Comprándolos en el banco no pagás el 30%.",
+            Text("Para lo que se paga allá (alojamiento, bencina, peajes, comida y salidas). Los comprás acá al oficial y allá los cambiás por la moneda de allá.",
                 fontSize = 12.5.sp, color = k.suave)
         }
         Text("Esta plata vive solo en Mis vacaciones: en Mi plata tus cuentas quedan como están.", fontSize = 12.sp, color = k.suave)

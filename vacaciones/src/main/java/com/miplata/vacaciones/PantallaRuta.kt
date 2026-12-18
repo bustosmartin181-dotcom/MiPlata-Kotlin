@@ -165,7 +165,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                             colorMonto = if (p.sinPrecio) k.naranja else k.texto)
                     }
                     val clp = PeajesRuta.suma(lista, "CLP", iyv)
-                    if (clp > 0) Text("💵 Llevá ${montoMoneda(clp, "CLP")} en efectivo, mejor en billetes chicos. Los paso a pesos al oficial, sin el 30%.",
+                    if (clp > 0) Text("💵 Llevá ${montoMoneda(clp, "CLP")} en efectivo, mejor en billetes chicos. " + if (e.efectivo) "Los paso a pesos como dólares comprados acá y cambiados allá." else "Los paso a pesos al oficial, sin el 30%.",
                         fontSize = 12.5.sp, color = k.texto)
                     if (clp > 0 && v.cambio <= 0) Text("⚠️ Falta el cambio del peso chileno: traelo en Cambio. Hasta entonces los peajes de allá no se suman.", fontSize = 12.5.sp, color = k.naranja)
                     if (lista.any { it.moneda == "ARS" }) Text("🇦🇷 " + PeajesArgentina.FUENTE, fontSize = 11.sp, color = k.suave)
@@ -181,7 +181,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
             }
             if (e.fuera) Desplegable("🛂 Para cruzar la frontera") {
                 listOf("Documento vigente de todos los que viajan", "Cédula del auto (y autorización si no es tuyo)",
-                    "Seguro con cobertura en el otro país (Carta Verde)", "Plata del otro país o una tarjeta que funcione allá")
+                    "Seguro con cobertura en el otro país (Carta Verde)", if (e.efectivo) "Efectivo: dólares o plata del otro país" else "Plata del otro país o una tarjeta que funcione allá")
                     .forEach { Text("☐  $it", fontSize = 14.sp, color = k.texto) }
                 Text("Confirmá los requisitos en Migraciones antes de salir. Para tildarlos, usá 🧳 Lista para salir en el panel.", fontSize = 12.sp, color = k.suave)
             }

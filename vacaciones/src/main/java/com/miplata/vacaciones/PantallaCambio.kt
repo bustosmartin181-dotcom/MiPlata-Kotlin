@@ -129,7 +129,7 @@ fun PantallaCambio(monedaViaje: String, alAnotar: ((String, Double, String, Doub
         }
 
         if (formas.isNotEmpty()) Caja {
-            Etiqueta(if (alReves) "Te alcanza para" else "Te sale en pesos", ayuda = "Lo mismo que cuesta allá, pagado de distintas formas.\n\n💳 Tarjeta en dólares: pagás el resumen con dólares que ya tenés, sin el 30%.\n💵 Efectivo: dólares del banco cambiados en una casa de cambio de allá.\n🏦 Comprados acá: la moneda de allá comprada en una casa de cambio de Mendoza con pesos.\n💳 Tarjeta en pesos: dólar oficial + 30% de percepción.\n\nEn verde la más barata, en rojo la más cara. Las cuentas salen de las cotizaciones de abajo.")
+            Etiqueta(if (alReves) "Te alcanza para" else "Te sale en pesos", ayuda = "Lo mismo que cuesta allá, pagado de distintas formas.\n\n" + (if (efectivo) "" else "💳 Tarjeta en dólares: pagás el resumen con dólares que ya tenés, sin el 30%.\n") + "💵 Efectivo: dólares del banco cambiados en una casa de cambio de allá.\n🏦 Comprados acá: la moneda de allá comprada en una casa de cambio de Mendoza con pesos.\n" + (if (efectivo) "" else "💳 Tarjeta en pesos: dólar oficial + 30% de percepción.\n") + "\nEn verde la más barata, en rojo la más cara. Las cuentas salen de las cotizaciones de abajo.")
             formas.forEachIndexed { i, f ->
                 Fila(f.titulo, resultado(f.ppu), f.nota, linea = i < formas.lastIndex,
                     colorMonto = when { f == mejor && formas.size > 1 -> k.bien; f.cara -> k.rojo; else -> k.texto })
