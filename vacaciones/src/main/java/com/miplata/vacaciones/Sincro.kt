@@ -46,8 +46,8 @@ import kotlin.coroutines.resumeWithException
 /** Los datos del proyecto de Firebase (de google-services.json). Vacíos = la app todavía no está conectada. */
 object ConfigFirebase {
     const val CLAVE_API = ""
-    const val ID_APP = ""
-    const val PROYECTO = ""
+    const val ID_APP = "1:363201645915:android:94447463f012fd2bf0de7e"
+    const val PROYECTO = "mis-vacaciones-c570e"
     val listo: Boolean get() = CLAVE_API.isNotBlank() && ID_APP.isNotBlank() && PROYECTO.isNotBlank()
 }
 
