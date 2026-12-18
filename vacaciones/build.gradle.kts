@@ -85,4 +85,9 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // 🔄 Cotizaciones una vez por día con wifi, en segundo plano
     implementation("androidx.work:work-runtime:2.12.0")
+    // 👫 Viajar de a dos: Firebase gratis (plan Spark). Firestore guarda en el teléfono y manda solo cuando hay señal.
+    // BoM 35.3.0 (9/12/2026, firebase.google.com/support/release-notes/android): firestore 27.3.0, auth 25.0.0, minSdk 24.
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-auth")
 }

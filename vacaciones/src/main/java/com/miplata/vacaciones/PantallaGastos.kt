@@ -28,7 +28,8 @@ import com.miplata.kotlin.ui.pesosCentavos
    comida y salidas por día. Después, en qué se va, lo que ya gastaron y, para el que quiere, los montos a mano. */
 
 @Composable
-fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAnotar: (List<Anotado>) -> Unit, alVolver: () -> Unit) {
+fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAnotar: (List<Anotado>) -> Unit, alVolver: () -> Unit,
+                   sincro: Sincro? = null) {
     val k = LocalColores.current
     val guia = v.guiaGastos.takeIf { v.moneda == e.moneda } ?: GuiaGastos.para(e.moneda)
     val elegido = nivelDe(v)
@@ -85,7 +86,8 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             Etiqueta("Lo que ya gastaron")
             if (anotados.isEmpty()) Text("Cuando estén allá, anotá lo que van gastando y fijate cuánto les queda.", fontSize = 13.sp, color = k.suave)
             anotados.forEachIndexed { i, a ->
-                Fila("${Fechas.diaYMes(a.fecha)} · ${a.n}", dinero(a.pesos), if (a.moneda != "ARS") montoMoneda(a.monto, a.moneda) else null) { anotando = i }
+                Fila("${Fechas.diaYMes(a.fecha)} · ${a.n}", dinero(a.pesos), if (a.moneda != "ARS") montoMoneda(a.monto, a.moneda) else null,
+                    izquierda = caritaDe(a.quien, sincro)) { anotando = i }
             }
             if (anotados.isNotEmpty()) {
                 val gastado = anotados.sumOf { it.pesos }
@@ -167,7 +169,7 @@ private fun DialogoAnotar(a: Anotado?, monedaViaje: String, v: Vacaciones, hoy: 
         } },
         confirmButton = { TextButton(onClick = {
             if (aNumero(m) > 0) alGuardar(Anotado(n.trim().ifBlank { "Gasto" }, aNumero(m), mon, aNumero(m) * factor, a?.fecha ?: hoy,
-                a?.tipo ?: "", a?.litros ?: 0.0, a?.parada ?: ""))
+                a?.tipo ?: "", a?.litros ?: 0.0, a?.parada ?: "", a?.id ?: "", a?.quien ?: ""))
         }) { Text("Guardar") } },
         dismissButton = { Row {
             alQuitar?.let { TextButton(onClick = it) { Text("Quitar", color = k.rojo) } }

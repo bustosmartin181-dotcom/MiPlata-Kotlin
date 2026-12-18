@@ -25,7 +25,8 @@ import com.miplata.kotlin.ui.bien
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambiar: (ListaSalir) -> Unit, alVolver: () -> Unit) {
+fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambiar: (ListaSalir) -> Unit, alVolver: () -> Unit,
+                  sincro: Sincro? = null) {
     val k = LocalColores.current
     /* los grupos completos arrancan plegados, para no marearse */
     val abiertos = remember { mutableStateMapOf<Int, Boolean>() }
@@ -36,6 +37,8 @@ fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambia
     var destildar by remember { mutableStateOf(false) }
 
     Cabecera("Lista para salir", "Ya viene todo cargado: solo tildá lo que vas preparando", alVolver)
+    /* 👫 si la comparten: cómo está la conexión con el otro teléfono */
+    sincro?.let { CartelCompartido(it) }
 
     /* 🎯 cuánto falta */
     val frontera = lista.grupos.firstOrNull { it.n == "Frontera" }
@@ -68,7 +71,7 @@ fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambia
                 }
                 if (abierto) {
                     grupo.items.forEachIndexed { i, it ->
-                        RenglonTilde(it.t, it.nota, it.hecho, alTocar = { alCambiar(lista.tildar(g, i)) }, alMantener = { borrarItem = g to i })
+                        RenglonTilde(it.t, it.nota, it.hecho, it.quien.takeIf { sincro != null } ?: "", sincro?.gente.orEmpty(), alTocar = { alCambiar(lista.tildar(g, i)) }, alMantener = { borrarItem = g to i })
                     }
                     /* opcional y discreto: la lista ya viene completa */
                     Text("＋ algo tuyo", fontSize = 12.sp, color = k.suave,
@@ -119,7 +122,7 @@ fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambia
 /** Un renglón con su cuadradito: verde y tachado cuando está hecho. Tocar = tildar; mantener = borrar. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RenglonTilde(texto: String, nota: String, hecho: Boolean, alTocar: () -> Unit, alMantener: () -> Unit) {
+private fun RenglonTilde(texto: String, nota: String, hecho: Boolean, quien: String, gente: List<String>, alTocar: () -> Unit, alMantener: () -> Unit) {
     val k = LocalColores.current
     val forma = RoundedCornerShape(7.dp)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = alTocar, onLongClick = alMantener)
@@ -134,6 +137,8 @@ private fun RenglonTilde(texto: String, nota: String, hecho: Boolean, alTocar: (
                 textDecoration = if (hecho) TextDecoration.LineThrough else null)
             if (nota.isNotBlank() && !hecho) Text(nota, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
         }
+        /* 👫 quién lo tildó */
+        if (hecho && quien.isNotBlank()) { Spacer(Modifier.width(8.dp)); Carita(quien, gente) }
     }
 }
 

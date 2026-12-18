@@ -50,8 +50,37 @@ data class Anotado(val n: String, val monto: Double, val moneda: String, val pes
                    /** Litros cargados (solo nafta). */
                    val litros: Double = 0.0,
                    /** La parada del plan que cumple ("usp-ida"…), si es una. Monto 0 = "no hizo falta". */
-                   val parada: String = "") {
+                   val parada: String = "",
+                   /** Para compartir el viaje: [id] se pone solo al guardar; [quien] = quién lo anotó. */
+                   val id: String = "", val quien: String = "") {
     val tipoReal: String get() = tipo.ifEmpty { com.miplata.kotlin.nucleo.EnElCamino.adivinar(n) }
+
+    fun aJson(): JsonObject = JsonObject(mapOf("n" to JsonPrimitive(n), "m" to JsonPrimitive(monto),
+        "mo" to JsonPrimitive(moneda), "p" to JsonPrimitive(pesos), "f" to JsonPrimitive(fecha)) +
+        (if (tipo.isNotEmpty()) mapOf("t" to JsonPrimitive(tipo)) else emptyMap()) +
+        (if (litros > 0) mapOf("l" to JsonPrimitive(litros)) else emptyMap()) +
+        (if (parada.isNotEmpty()) mapOf("pa" to JsonPrimitive(parada)) else emptyMap()) +
+        (if (id.isNotEmpty()) mapOf("id" to JsonPrimitive(id)) else emptyMap()) +
+        (if (quien.isNotEmpty()) mapOf("q" to JsonPrimitive(quien)) else emptyMap()))
+
+    companion object {
+        fun desde(a: JsonObject): Anotado {
+            fun t(c: String) = (a[c] as? JsonPrimitive)?.contentOrNull ?: ""
+            fun n(c: String) = (a[c] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+            return Anotado(t("n"), n("m"), t("mo").ifEmpty { "ARS" }, n("p"), t("f"), t("t"), n("l"), t("pa"), t("id"), t("q"))
+        }
+    }
+}
+
+/** Los gastos con id (los que no tienen reciben uno, en orden) y con el nombre de quien anotó los nuevos. */
+fun conIdsYQuien(viejos: List<Anotado>, nuevos: List<Anotado>, yo: String): List<Anotado> {
+    val ids = com.miplata.kotlin.nucleo.ViajeCompartido.idsEnOrden(nuevos.count { it.id.isEmpty() })
+    var i = 0
+    val antes = viejos.map { it.id }.toSet()
+    return nuevos.map { a ->
+        val conId = if (a.id.isEmpty()) a.copy(id = ids[i++]) else a
+        if (conId.quien.isEmpty() && conId.id !in antes) conId.copy(quien = yo) else conId
+    }
 }
 
 /** La plata en efectivo con la que salen (por moneda) y lo que cambiaron en el camino. */
@@ -83,7 +112,14 @@ class Datos(ctx: Context) {
         crudo = nuevo
     }
 
-    fun guardarViaje(v: Vacaciones) = cambiar { JsonObject(it + (Vacaciones.CLAVE to v.aJson())) }
+    fun guardarViaje(v: Vacaciones) {
+        val j = v.aJson()
+        cambiar { JsonObject(it + (Vacaciones.CLAVE to j)) }
+        sincro?.takeIf { it.activo }?.subirViaje(j)
+    }
+
+    /** 👫 Viajar de a dos: la conexión con el otro teléfono (null = la app todavía no la armó). */
+    var sincro: Sincro? = null
     fun cambiarDeViaje(actual: Vacaciones, elegido: Int?) { cambiar { JsonObject(it + Vacaciones.cambiar(it, actual, elegido)) }; vuelta++ }
     fun borrarViaje() { cambiar { JsonObject(it + Vacaciones.borrar(it)) }; vuelta++ }
     fun guardarFondo(f: Fondo) = cambiar { JsonObject(it + (Fondo.CLAVE to f.aJson())) }
@@ -94,24 +130,27 @@ class Datos(ctx: Context) {
     private fun claveViaje(destino: String, fechaIda: String) = destino.trim().lowercase() + "|" + fechaIda
     fun anotados(destino: String, fechaIda: String): List<Anotado> =
         ((crudo["gastado"] as? JsonObject)?.get(claveViaje(destino, fechaIda)) as? JsonArray).orEmpty().mapNotNull { e ->
-            val a = e as? JsonObject ?: return@mapNotNull null
-            fun t(c: String) = (a[c] as? JsonPrimitive)?.contentOrNull ?: ""
-            fun n(c: String) = (a[c] as? JsonPrimitive)?.doubleOrNull ?: 0.0
-            Anotado(t("n"), n("m"), t("mo").ifEmpty { "ARS" }, n("p"), t("f"), t("t"), n("l"), t("pa"))
+            (e as? JsonObject)?.let { Anotado.desde(it) }
         }
-    fun guardarAnotados(destino: String, fechaIda: String, lista: List<Anotado>) = cambiar { o ->
+    /** Guarda lo anotado. Si el viaje está compartido, le pone id y nombre a lo nuevo y se lo manda al otro teléfono. */
+    fun guardarAnotados(destino: String, fechaIda: String, lista: List<Anotado>) {
+        val viejos = anotados(destino, fechaIda)
+        val s = sincro?.takeIf { it.activo }
+        val nuevos = if (s != null) conIdsYQuien(viejos, lista, s.yo) else lista
+        ponerAnotados(destino, fechaIda, nuevos)
+        s?.subirGastos(viejos, nuevos)
+    }
+    /** Solo guarda en el teléfono (lo que llega del otro teléfono, o al preparar para compartir). */
+    fun ponerAnotados(destino: String, fechaIda: String, lista: List<Anotado>) = cambiar { o ->
         val todos = (o["gastado"] as? JsonObject) ?: JsonObject(emptyMap())
-        val nuevo = JsonArray(lista.map { JsonObject(mapOf("n" to JsonPrimitive(it.n), "m" to JsonPrimitive(it.monto),
-            "mo" to JsonPrimitive(it.moneda), "p" to JsonPrimitive(it.pesos), "f" to JsonPrimitive(it.fecha)) +
-            (if (it.tipo.isNotEmpty()) mapOf("t" to JsonPrimitive(it.tipo)) else emptyMap()) +
-            (if (it.litros > 0) mapOf("l" to JsonPrimitive(it.litros)) else emptyMap()) +
-            (if (it.parada.isNotEmpty()) mapOf("pa" to JsonPrimitive(it.parada)) else emptyMap())) })
-        JsonObject(o + ("gastado" to JsonObject(todos + (claveViaje(destino, fechaIda) to nuevo))))
+        JsonObject(o + ("gastado" to JsonObject(todos + (claveViaje(destino, fechaIda) to JsonArray(lista.map { it.aJson() })))))
     }
 
     /* 👛 La plata en el bolsillo de cada viaje: con cuánto salen y los cambios de moneda que hicieron */
-    fun bolsillo(destino: String, fechaIda: String): Bolsillo {
-        val b = (crudo["bolsillo"] as? JsonObject)?.get(claveViaje(destino, fechaIda)) as? JsonObject ?: return Bolsillo()
+    fun bolsillo(destino: String, fechaIda: String): Bolsillo =
+        bolsilloDe((crudo["bolsillo"] as? JsonObject)?.get(claveViaje(destino, fechaIda)) as? JsonObject)
+    fun bolsilloDe(b: JsonObject?): Bolsillo {
+        if (b == null) return Bolsillo()
         fun n(o: JsonObject, c: String) = (o[c] as? JsonPrimitive)?.doubleOrNull ?: 0.0
         fun t(o: JsonObject, c: String) = (o[c] as? JsonPrimitive)?.contentOrNull ?: ""
         val inicio = (b["i"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }
@@ -119,17 +158,32 @@ class Datos(ctx: Context) {
             com.miplata.kotlin.nucleo.EnElCamino.Cambio(t(it, "de"), n(it, "md"), t(it, "a"), n(it, "ma"), t(it, "f")) } }
         return Bolsillo(inicio, cambios)
     }
-    fun guardarBolsillo(destino: String, fechaIda: String, b: Bolsillo) = cambiar { o ->
+    fun bolsilloAJson(b: Bolsillo): JsonObject = JsonObject(mapOf("i" to JsonObject(b.inicio.mapValues { JsonPrimitive(it.value) }),
+        "c" to JsonArray(b.cambios.map { JsonObject(mapOf("de" to JsonPrimitive(it.de), "md" to JsonPrimitive(it.montoDe),
+            "a" to JsonPrimitive(it.a), "ma" to JsonPrimitive(it.montoA), "f" to JsonPrimitive(it.fecha))) })))
+    fun guardarBolsillo(destino: String, fechaIda: String, b: Bolsillo) {
+        ponerBolsillo(destino, fechaIda, b)
+        sincro?.takeIf { it.activo }?.subirBolsillo(bolsilloAJson(b))
+    }
+    fun ponerBolsillo(destino: String, fechaIda: String, b: Bolsillo) = cambiar { o ->
         val todos = (o["bolsillo"] as? JsonObject) ?: JsonObject(emptyMap())
-        val nuevo = JsonObject(mapOf("i" to JsonObject(b.inicio.mapValues { JsonPrimitive(it.value) }),
-            "c" to JsonArray(b.cambios.map { JsonObject(mapOf("de" to JsonPrimitive(it.de), "md" to JsonPrimitive(it.montoDe),
-                "a" to JsonPrimitive(it.a), "ma" to JsonPrimitive(it.montoA), "f" to JsonPrimitive(it.fecha))) })))
-        JsonObject(o + ("bolsillo" to JsonObject(todos + (claveViaje(destino, fechaIda) to nuevo))))
+        JsonObject(o + ("bolsillo" to JsonObject(todos + (claveViaje(destino, fechaIda) to bolsilloAJson(b)))))
     }
 
     /* 🧳 La lista para salir (una sola, se reusa de viaje en viaje) y 📇 los documentos (sus fotos van en la carpeta "documentos") */
     fun lista(fuera: Boolean, enAuto: Boolean, moneda: String) = com.miplata.kotlin.nucleo.ListaSalir.desde(crudo, fuera, enAuto, moneda)
-    fun guardarLista(l: com.miplata.kotlin.nucleo.ListaSalir) = cambiar { JsonObject(it + (com.miplata.kotlin.nucleo.ListaSalir.CLAVE to l.aJson())) }
+    /** Guarda la lista. Si el viaje está compartido, le pone id a lo nuevo, anota quién tildó y se lo manda al otro teléfono. */
+    fun guardarLista(l: com.miplata.kotlin.nucleo.ListaSalir) {
+        val s = sincro?.takeIf { it.activo }
+        if (s == null) { ponerLista(l); return }
+        val vieja = com.miplata.kotlin.nucleo.ListaSalir.leer(crudo[com.miplata.kotlin.nucleo.ListaSalir.CLAVE] as? JsonObject)
+            ?: com.miplata.kotlin.nucleo.ListaSalir(emptyList())
+        val nueva = com.miplata.kotlin.nucleo.ViajeCompartido.conQuien(vieja, com.miplata.kotlin.nucleo.ViajeCompartido.conIds(l), s.yo)
+        ponerLista(nueva)
+        s.subirLista(vieja, nueva)
+    }
+    /** Solo guarda en el teléfono. */
+    fun ponerLista(l: com.miplata.kotlin.nucleo.ListaSalir) = cambiar { JsonObject(it + (com.miplata.kotlin.nucleo.ListaSalir.CLAVE to l.aJson())) }
     val documentos: List<com.miplata.kotlin.nucleo.Documento> get() = com.miplata.kotlin.nucleo.Documentos.leer(crudo)
     fun guardarDocumentos(l: List<com.miplata.kotlin.nucleo.Documento>) = cambiar { JsonObject(it + (com.miplata.kotlin.nucleo.Documentos.CLAVE to com.miplata.kotlin.nucleo.Documentos.aJson(l))) }
 
