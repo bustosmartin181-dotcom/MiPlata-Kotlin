@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 📍 Seguir el viaje con el GPS (cuenta los km para saber cuánta nafta queda), con la pantalla apagada también -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Actualizarse sola: bajar el APK nuevo de GitHub y abrir el instalador de Android -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 📷 Cámara conversora: leer precios (todo en el teléfono, no se manda ninguna foto) -->
@@ -43,6 +47,7 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <service android:name=".Seguimiento" android:exported="false" android:foregroundServiceType="location" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.archivos"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/archivos" />

@@ -9,6 +9,7 @@ import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, onSnapshot, setDoc, deleteDoc, serverTimestamp,
 } from "firebase/firestore";
+import { leerMapa, aconsejar, ubicar, litrosAca, titulo, dibujar } from "./nafta.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyBoeZQ1niyZxlgQx3O4Kj_aNwQLEp_1QC8",
@@ -27,7 +28,7 @@ const mostrar = (c) => c.slice(0, 3) + "-" + c.slice(3);
 let codigo = normalizar(decodeURIComponent(location.hash.slice(1))) || normalizar(localStorage.getItem("codigo"));
 let yo = localStorage.getItem("yo") || "";
 let pestana = localStorage.getItem("pestana") || "lista";
-const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
+const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, mapa: null, tanque: null, pos: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
 const abiertos = JSON.parse(localStorage.getItem("abiertos") || "{}");
 
 const TIPOS = [
@@ -90,6 +91,8 @@ function escuchar() {
   onSnapshot(collection(r, "gastos"), { includeMetadataChanges: true }, leer("gastos"), fallo);
   onSnapshot(doc(r, "estado", "viaje"), (d) => { E.viaje = parse(d.get("j")); pintar(); }, fallo);
   onSnapshot(doc(r, "estado", "cambio"), (d) => { E.cambio = parse(d.get("j")); if (pestana === "cambio" && document.activeElement?.id === "cn") pintarResultado(); else pintarSiQuieto(); }, fallo);
+  onSnapshot(doc(r, "estado", "mapa"), (d) => { E.mapa = leerMapa(parse(d.get("j"))); if (pestana === "nafta") pintarSiQuieto(); }, fallo);
+  onSnapshot(doc(r, "estado", "tanque"), (d) => { E.tanque = parse(d.get("j")); E.tanqueQuien = d.get("q") || ""; if (pestana === "nafta") pintarSiQuieto(); }, fallo);
   onSnapshot(collection(r, "gente"), (s) => { E.gente = s.docs.map((d) => d.get("n")).filter((x) => x); pintar(); }, fallo);
 }
 function fallo(e) { console.warn(e); aviso("No pude leer el viaje. Fijate que el link esté completo."); }
@@ -221,10 +224,58 @@ function pintar() {
   if (!codigo) return pintarSinCodigo();
   if (!yo) return pintarNombre();
   $("#app").innerHTML = cabecera() + cartel() +
-    `<div class="tabs"><button class="${pestana === "lista" ? "on" : ""}" data-p="lista">🧳 Lista para salir</button><button class="${pestana === "gastos" ? "on" : ""}" data-p="gastos">🧾 Gastos</button><button class="${pestana === "cambio" ? "on" : ""}" data-p="cambio">💱 Cambio</button></div>` +
-    (pestana === "lista" ? pintarLista() : pestana === "gastos" ? pintarGastos() : pintarCambio()) +
+    `<div class="tabs"><button class="${pestana === "lista" ? "on" : ""}" data-p="lista">🧳 ${E.mapa ? "Lista" : "Lista para salir"}</button><button class="${pestana === "gastos" ? "on" : ""}" data-p="gastos">🧾 Gastos</button><button class="${pestana === "cambio" ? "on" : ""}" data-p="cambio">💱 Cambio</button>${E.mapa ? `<button class="${pestana === "nafta" ? "on" : ""}" data-p="nafta">⛽ Nafta</button>` : ""}</div>` +
+    (pestana === "lista" ? pintarLista() : pestana === "gastos" ? pintarGastos() : pestana === "nafta" ? pintarNafta() : pintarCambio()) +
     `<div class="pie">Viaje ${esc(mostrar(codigo))} · sos <b>${esc(yo)}</b> · <a href="#" id="cambiarNombre">cambiar</a></div>`;
   if (pestana === "cambio") { pintarResultado(); prepararCamara(); }
+  if (pestana === "nafta") { seguirGps(); const cv = $("#mapita"); if (cv && E.mapa) dibujar(cv, E.mapa, E.naftaKm, E.pos, E.naftaIda, E.naftaElegida); }
+}
+
+/* ---------------- ⛽ ¿Dónde cargo? (la misma cuenta que la app) ----------------
+   El mapa y el tanque los manda la app (estado/mapa y estado/tanque). El 🚗 es el GPS de este teléfono: anda sin señal. */
+let gpsId = null;
+function seguirGps() {
+  if (gpsId !== null || !navigator.geolocation) return;
+  gpsId = navigator.geolocation.watchPosition((p) => {
+    const nuevo = [p.coords.latitude, p.coords.longitude];
+    const antes = E.pos; E.pos = nuevo;
+    if (pestana === "nafta" && (!antes || Math.abs(antes[0] - nuevo[0]) + Math.abs(antes[1] - nuevo[1]) > 0.002)) pintarSiQuieto();
+  }, (e) => { console.warn(e); E.gpsError = e.code === 1 ? "permiso" : "gps"; if (pestana === "nafta") pintarSiQuieto(); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+}
+function pintarNafta() {
+  const m = E.mapa, tq = E.tanque || {};
+  if (!m) return `<div class="vacio">Todavía no hay mapa. Lo baja la app de quien compartió el viaje.</div>`;
+  const ida = tq.ida !== false;
+  const [kmAca, lejos] = E.pos ? ubicar(m, E.pos[0], E.pos[1]) : [null, Infinity];
+  const kmUsar = kmAca != null ? kmAca : tq.km >= 0 ? tq.km : null;
+  const lt = litrosAca(m, tq, kmUsar);
+  const tanque = tq.tq || 45, kml = tq.kml || 17, mon = tq.mon || "CLP", ppl = tq.ppl || 0;
+  const precio = (e) => e.precio > 0 ? e.precio : e.pais === "AR" ? tq.pAR || 0 : tq.pCL || 0;
+  const enPesos = (e) => (e.pais === "AR" ? precio(e) : precio(e) * ppl);
+  const plata = (e, n) => (e.pais === "AR" ? "$ " : mon + " ") + miles(n);
+  const ptxt = (e) => (e.pais === "AR" ? "súper " : "93 a ") + plata(e, precio(e)) + (e.precio > 0 ? "" : " (plan)");
+  const c = kmUsar != null && lt != null ? aconsejar(m, kmUsar, ida, lt, kml, tanque, enPesos) : null;
+  E.naftaKm = kmUsar; E.naftaIda = ida; E.naftaElegida = c && c.estacion;
+  const hace = tq.t ? Math.max(0, Math.round((Date.now() - tq.t) / 60000)) : -1;
+  const f = lt != null ? Math.max(0, Math.min(1, lt / tanque)) : 0;
+  let h = `<div class="card"><div class="lab">🗺️ DÓNDE VAN · ${ida ? "🚗 IDA" : "🏠 VUELTA"}</div><canvas id="mapita" class="mapita"></canvas>
+    <div class="tq">⛽ Tanque<div class="b"><i style="width:${Math.round(f * 100)}%"></i></div><b>${lt != null ? "≈ " + Math.round(lt) + " L" : "¿?"}</b></div>
+    <p class="chico suave">${lt != null ? `Lo calcula con lo que marcó la app${E.tanqueQuien ? " de " + esc(E.tanqueQuien) : ""}${hace >= 0 ? (hace < 1 ? " recién" : hace < 60 ? ` hace ${hace} min` : ` hace ${Math.round(hace / 60)} h`) : ""} y los km que hicieron desde ahí. El auto hace ${String(kml).replace(".", ",")} km/l.` : "La app todavía no marcó cuánto tiene el tanque."}</p>
+    ${!E.pos ? `<p class="chico" style="color:#c27a00">${E.gpsError === "permiso" ? "Para ver dónde están, dale permiso de ubicación a esta página." : "📡 Buscando el GPS…"}</p>` : lejos > 30 ? `<p class="chico" style="color:#c27a00">Estás a ${Math.round(lejos)} km de la ruta guardada.</p>` : ""}</div>`;
+  if (c && c.estacion) {
+    const e = c.estacion;
+    h += `<div class="card cons${c.apurado ? " rojo" : ""}"><div class="lab" style="color:${c.apurado ? "#e5484d" : "var(--verde)"}">${c.apurado ? "⚠️ CARGUEN YA EN" : "✅ LES CONVIENE CARGAR EN"}</div>
+      <div class="ctit">${esc(titulo(e))}</div><p class="suave">${c.deVuelta ? "a la vuelta" : `a ${Math.round(c.kmHasta)} km · unos ${Math.round((c.kmHasta / 75) * 60)} minutos`} · ${esc(ptxt(e))}</p>
+      <div class="bols"><div>Cargar<b>${c.lleno ? "lleno" : Math.round(c.litros) + " L"}</b>${c.lleno ? "unos " + Math.round(c.litros) + " L" : "no más"}</div><div>Sale más o menos<b>${plata(e, c.litros * precio(e))}</b>en efectivo</div></div>
+      <div class="porque">💡 ${esc(c.porque)}</div>
+      <a class="fuerte llevame" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}" target="_blank" rel="noopener">🧭 Llevame</a></div>`;
+  } else if (c) h += `<div class="card cons"><div class="lab" style="color:var(--verde)">✅ POR AHORA NO HACE FALTA</div><div class="ctit" style="font-size:17px">${esc(c.porque)}</div></div>`;
+  if (c && c.otras.length) {
+    h += `<div class="card"><div class="lab">OTRAS ESTACIONES ADELANTE</div>`;
+    c.otras.slice(0, 6).forEach((o) => { h += `<a class="cot" href="https://www.google.com/maps/dir/?api=1&destination=${o.e.lat},${o.e.lon}" target="_blank" rel="noopener"><span>⛽ ${esc(titulo(o.e))}<small class="suave" style="display:block;font-size:12px">a ${Math.round(o.kmHasta)} km · ${esc(ptxt(o.e))} · ${o.llegasCon >= 4 ? "llegan con ≈ " + Math.round(o.llegasCon) + " L" : "no llegan"}</small></span><b style="color:${o.e === c.estacion ? "var(--verde)" : o.llegasCon >= 4 ? "var(--suave)" : "#e5484d"}">${o.e === c.estacion ? "✓" : o.llegasCon >= 4 ? "›" : "✕"}</b></a>`; });
+    h += `</div>`;
+  }
+  return h + `<p class="chico suave" style="text-align:center">${m.e.length} estaciones guardadas · precios: Argentina ${m.precios.includes("AR") ? "de cada estación" : "del plan"}, Chile ${m.precios.includes("CL") ? "de cada estación" : "del plan"}</p>`;
 }
 
 function pintarSinCodigo() {

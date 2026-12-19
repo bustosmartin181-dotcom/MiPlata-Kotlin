@@ -35,13 +35,13 @@ import com.miplata.kotlin.ui.nivelDe
    y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
 
 /** Las partes del viaje. */
-enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS }
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
                   alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit, alImportar: (Vacaciones) -> Unit = {},
                   anotados: List<Anotado> = emptyList(), alAnotarProxima: () -> Unit = {},
-                  lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0) {
+                  lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null) {
     val k = LocalColores.current
     var menu by remember { mutableStateOf(false) }
     var borrando by remember { mutableStateOf(false) }
@@ -107,6 +107,8 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
         orden.forEach { bloque ->
             when (bloque) {
                 "fondo" -> { FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) } }
+                /* 🗺️ el mapita con el autito y ⛽ ¿Dónde cargo? (solo viajes en auto) */
+                "mapa" -> { if (e.enAuto) TarjetaMapita(v, e.hoy, sincro) { ir(Parte.CARGA) } }
                 "mosaicos" -> {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
@@ -305,12 +307,19 @@ fun pesosAca(ctx: android.content.Context, moneda: String): Double =
 
 /* ↕️ El orden de los bloques del panel (la foto del viaje va siempre arriba). Se guarda en prefs "ajustes"/"panel_orden". */
 val BLOQUES_PANEL = listOf("fondo" to "💰 Fondo del viaje", "mosaicos" to "🗺️ Ruta, alojamiento, gastos y plata",
-    "camino" to "🚗 En el camino", "salir" to "💵 Salí de … con", "lista" to "🧳 Lista y documentos", "compartir" to "📤 Compartir el viaje")
+    "mapa" to "🗺️ El mapita y ¿Dónde cargo?", "camino" to "🚗 En el camino", "salir" to "💵 Salí de … con", "lista" to "🧳 Lista y documentos", "compartir" to "📤 Compartir el viaje")
 
 fun ordenPanel(ctx: android.content.Context): List<String> {
     val guardado = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE).getString("panel_orden", null)
         ?.split(',')?.filter { id -> BLOQUES_PANEL.any { it.first == id } }.orEmpty().distinct()
-    return guardado + BLOQUES_PANEL.map { it.first }.filter { it !in guardado }   // los nuevos van al final
+    /* los nuevos van donde están de fábrica: después del bloque que tienen antes en la lista */
+    val r = guardado.toMutableList()
+    BLOQUES_PANEL.forEachIndexed { i, (id, _) ->
+        if (id in r) return@forEachIndexed
+        val antes = BLOQUES_PANEL.take(i).map { it.first }.lastOrNull { it in r }
+        r.add(if (antes == null) 0 else r.indexOf(antes) + 1, id)
+    }
+    return r
 }
 fun guardarOrdenPanel(ctx: android.content.Context, orden: List<String>) =
     ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE).edit().putString("panel_orden", orden.joinToString(",")).apply()
