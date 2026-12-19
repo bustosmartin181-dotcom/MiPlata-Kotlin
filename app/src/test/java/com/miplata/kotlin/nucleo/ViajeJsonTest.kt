@@ -85,15 +85,15 @@ class ViajeJsonTest {
     @Test fun gemini_corrigeLaGuiaYLaComida() {
         val json = ViajeJson.paraGemini(v)
         assertTrue(json.contains("cocina"))
-        val nuevo = json.replace("\"comidaPorDia\": 42000.0", "\"comidaPorDia\": 30000")
+        val nuevo = json.replace("\"comidaPorDia\": 52500.0", "\"comidaPorDia\": 30000")
             .replace("\"imprevistosPorciento\": 10", "\"imprevistosPorciento\": 5")
         val r = bien(ViajeJson.importar(v, nuevo))
         assertEquals(30000.0, r.viaje.guiaGastos.first { it.nombre == "Normal" }.comida, 0.0)
         assertEquals("CLP", r.viaje.guiaMoneda); assertEquals(5, r.viaje.imprevistos)
-        assertTrue(r.cambios.any { it.contains("Normal, comida por día: 42.000 → 30.000 CLP") })
+        assertTrue(r.cambios.any { it.contains("Normal, comida por día: 52.500 → 30.000 CLP") })
         val leido = Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to r.viaje.aJson())))
         assertEquals(r.viaje.guiaGastos, leido.guiaGastos)
         /* sin corregir, la guía es la de la app */
-        assertEquals(GuiaGastos.CHILE, v.guiaGastos)
+        assertEquals(GuiaGastos.para("CLP", v.destino), v.guiaGastos)
     }
 }

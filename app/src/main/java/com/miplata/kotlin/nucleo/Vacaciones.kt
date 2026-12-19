@@ -101,7 +101,7 @@ data class Vacaciones(
     val guia: List<GuiaGastos.Nivel> = emptyList(), val guiaMoneda: String = "",
 ) {
     /** La guía de gastos de este viaje: la corregida, o la de la app para esa moneda. */
-    val guiaGastos: List<GuiaGastos.Nivel> get() = guia.takeIf { it.isNotEmpty() && guiaMoneda == moneda } ?: GuiaGastos.para(moneda)
+    val guiaGastos: List<GuiaGastos.Nivel> get() = guia.takeIf { it.isNotEmpty() && guiaMoneda == moneda } ?: GuiaGastos.para(moneda, destino)
 
     /** ¿Hay gastos en otra moneda y un cambio para pasarlos a pesos? */
     val usaOtraMoneda: Boolean get() = moneda != "ARS"
