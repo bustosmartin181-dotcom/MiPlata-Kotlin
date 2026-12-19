@@ -46,6 +46,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     var menu by remember { mutableStateOf(false) }
     var borrando by remember { mutableStateOf(false) }
     var gemini by remember { mutableStateOf<Boolean?>(null) }   // true = exportar, false = importar
+    var ordenando by remember { mutableStateOf(false) }
 
     Cabecera("Mi viaje", derecha = {
         Box {
@@ -64,6 +65,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                     DropdownMenuItem({ Text("📥 Traer lo de Gemini") }, onClick = { menu = false; gemini = false })
                     HorizontalDivider(color = k.linea)
                 }
+                if (e.destino.isNotBlank()) DropdownMenuItem({ Text("↕️ Ordenar el panel") }, onClick = { menu = false; ordenando = true })
                 if (e.destino.isNotBlank()) DropdownMenuItem({ Text("🗑️ Borrar este viaje", color = k.rojo) }, onClick = { menu = false; borrando = true })
             }
             when (gemini) {
@@ -85,10 +87,6 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
         TarjetaProxima(v, dia, proxima, aPesosDelViaje(v), todasHechas = paradas.isNotEmpty() && proxima == null,
             alVerTodo = { ir(Parte.CAMINO) }, alAnotar = alAnotarProxima)
     } else Heroe(e, v) { ir(Parte.DESTINO) }
-    Spacer(Modifier.height(12.dp))
-    FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) }
-    Spacer(Modifier.height(12.dp))
-
     val viajeT = v.rubros.filter { it.viaje != null }.sumOf { v.totalRubro(it) }
     val alojT = v.rubros.filter { it.n == ALOJ }.sumOf { v.totalRubro(it) }
     val gastosT = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) }
@@ -97,84 +95,101 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     val (pIda, pVuelta) = PeajesRuta.cantidad(v.peajesDelCamino.orEmpty())
     val faltaColor = k.naranja
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
-            if (e.enAuto) Mosaico("🗺️", Color(0xFF3B82F6), "La ruta",
-                if (e.kmIda <= 0) "Medila" else if (viajeT > 0) dinero(viajeT) else "—",
-                when {
-                    e.calculando -> "Midiendo el camino…"
-                    e.kmIda <= 0 -> "Tocá y la mido sola"
-                    else -> "${kmTxt(Math.round(e.kmIda * if (e.idaYVuelta) 2 else 1).toDouble())} km" +
-                        if (pIda + pVuelta > 0 && v.peajesDeLista) " · ${pIda + (if (e.idaYVuelta) pVuelta else 0)} peajes" else ""
-                }, Modifier.weight(1f).fillMaxHeight(), colorMonto = if (e.kmIda <= 0) faltaColor else k.texto) { ir(Parte.RUTA) }
-            else Mosaico("✈️", Color(0xFF3B82F6), "El viaje", if (aNumero(e.pasajes) > 0) dinero(aNumero(e.pasajes)) else "Cargalo",
-                "pasajes en avión", Modifier.weight(1f).fillMaxHeight(), colorMonto = if (aNumero(e.pasajes) > 0) k.texto else faltaColor) { ir(Parte.RUTA) }
-            val nombreAloj = LinkAlojamiento.partes(e.nombreAloj).first.ifBlank { if (e.linkAloj.isNotBlank()) "En ${LinkAlojamiento.sitio(e.linkAloj).nombre}" else "" }
-            Mosaico("🏠", Color(0xFFF59E0B), "Alojamiento", if (alojT > 0) dinero(alojT) else "Falta",
-                listOf(nombreAloj.ifBlank { "Pegá el link o una captura" }, "${e.dias} n").joinToString(" · "),
-                Modifier.weight(1f).fillMaxHeight(), colorMonto = if (alojT > 0) k.texto else faltaColor,
-                listo = e.linkAloj.isNotBlank() && alojT > 0) { ir(Parte.ALOJAMIENTO) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
-            Mosaico("🧾", Color(0xFFD946EF), "Gastos allá", if (gastosT > 0) dinero(gastosT) else "Elegí",
-                if (gastosT > 0) (nivel?.let { "${it.icono} ${it.nombre} · " } ?: "") + "${v.diasViaje} días" else "¿Cómo quieren gastar?",
-                Modifier.weight(1f).fillMaxHeight(), colorMonto = if (gastosT > 0) k.texto else faltaColor) { ir(Parte.GASTOS) }
-            Mosaico("💰", Color(0xFF10B981), "La plata",
-                when { fondo <= 0 -> "Cargala"; sobra >= 0 -> "+" + dinero(sobra); else -> "−" + dinero(-sobra) },
-                when { fondo <= 0 -> "¿quién pone cuánto?"; sobra >= 0 -> "te sobra"; else -> "falta juntar" },
-                Modifier.weight(1f).fillMaxHeight(),
-                colorMonto = when { fondo <= 0 -> faltaColor; sobra >= 0 -> k.bien; else -> k.rojo }) { ir(Parte.PLATA) }
-        }
-    }
-    Spacer(Modifier.height(10.dp))
-    if (dia == null) Caja(relleno = 12.dp, alTocar = { ir(Parte.CAMINO) }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("🚗", fontSize = 24.sp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("En el camino", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
-                Text("Para el viaje: anotás lo real y lo comparás con el plan", fontSize = 12.5.sp, color = k.suave)
-            }
-            Text("›", fontSize = 22.sp, color = k.suave)
-        }
-    }
     /* 💵 Salí de casa con… (los sobres de la ida y la vuelta, en La plata) */
     val ctxSalir = androidx.compose.ui.platform.LocalContext.current
     val enAllaP = alojEnAllaGuardado(ctxSalir)
     val salir = remember(v, enAllaP) { com.miplata.kotlin.nucleo.SalirCon.calcular(v, enAllaP,
         com.miplata.kotlin.ui.porDolarAlla(ctxSalir, v.moneda, com.miplata.kotlin.ui.cotizacionesGuardadas(ctxSalir)), pesosAca(ctxSalir, v.moneda)) }
-    if (dia == null && salir != null && salir.allaTotal > 0) {
-        Spacer(Modifier.height(10.dp))
-        Caja(relleno = 12.dp, alTocar = { ir(Parte.PLATA) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("💵", fontSize = 24.sp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Salí de ${Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }} con ${com.miplata.kotlin.ui.montoMoneda(salir.allaTotal, salir.alla)}",
-                        fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
-                    Text("🚗 ida ${com.miplata.kotlin.ui.montoMoneda(salir.allaIda, salir.alla)}" +
-                        (if (salir.idaYVuelta) " · 🏠 vuelta ${com.miplata.kotlin.ui.montoMoneda(salir.allaVuelta, salir.alla)}" else ""),
-                        fontSize = 12.5.sp, color = k.suave)
+    val ctxOrden = androidx.compose.ui.platform.LocalContext.current
+    var orden by remember { mutableStateOf(ordenPanel(ctxOrden)) }
+    Spacer(Modifier.height(12.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        orden.forEach { bloque ->
+            when (bloque) {
+                "fondo" -> { FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) } }
+                "mosaicos" -> {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+                    if (e.enAuto) Mosaico("🗺️", Color(0xFF3B82F6), "La ruta",
+                        if (e.kmIda <= 0) "Medila" else if (viajeT > 0) dinero(viajeT) else "—",
+                        when {
+                            e.calculando -> "Midiendo el camino…"
+                            e.kmIda <= 0 -> "Tocá y la mido sola"
+                            else -> "${kmTxt(Math.round(e.kmIda * if (e.idaYVuelta) 2 else 1).toDouble())} km" +
+                                if (pIda + pVuelta > 0 && v.peajesDeLista) " · ${pIda + (if (e.idaYVuelta) pVuelta else 0)} peajes" else ""
+                        }, Modifier.weight(1f).fillMaxHeight(), colorMonto = if (e.kmIda <= 0) faltaColor else k.texto) { ir(Parte.RUTA) }
+                    else Mosaico("✈️", Color(0xFF3B82F6), "El viaje", if (aNumero(e.pasajes) > 0) dinero(aNumero(e.pasajes)) else "Cargalo",
+                        "pasajes en avión", Modifier.weight(1f).fillMaxHeight(), colorMonto = if (aNumero(e.pasajes) > 0) k.texto else faltaColor) { ir(Parte.RUTA) }
+                    val nombreAloj = LinkAlojamiento.partes(e.nombreAloj).first.ifBlank { if (e.linkAloj.isNotBlank()) "En ${LinkAlojamiento.sitio(e.linkAloj).nombre}" else "" }
+                    Mosaico("🏠", Color(0xFFF59E0B), "Alojamiento", if (alojT > 0) dinero(alojT) else "Falta",
+                        listOf(nombreAloj.ifBlank { "Pegá el link o una captura" }, "${e.dias} n").joinToString(" · "),
+                        Modifier.weight(1f).fillMaxHeight(), colorMonto = if (alojT > 0) k.texto else faltaColor,
+                        listo = e.linkAloj.isNotBlank() && alojT > 0) { ir(Parte.ALOJAMIENTO) }
                 }
-                Text("›", fontSize = 22.sp, color = k.suave)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+                    Mosaico("🧾", Color(0xFFD946EF), "Gastos allá", if (gastosT > 0) dinero(gastosT) else "Elegí",
+                        if (gastosT > 0) (nivel?.let { "${it.icono} ${it.nombre} · " } ?: "") + "${v.diasViaje} días" else "¿Cómo quieren gastar?",
+                        Modifier.weight(1f).fillMaxHeight(), colorMonto = if (gastosT > 0) k.texto else faltaColor) { ir(Parte.GASTOS) }
+                    Mosaico("💰", Color(0xFF10B981), "La plata",
+                        when { fondo <= 0 -> "Cargala"; sobra >= 0 -> "+" + dinero(sobra); else -> "−" + dinero(-sobra) },
+                        when { fondo <= 0 -> "¿quién pone cuánto?"; sobra >= 0 -> "te sobra"; else -> "falta juntar" },
+                        Modifier.weight(1f).fillMaxHeight(),
+                        colorMonto = when { fondo <= 0 -> faltaColor; sobra >= 0 -> k.bien; else -> k.rojo }) { ir(Parte.PLATA) }
+                }
+            }
+                }
+                "camino" -> {
+            if (dia == null) Caja(relleno = 12.dp, alTocar = { ir(Parte.CAMINO) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("🚗", fontSize = 24.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("En el camino", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
+                        Text("Para el viaje: anotás lo real y lo comparás con el plan", fontSize = 12.5.sp, color = k.suave)
+                    }
+                    Text("›", fontSize = 22.sp, color = k.suave)
+                }
+            }
+                }
+                "salir" -> {
+            if (dia == null && salir != null && salir.allaTotal > 0) {
+                Caja(relleno = 12.dp, alTocar = { ir(Parte.PLATA) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("💵", fontSize = 24.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Salí de ${Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }} con ${com.miplata.kotlin.ui.montoMoneda(salir.allaTotal, salir.alla)}",
+                                fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
+                            Text("🚗 ida ${com.miplata.kotlin.ui.montoMoneda(salir.allaIda, salir.alla)}" +
+                                (if (salir.idaYVuelta) " · 🏠 vuelta ${com.miplata.kotlin.ui.montoMoneda(salir.allaVuelta, salir.alla)}" else ""),
+                                fontSize = 12.5.sp, color = k.suave)
+                        }
+                        Text("›", fontSize = 22.sp, color = k.suave)
+                    }
+                }
+            }
+                }
+                "lista" -> {
+            /* 🧳 Lista para salir y 📇 Documentos (ideas de GoTripper) */
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+                val l = lista
+                Mosaico("🧳", Color(0xFF8B5CF6), "Lista para salir",
+                    when { l == null || l.total == 0 -> "Armala"; l.faltan == 0 -> "¡Lista!"; else -> "${l.hechos} de ${l.total}" },
+                    when { l == null || l.total == 0 -> "qué llevar y qué hacer"; l.faltan == 0 -> "no falta nada"; else -> "faltan ${l.faltan}" },
+                    Modifier.weight(1f).fillMaxHeight(), colorMonto = if (l != null && l.total > 0 && l.faltan == 0) k.bien else k.texto,
+                    listo = l != null && l.total > 0 && l.faltan == 0) { ir(Parte.LISTA) }
+                Mosaico("📇", Color(0xFF0EA5E9), "Documentos", if (cantidadDocumentos > 0) "$cantidadDocumentos" else "Sumalos",
+                    if (cantidadDocumentos > 0) "para mostrar sin señal" else "DNI, cédula, seguro…",
+                    Modifier.weight(1f).fillMaxHeight(), colorMonto = if (cantidadDocumentos > 0) k.texto else faltaColor) { ir(Parte.DOCUMENTOS) }
+            }
+                }
+                "compartir" -> { Compartir(v, e.hoy) { ir(Parte.ALOJAMIENTO) } }
             }
         }
     }
-    /* 🧳 Lista para salir y 📇 Documentos (ideas de GoTripper) */
-    Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
-        val l = lista
-        Mosaico("🧳", Color(0xFF8B5CF6), "Lista para salir",
-            when { l == null || l.total == 0 -> "Armala"; l.faltan == 0 -> "¡Lista!"; else -> "${l.hechos} de ${l.total}" },
-            when { l == null || l.total == 0 -> "qué llevar y qué hacer"; l.faltan == 0 -> "no falta nada"; else -> "faltan ${l.faltan}" },
-            Modifier.weight(1f).fillMaxHeight(), colorMonto = if (l != null && l.total > 0 && l.faltan == 0) k.bien else k.texto,
-            listo = l != null && l.total > 0 && l.faltan == 0) { ir(Parte.LISTA) }
-        Mosaico("📇", Color(0xFF0EA5E9), "Documentos", if (cantidadDocumentos > 0) "$cantidadDocumentos" else "Sumalos",
-            if (cantidadDocumentos > 0) "para mostrar sin señal" else "DNI, cédula, seguro…",
-            Modifier.weight(1f).fillMaxHeight(), colorMonto = if (cantidadDocumentos > 0) k.texto else faltaColor) { ir(Parte.DOCUMENTOS) }
-    }
-    Spacer(Modifier.height(12.dp))
-    Compartir(v, e.hoy) { ir(Parte.ALOJAMIENTO) }
+    Text("↕️ Ordenar el panel", fontSize = 14.sp, color = k.verde, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable { ordenando = true }.padding(12.dp))
+    if (ordenando) DialogoOrdenar(orden, alCerrar = { ordenando = false }) { nuevo -> orden = nuevo; guardarOrdenPanel(ctxOrden, nuevo) }
 
     if (borrando) AlertDialog(onDismissRequest = { borrando = false }, containerColor = k.tarjeta,
         title = { Text("¿Borrar el viaje a ${Ruta.corto(e.destino)}?", fontWeight = FontWeight.Bold) },
@@ -286,3 +301,51 @@ fun Compartir(v: Vacaciones, hoy: String, alCargarAlojamiento: () -> Unit) {
 /** Lo que cobra una casa de cambio de acá por 1 unidad de la moneda de allá, si se cargó en Cambio (0 = no se cargó). */
 fun pesosAca(ctx: android.content.Context, moneda: String): Double =
     ctx.getSharedPreferences("divisas", android.content.Context.MODE_PRIVATE).getString("aca_$moneda", null)?.toDoubleOrNull() ?: 0.0
+
+
+/* ↕️ El orden de los bloques del panel (la foto del viaje va siempre arriba). Se guarda en prefs "ajustes"/"panel_orden". */
+val BLOQUES_PANEL = listOf("fondo" to "💰 Fondo del viaje", "mosaicos" to "🗺️ Ruta, alojamiento, gastos y plata",
+    "camino" to "🚗 En el camino", "salir" to "💵 Salí de … con", "lista" to "🧳 Lista y documentos", "compartir" to "📤 Compartir el viaje")
+
+fun ordenPanel(ctx: android.content.Context): List<String> {
+    val guardado = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE).getString("panel_orden", null)
+        ?.split(',')?.filter { id -> BLOQUES_PANEL.any { it.first == id } }.orEmpty().distinct()
+    return guardado + BLOQUES_PANEL.map { it.first }.filter { it !in guardado }   // los nuevos van al final
+}
+fun guardarOrdenPanel(ctx: android.content.Context, orden: List<String>) =
+    ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE).edit().putString("panel_orden", orden.joinToString(",")).apply()
+
+@Composable
+private fun DialogoOrdenar(inicial: List<String>, alCerrar: () -> Unit, alGuardar: (List<String>) -> Unit) {
+    val k = LocalColores.current
+    var orden by remember { mutableStateOf(inicial) }
+    var movido by remember { mutableStateOf<String?>(null) }
+    fun mover(i: Int, d: Int) {
+        val j = i + d
+        if (j !in orden.indices) return
+        orden = orden.toMutableList().also { val x = it[i]; it[i] = it[j]; it[j] = x }
+        movido = orden[j]; alGuardar(orden)
+    }
+    AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
+        title = { Text("↕️ Ordenar el panel", fontWeight = FontWeight.Bold) },
+        text = { Column {
+            Text("Tocá ▲ o ▼ para mover cada bloque.", fontSize = 13.sp, color = k.suave, modifier = Modifier.padding(bottom = 6.dp))
+            orden.forEachIndexed { i, id ->
+                val nombre = BLOQUES_PANEL.firstOrNull { it.first == id }?.second ?: id
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (id == movido) Color(0xFFFF7A45).copy(alpha = 0.12f) else Color.Transparent).padding(vertical = 4.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(nombre, Modifier.weight(1f), fontSize = 15.sp, color = k.texto)
+                    listOf(-1 to "▲", 1 to "▼").forEach { (d, f) ->
+                        val puede = i + d in orden.indices
+                        Box(Modifier.padding(start = 6.dp).size(38.dp).clip(RoundedCornerShape(10.dp)).background(k.campo)
+                            .clickable(enabled = puede) { mover(i, d) }, contentAlignment = Alignment.Center) {
+                            Text(f, fontWeight = FontWeight.Black, color = if (puede) k.texto else k.suave.copy(alpha = 0.4f))
+                        }
+                    }
+                }
+            }
+        } },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Listo", fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { orden = BLOQUES_PANEL.map { it.first }; movido = null; alGuardar(orden) }) { Text("Como venía") } })
+}

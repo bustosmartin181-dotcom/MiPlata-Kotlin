@@ -99,8 +99,9 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
             val partes = v.desglose()
             if (partes.isEmpty()) Text("Todavía no hay gastos cargados.", fontSize = 13.sp, color = k.suave)
             partes.forEachIndexed { i, p ->
-                Fila("${p.icono} ${p.nombre}", dinero(p.pesos), p.detalle.takeIf { it.length < 70 }, linea = i < partes.lastIndex)
+                Fila("${p.icono} ${p.nombre}", dinero(p.pesos), p.detalle.takeIf { it.length < 70 })
             }
+            if (partes.isNotEmpty()) Fila("Total del viaje", dinero(v.total), "todo lo de arriba sumado", grande = true, linea = false)
         }
 
         /* 💵 la plata para separar en efectivo (con plan de carga) */
