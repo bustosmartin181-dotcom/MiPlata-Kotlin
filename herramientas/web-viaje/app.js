@@ -385,7 +385,7 @@ function modal(tit, html) {
 function bloqueCamara(c) {
   const lista = localStorage.getItem("camLista") === "1";
   return `<div class="card"><button class="cam" id="ccam"${c ? "" : " disabled"}>📷 Leer un precio con la cámara</button>
-    <p class="suave chico">Sacale una foto a un cartel, un menú o la pantalla de un alquiler y tocá el precio. Lee la foto en el teléfono, sin internet${lista ? " · ✓ lista para usar sin señal" : ". La primera vez baja el lector (unos 7 MB, mejor con wifi)"}.</p>
+    <p class="suave chico">Apuntá a un cartel, un menú o la pantalla de un alquiler: los precios se marcan con lo que salen en pesos. Tocá uno para ver la cuenta. Lee la foto en el teléfono, sin internet${lista ? " · ✓ lista para usar sin señal" : ". La primera vez baja el lector (unos 7 MB, mejor con wifi)"}.</p>
     <input type="file" id="cfoto" accept="image/*" capture="environment" hidden></div>`;
 }
 let camMod = null;
@@ -396,6 +396,60 @@ function prepararCamara() {
   if (localStorage.getItem("camLista") === "1" || !navigator.onLine) return;
   const con = navigator.connection; if (con && (con.saveData || con.type === "cellular")) return;
   setTimeout(() => camara().then((m) => m.preparar()).then(() => { localStorage.setItem("camLista", "1"); if (pestana === "cambio") pintarSiQuieto(); }).catch((e) => console.warn(e)), 1500);
+}
+
+/** 📷 Cámara en vivo dentro de la página: apuntás y los precios aparecen marcados con lo que salen en pesos.
+    Si el teléfono no deja usar la cámara acá, cae en sacar una foto (leerFoto). */
+async function camaraEnVivo() {
+  const c = cambioListo(); if (!c) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return $("#cfoto").click();
+  let flujo;
+  try { flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
+  catch (e) { console.warn(e); aviso("No me dejó usar la cámara: sacá una foto"); return $("#cfoto").click(); }
+  const f = document.createElement("div"); f.className = "fondo cam-f";
+  f.innerHTML = `<div class="cam-hoja"><div class="cam-bar"><button id="kx">✕</button><span id="kest">Preparando…</span><button id="kfoto">🖼️ foto</button></div>
+    <div class="cam-img"><video id="kvid" playsinline muted autoplay></video><div id="kcajas"></div></div><div id="kres"></div></div>`;
+  document.body.appendChild(f);
+  const vid = f.querySelector("#kvid"), est = f.querySelector("#kest"), cajas = f.querySelector("#kcajas");
+  vid.srcObject = flujo;
+  let vivo = true, quieto = false, precios = [], ancho = 1, alto = 1;
+  const cerrar = () => { vivo = false; flujo.getTracks().forEach((t) => t.stop()); f.remove(); };
+  f.querySelector("#kx").addEventListener("click", cerrar);
+  f.querySelector("#kfoto").addEventListener("click", () => { cerrar(); $("#cfoto").click(); });
+  const mejorPesos = (n) => { const k = cuentas(n, c); const v = [k.porDolares, k.porAca].filter((x) => x > 0); return v.length ? Math.min(...v) : 0; };
+  const pintarCajas = () => {
+    cajas.innerHTML = precios.map((p, i) => `<button class="caja" data-k="${i}" style="left:${(100 * p.x) / ancho}%;top:${(100 * p.y) / alto}%;width:${(100 * p.w) / ancho}%;height:${(100 * p.h) / alto}%"><span class="etq">${pesos(mejorPesos(p.n))}</span></button>`).join("");
+  };
+  const seguir = () => { quieto = false; vid.play().catch(() => {}); f.querySelector("#kres").innerHTML = ""; est.textContent = "Apuntá a un precio"; };
+  cajas.addEventListener("click", (e) => {
+    const b = e.target.closest(".caja"); if (!b) return;
+    quieto = true; vid.pause();
+    cajas.querySelectorAll(".caja").forEach((x) => x.classList.toggle("on", x === b));
+    est.textContent = "Tocá ▶ para seguir";
+    f.querySelector("#kres").innerHTML = `<button class="rev" id="kseguir" style="color:#fff;border-color:#ffffff66">▶ Seguir apuntando</button>` + resultadoFoto(precios[+b.dataset.k].n, c);
+    f.querySelector("#kseguir").addEventListener("click", seguir);
+    conectarResultado(f, c);
+  });
+  await new Promise((ok) => (vid.readyState >= 2 ? ok() : vid.addEventListener("loadeddata", ok, { once: true })));
+  let m;
+  try { m = await camara(); }
+  catch (e) { console.warn(e); est.textContent = navigator.onLine ? "No pude cargar el lector" : "Sin señal: la primera vez hace falta internet"; return; }
+  const cv = document.createElement("canvas");
+  est.textContent = localStorage.getItem("camLista") === "1" ? "Apuntá a un precio" : "Bajando el lector (una sola vez)…";
+  while (vivo) {
+    if (quieto || vid.readyState < 2) { await new Promise((r) => setTimeout(r, 250)); continue; }
+    const esc3 = Math.min(1, 1280 / Math.max(vid.videoWidth, vid.videoHeight));
+    ancho = cv.width = Math.round(vid.videoWidth * esc3); alto = cv.height = Math.round(vid.videoHeight * esc3);
+    cv.getContext("2d").drawImage(vid, 0, 0, cv.width, cv.height);
+    try {
+      const r = await m.leerPrecios(cv, (st, p) => { if (st.includes("load") || st.includes("initializ")) est.textContent = `Bajando el lector… ${Math.round(p * 100)}%`; });
+      localStorage.setItem("camLista", "1");
+      if (!vivo || quieto) continue;
+      precios = r; pintarCajas();
+      est.textContent = r.length ? "Tocá un precio" : "Apuntá a un precio";
+    } catch (e) { console.warn(e); await new Promise((r) => setTimeout(r, 1000)); }
+    await new Promise((r) => setTimeout(r, 300));
+  }
 }
 
 async function leerFoto(archivo) {
@@ -494,7 +548,7 @@ document.addEventListener("click", (e) => {
   else if ((x = el(".ren"))) { const g = E.gastos.get(x.dataset.id); if (g) hoja({ ...g, id: x.dataset.id }); }
   else if ((x = el(".i[data-i]"))) explicar(x.dataset.i);
   else if (el("#crev")) { alReves = !alReves; cTexto = ""; pintar(); $("#cn").focus(); }
-  else if (el("#ccam")) $("#cfoto").click();
+  else if (el("#ccam")) camaraEnVivo().catch((x) => { console.warn(x); $("#cfoto").click(); });
   else if (el("#entrarCod")) { const c = normalizar($("#cod").value); if (!c) return aviso("El código tiene 6 letras y números"); location.hash = c; }
   else if (el("#entrarNom")) { const n = $("#nom").value.trim(); if (!n) return; yo = n; localStorage.setItem("yo", yo); anotarme(); pintar(); }
   else if (el("#cambiarNombre")) { e.preventDefault(); pintarNombre(); }

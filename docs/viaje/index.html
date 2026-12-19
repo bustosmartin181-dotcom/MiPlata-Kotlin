@@ -39,7 +39,8 @@ p.chico{font-size:12.5px;margin:8px 0 0;line-height:1.4}
 .cam-hoja{width:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;overflow-y:auto;background:#000}
 .cam-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;color:#fff;font-weight:700;font-size:14.5px;position:sticky;top:0;background:#000;z-index:2}
 .cam-bar button{border:0;background:#ffffff22;color:#fff;border-radius:12px;padding:9px 12px;font-weight:800;font-family:inherit;font-size:14px}
-.cam-img{position:relative}.cam-img img{width:100%;display:block}
+.cam-img{position:relative}.cam-img img,.cam-img video{width:100%;display:block}
+.etq{position:absolute;left:50%;top:100%;transform:translate(-50%,4px);background:#12a366;color:#fff;font-weight:900;font-size:13px;padding:2px 7px;border-radius:8px;white-space:nowrap;pointer-events:none}
 .caja{position:absolute;border:2.5px solid #ffd23f;border-radius:6px;background:#ffd23f22;padding:0;margin:-4px;box-sizing:content-box;padding:3px}
 .caja.on{border-color:#12a366;background:#12a36644;box-shadow:0 0 0 3px #12a36655}
 .kcard{background:var(--tarjeta);border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));margin-top:auto}
@@ -82,6 +83,6 @@ p.suave{font-size:13.5px;margin-bottom:10px}
 <body>
 <div id="app"><div class="vacio">Abriendo el viaje…</div></div>
 <div id="aviso"></div>
-<script type="module" src="app.js?v=310"></script>
+<script type="module" src="app.js?v=320"></script>
 </body>
 </html>
