@@ -53,6 +53,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 💱 Al volver a la app (por ejemplo, después de cambiar una cotización): la página de Mariela recibe las nuevas. */
+    override fun onResume() {
+        super.onResume()
+        runCatching { datos.sincro?.subirCambio() }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         leerCompartido(intent)

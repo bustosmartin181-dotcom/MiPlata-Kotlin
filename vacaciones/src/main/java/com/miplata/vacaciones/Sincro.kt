@@ -30,6 +30,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -117,7 +118,7 @@ class Sincro private constructor(private val ctx: Context) {
     /** Al abrir la app: si el viaje ya está compartido, se pone a escuchar los cambios del otro teléfono. */
     fun arrancar() {
         if (!activo || !configurado || escuchas.isNotEmpty()) return
-        if (auth()?.currentUser != null) escuchar()
+        if (auth()?.currentUser != null) { escuchar(); subirCambio() }
         else MainScope().launch { runCatching { entrar(); escuchar() }.onFailure { Log.w(TAG, "No pude conectar", it) } }
     }
 
@@ -146,6 +147,8 @@ class Sincro private constructor(private val ctx: Context) {
             subirBolsillo(datos.bolsilloAJson(datos.bolsillo(v.destino, v.fechaIda)))
         }
         (datos.crudo[Vacaciones.CLAVE] as? JsonObject)?.let { mandarViajeYa(it.toString()) }
+        prefs.edit().remove("cambioSubido").apply()
+        subirCambio()
         escuchar()
         null
     }.getOrElse { errorEntendible(it) }
@@ -172,7 +175,7 @@ class Sincro private constructor(private val ctx: Context) {
         mano.removeCallbacks(mandarViaje); viajeEnEspera = null
         val uid = auth()?.currentUser?.uid
         if (uid != null) raiz()?.collection("gente")?.document(uid)?.delete()
-        prefs.edit().remove("codigo").remove("viajeAplicado").remove("viajeSubido").apply()
+        prefs.edit().remove("codigo").remove("viajeAplicado").remove("viajeSubido").remove("cambioSubido").apply()
         codigo = ""; gente = emptyList(); pendientesPor.clear()
     }
 
@@ -218,6 +221,24 @@ class Sincro private constructor(private val ctx: Context) {
         r.collection("estado").document("viaje").set(mapOf("j" to t, "u" to FieldValue.serverTimestamp(), "q" to yo))
         prefs.edit().putString("viajeSubido", t).apply()
         viajeEnEspera = null
+    }
+
+    /** 💱 Las cotizaciones de este teléfono, para la pestaña Cambio de la página web (solo efectivo).
+        Las manda el que arma el plan, al abrir la app y al volver a ella, si cambiaron. */
+    fun subirCambio() {
+        if (!activo || !armaElPlan) return
+        val r = raiz() ?: return
+        val v = Vacaciones.desde(datos.crudo)
+        val mon = v.moneda.ifBlank { "ARS" }
+        val c = cuentasEfectivo(ctx, mon)
+        if (c.dolar <= 0) return
+        val j = JsonObject(mapOf("mon" to JsonPrimitive(mon), "oficial" to JsonPrimitive(c.dolar),
+            "porDolarAlla" to JsonPrimitive(c.porDolarAlla), "pesosAca" to JsonPrimitive(c.pesosAca),
+            "acaEstimado" to JsonPrimitive(c.acaEstimado), "hora" to JsonPrimitive(com.miplata.kotlin.ui.horaCotizacion(ctx))))
+        val t = j.toString()
+        if (t == prefs.getString("cambioSubido", null)) return
+        r.collection("estado").document("cambio").set(mapOf("j" to t, "u" to FieldValue.serverTimestamp(), "q" to yo))
+        prefs.edit().putString("cambioSubido", t).apply()
     }
 
     private fun registro(j: JsonObject) = mapOf("j" to j.toString(), "u" to FieldValue.serverTimestamp(), "q" to yo)

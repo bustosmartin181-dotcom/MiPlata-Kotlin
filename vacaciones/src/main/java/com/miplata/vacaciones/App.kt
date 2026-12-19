@@ -58,6 +58,8 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
     var listo by remember { mutableStateOf(datos.migrado) }
     val aviso = remember { SnackbarHostState() }
     fun avisar(t: String) { alcance.launch { aviso.showSnackbar(t) } }
+    /* 💱 al cambiar de pestaña (por ejemplo, después de tocar una cotización en Cambio): la página de Mariela recibe las nuevas */
+    LaunchedEffect(pestana) { runCatching { datos.sincro?.subirCambio() } }
 
     /* 🔗 Al abrir: lee Mi plata (aguinaldo, claves de la IA y, la primera vez, los viajes) */
     LaunchedEffect(Unit) {

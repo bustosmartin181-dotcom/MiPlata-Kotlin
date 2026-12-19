@@ -1,10 +1,15 @@
 {
   "name": "web-viaje",
   "private": true,
-  "description": "Página web de Viajar de a dos (docs/viaje). Para rearmar app.js: npm install && npm run armar",
+  "description": "Página web de Viajar de a dos (docs/viaje). Para rearmar app.js y camara.js: npm install && npm run armar. Los archivos de docs/viaje/ocr/ salen de node_modules/tesseract.js (worker.min.js), tesseract.js-core (*-lstm.wasm.js) y eng.traineddata.gz (4.0.0_best_int).",
   "scripts": {
-    "armar": "esbuild app.js --bundle --minify --format=esm --target=es2020 --outfile=../../docs/viaje/app.js"
+    "armar": "esbuild app.js camara.js --bundle --minify --format=esm --target=es2020 --outdir=../../docs/viaje"
   },
-  "dependencies": { "firebase": "13.5.1" },
-  "devDependencies": { "esbuild": "*" }
+  "dependencies": {
+    "firebase": "13.5.1",
+    "tesseract.js": "7.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "*"
+  }
 }
