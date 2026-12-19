@@ -90,9 +90,9 @@ fun VentanaAyuda(titulo: String, texto: String, alCerrar: () -> Unit) {
 /** Un renglón: a la izquierda qué es (y abajo, chiquito, de dónde sale), a la derecha cuánto. */
 @Composable
 fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Color = LocalColores.current.texto,
-         grande: Boolean = false, linea: Boolean = true, izquierda: (@Composable () -> Unit)? = null, alTocar: (() -> Unit)? = null,
+         grande: Boolean = false, linea: Boolean = true, izquierda: (@Composable () -> Unit)? = null,
          /** Un renglón chiquito debajo del monto (ej. lo mismo en pesos chilenos). */
-         montoAbajo: String? = null) {
+         montoAbajo: String? = null, alTocar: (() -> Unit)? = null) {
     val k = LocalColores.current
     Column {
         Row(Modifier.fillMaxWidth().then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier).padding(vertical = 7.dp),
