@@ -90,7 +90,9 @@ fun VentanaAyuda(titulo: String, texto: String, alCerrar: () -> Unit) {
 /** Un renglón: a la izquierda qué es (y abajo, chiquito, de dónde sale), a la derecha cuánto. */
 @Composable
 fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Color = LocalColores.current.texto,
-         grande: Boolean = false, linea: Boolean = true, izquierda: (@Composable () -> Unit)? = null, alTocar: (() -> Unit)? = null) {
+         grande: Boolean = false, linea: Boolean = true, izquierda: (@Composable () -> Unit)? = null,
+         /** Un renglón chiquito debajo del monto (ej. lo mismo en pesos chilenos). */
+         montoAbajo: String? = null, alTocar: (() -> Unit)? = null) {
     val k = LocalColores.current
     Column {
         Row(Modifier.fillMaxWidth().then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier).padding(vertical = 7.dp),
@@ -101,7 +103,11 @@ fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Col
                 detalle?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp) }
             }
             Spacer(Modifier.width(10.dp))
-            Text(monto, fontSize = if (grande) 18.sp else 15.5.sp, fontWeight = FontWeight.Bold, color = colorMonto)
+            if (montoAbajo == null) Text(monto, fontSize = if (grande) 18.sp else 15.5.sp, fontWeight = FontWeight.Bold, color = colorMonto)
+            else Column(horizontalAlignment = Alignment.End) {
+                Text(monto, fontSize = if (grande) 18.sp else 15.5.sp, fontWeight = FontWeight.Bold, color = colorMonto)
+                Text(montoAbajo, fontSize = if (grande) 13.5.sp else 12.5.sp, color = k.suave, fontWeight = FontWeight.SemiBold)
+            }
         }
         if (linea) Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
     }
