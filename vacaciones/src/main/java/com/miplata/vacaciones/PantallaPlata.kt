@@ -98,10 +98,15 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
             Etiqueta("En qué se va")
             val partes = v.desglose()
             if (partes.isEmpty()) Text("Todavía no hay gastos cargados.", fontSize = 13.sp, color = k.suave)
+            /* 🇦🇷 pesos y, abajo, 🇨🇱 lo mismo en la moneda de allá (al cambio del viaje) */
+            val moA = Divisas.moneda(v.moneda)
+            val conAlla = v.fuera && v.moneda != "ARS" && v.moneda != "USD" && v.cambio > 0
+            fun ar(n: Double) = if (conAlla) "🇦🇷 " + dinero(n) else dinero(n)
+            fun alla(n: Double) = if (conAlla) "${moA.bandera} " + montoMoneda(Math.round(n / v.cambio).toDouble(), v.moneda) else null
             partes.forEachIndexed { i, p ->
-                Fila("${p.icono} ${p.nombre}", dinero(p.pesos), p.detalle.takeIf { it.length < 70 })
+                Fila("${p.icono} ${p.nombre}", ar(p.pesos), p.detalle.takeIf { it.length < 70 }, montoAbajo = alla(p.pesos))
             }
-            if (partes.isNotEmpty()) Fila("Total del viaje", dinero(v.total), "todo lo de arriba sumado", grande = true, linea = false)
+            if (partes.isNotEmpty()) Fila("Total del viaje", ar(v.total), "todo lo de arriba sumado", grande = true, linea = false, montoAbajo = alla(v.total))
         }
 
         /* 💵 la plata para separar en efectivo (con plan de carga) */
