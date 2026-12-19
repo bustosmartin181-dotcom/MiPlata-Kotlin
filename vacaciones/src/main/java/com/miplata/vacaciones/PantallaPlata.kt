@@ -1,6 +1,10 @@
 package com.miplata.vacaciones
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,6 +16,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.InformeViaje
+import com.miplata.kotlin.nucleo.LinkAlojamiento
+import com.miplata.kotlin.nucleo.Ruta
+import com.miplata.kotlin.nucleo.SalirCon
+import com.miplata.kotlin.nucleo.Divisas
+import com.miplata.kotlin.ui.cotizacionesGuardadas
+import com.miplata.kotlin.ui.porDolarAlla
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.ui.CampoMonto
 import com.miplata.kotlin.ui.Interruptor
@@ -35,7 +45,16 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
     val sobra = fondo.total - v.total
 
     Cabecera("La plata", "¿alcanza para todo?", alVolver)
+    val ctxS = androidx.compose.ui.platform.LocalContext.current
+    var alojEnAlla by remember { mutableStateOf(alojEnAllaGuardado(ctxS)) }
+    val salir = remember(v, alojEnAlla) {
+        SalirCon.calcular(v, alojEnAlla, porDolarAlla(ctxS, v.moneda, cotizacionesGuardadas(ctxS)), pesosAca(ctxS, v.moneda)) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (salir != null && salir.allaTotal + (salir.alojDolares ?: 0.0) > 0) {
+            SalirConCaja(salir, Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" })
+            AlojamientoEnQue(salir, v) { alojEnAlla = it; guardarAlojEnAlla(ctxS, it) }
+            TambienLlevas(salir)
+        }
         Caja(fondo = Brush.linearGradient(listOf((if (sobra >= 0) k.bien else k.naranja).copy(alpha = if (k.oscuro) 0.22f else 0.16f), k.tarjeta, k.tarjeta))) {
             Etiqueta("Fondo del viaje")
             Text(dinero(fondo.total), fontSize = 32.sp, fontWeight = FontWeight.Black, color = k.texto)
@@ -86,7 +105,7 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
 
         /* 💵 la plata para separar en efectivo (con plan de carga) */
         val ctxP = androidx.compose.ui.platform.LocalContext.current
-        InformeViaje.efectivo(v, pesosAca(ctxP, v.moneda))?.let { ef ->
+        if (salir == null) InformeViaje.efectivo(v, pesosAca(ctxP, v.moneda))?.let { ef ->
             val mo = com.miplata.kotlin.nucleo.Divisas.moneda(v.moneda)
             Caja {
                 Etiqueta("💵 Plata para separar en efectivo", ayuda = "Lo que conviene llevar en efectivo, separado por moneda: pesos para la nafta y los peajes de Argentina, pesos chilenos para peajes y bencina de allá (y cuántos pesos sale comprarlos acá), y dólares para cambiar allá el resto.")
@@ -99,7 +118,7 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
 
         /* 💵 cuántos dólares comprar para lo de allá */
         val usd = InformeViaje.dolaresParaAfuera(v)
-        if (v.usaOtraMoneda && usd != null && usd > 0) Caja {
+        if (salir == null && v.usaOtraMoneda && usd != null && usd > 0) Caja {
             Etiqueta("💵 Dólares para comprar")
             Text(dolaresTxt(usd), fontSize = 28.sp, fontWeight = FontWeight.Black, color = k.bien)
             Text("Para lo que se paga allá (alojamiento, bencina, peajes, comida y salidas). Los comprás acá al oficial y allá los cambiás por la moneda de allá.",
@@ -139,3 +158,101 @@ private fun DialogoAporte(actual: Aporte?, aguinaldo: Double?, alCerrar: () -> U
             TextButton(onClick = alCerrar) { Text("Cancelar") }
         } })
 }
+
+
+/* ---------- 💵 Salí de Mendoza con… ---------- */
+
+/** ¿El alojamiento se paga con la moneda de allá? (si no, en dólares). Arranca en dólares. */
+fun alojEnAllaGuardado(ctx: android.content.Context): Boolean =
+    ctx.getSharedPreferences("divisas", android.content.Context.MODE_PRIVATE).getBoolean("aloj_en_alla", false)
+fun guardarAlojEnAlla(ctx: android.content.Context, si: Boolean) =
+    ctx.getSharedPreferences("divisas", android.content.Context.MODE_PRIVATE).edit().putBoolean("aloj_en_alla", si).apply()
+
+/** La tarjeta grande: cuánta plata de allá comprar acá y los dos sobres. */
+@Composable
+fun SalirConCaja(s: SalirCon.Resultado, desde: String) {
+    val blanco = Color.White
+    val mo = Divisas.moneda(s.alla)
+    Caja(fondo = ATARDECER, relleno = 16.dp) {
+        Text("💵 SALÍ DE ${desde.uppercase()} CON", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = blanco.copy(alpha = 0.9f))
+        Text(montoMoneda(s.allaTotal, s.alla), fontSize = 30.sp, fontWeight = FontWeight.Black, color = blanco)
+        Text(plural(mo.nombre) + if (s.pesosParaComprar > 0) " · comprándolos en $desde te salen unos ${dinero(s.pesosParaComprar)}" else "",
+            fontSize = 13.5.sp, color = blanco.copy(alpha = 0.95f))
+        fun cuantos(n: Int) = "$n peaje${if (n != 1) "s" else ""}"
+        Sobre("🚗", "Sobre de la IDA",
+            listOfNotNull(if (s.peajesIda > 0) cuantos(s.peajesIda) + " de ${com.miplata.kotlin.nucleo.RutaPorTramo.pais(s.alla)}" else null,
+                if (s.alojEnAlla) "alojamiento" else null).joinToString(" + ").ifBlank { "nada para pagar allá" },
+            montoMoneda(s.allaIda, s.alla))
+        if (s.idaYVuelta) Sobre("🏠", "Sobre de la VUELTA",
+            listOfNotNull(if (s.bencinaVuelta) "bencina en Los Andes" else null, if (s.peajesVuelta > 0) cuantos(s.peajesVuelta) else null)
+                .joinToString(" + ").ifBlank { "nada para pagar allá" } + " · ¡no lo toques!",
+            montoMoneda(s.allaVuelta, s.alla))
+    }
+}
+
+@Composable
+private fun Sobre(icono: String, titulo: String, detalle: String, monto: String) {
+    val blanco = Color.White
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(blanco.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(icono, fontSize = 24.sp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(titulo, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = blanco)
+            Text(detalle, fontSize = 12.5.sp, color = blanco.copy(alpha = 0.95f), lineHeight = 16.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(monto, fontSize = 16.sp, fontWeight = FontWeight.Black, color = blanco)
+    }
+}
+
+/** 🏡 El alojamiento: ¿lo pagás en dólares o en la moneda de allá? */
+@Composable
+private fun AlojamientoEnQue(s: SalirCon.Resultado, v: Vacaciones, alCambiar: (Boolean) -> Unit) {
+    if (s.alojamiento <= 0 || s.alojMoneda == "ARS") return
+    val k = LocalColores.current
+    val mo = Divisas.moneda(s.alla)
+    Caja {
+        Etiqueta("🏡 Alojamiento · lo pago en")
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(k.campo).padding(3.dp)) {
+            listOf(false to "🇺🇸 Dólares", true to "${mo.bandera} ${corta(s.alla)}").forEach { (enAlla, txt) ->
+                val elegido = s.alojEnAlla == enAlla
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (elegido) k.tarjeta else Color.Transparent)
+                    .clickable(enabled = enAlla.not() || s.alojAlla != null) { alCambiar(enAlla) }.padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(txt, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (elegido) k.texto else k.suave)
+                }
+            }
+        }
+        val nombre = LinkAlojamiento.partes(LinkAlojamiento.limpiarNombre(v.nombreAloj)).first.ifBlank { "Alojamiento" }
+        val noches = "${v.dias} noche${if (v.dias != 1) "s" else ""}"
+        if (s.alojEnAlla && s.alojAlla != null)
+            Fila(nombre, montoMoneda(s.alojAlla, s.alla),
+                if (s.alojMoneda == "USD") "$noches · ${montoMoneda(s.alojamiento, "USD")} al cambio de hoy · va en el sobre de la ida" else "$noches · va en el sobre de la ida", linea = false)
+        else Fila(nombre, s.alojDolares?.let { montoMoneda(it, "USD") } ?: montoMoneda(s.alojamiento, s.alojMoneda),
+            "$noches · lo pagás al llegar" + (if (s.alojMoneda != "USD") " · ${montoMoneda(s.alojamiento, s.alojMoneda)}" else ""), linea = false)
+        if (s.alojAlla == null) Text("Para pasarlo a ${plural(mo.nombre)} falta la cotización: traela en Cambio.", fontSize = 12.sp, color = k.naranja)
+    }
+}
+
+/** Lo demás que llevás: dólares para comer y pasear, y los pesos de cada tramo. */
+@Composable
+private fun TambienLlevas(s: SalirCon.Resultado) {
+    Caja {
+        Etiqueta("También llevás")
+        val filas = buildList {
+            s.dolaresResto?.takeIf { it > 0.5 }?.let { add(Triple("🇺🇸 Dólares para lo demás", "comida, salidas e imprevistos · los cambiás allá", dolaresTxt(it))) }
+            if (s.pesosIda > 0) add(Triple("🇦🇷 Pesos para la ida", "nafta y peajes de Argentina", dinero(s.pesosIda)))
+            if (s.idaYVuelta && s.pesosVuelta > 0) add(Triple("🇦🇷 Pesos para la vuelta", "llenar en Uspallata y reponer al llegar", dinero(s.pesosVuelta)))
+        }
+        filas.forEachIndexed { i, (t, d, m) -> Fila(t, m, d, linea = i < filas.lastIndex) }
+    }
+}
+
+/** "Peso chileno" → "pesos chilenos". */
+private fun plural(nombre: String): String = nombre.lowercase().split(' ').joinToString(" ") { p ->
+    if (p.endsWith("s") || p.isEmpty()) p else if (p.last() in "aeiou") p + "s" else p + "es" }
+/** Para el botón: "Chilenos", "Uruguayos", "Reales"… */
+private fun corta(codigo: String): String = when (codigo) {
+    "CLP" -> "Chilenos"; "UYU" -> "Uruguayos"; "BRL" -> "Reales"; "PYG" -> "Guaraníes"; "BOB" -> "Bolivianos"
+    else -> Divisas.moneda(codigo).nombre }
