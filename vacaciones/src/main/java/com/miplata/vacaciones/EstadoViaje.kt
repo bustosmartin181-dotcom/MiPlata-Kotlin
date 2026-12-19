@@ -52,7 +52,7 @@ const val SALIDAS = "Salidas y paseos (por día)"
 class Otro(n: String, m: String, d: Boolean) { var n by mutableStateOf(n); var m by mutableStateOf(m); var d by mutableStateOf(d) }
 
 class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alcance: CoroutineScope, private val alGuardar: (Vacaciones) -> Unit) {
-    val g: Vacaciones = com.miplata.kotlin.nucleo.GuiaGastos.actualizar(Vacaciones.desde(crudo))
+    val g: Vacaciones = Vacaciones.desde(crudo)
     private fun montoDe(empieza: String) = g.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith(empieza, true) }?.monto ?: 0.0
     private val vjG = g.viaje ?: Viaje()
     val otrosViajes = Vacaciones.otros(crudo)

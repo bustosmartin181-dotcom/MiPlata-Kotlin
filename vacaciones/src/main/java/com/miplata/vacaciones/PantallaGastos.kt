@@ -31,7 +31,7 @@ import com.miplata.kotlin.ui.pesosCentavos
 fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAnotar: (List<Anotado>) -> Unit, alVolver: () -> Unit,
                    sincro: Sincro? = null) {
     val k = LocalColores.current
-    val guia = v.guiaGastos.takeIf { v.moneda == e.moneda } ?: GuiaGastos.para(e.moneda, e.destino)
+    val guia = v.guiaGastos.takeIf { v.moneda == e.moneda } ?: GuiaGastos.para(e.moneda)
     val elegido = nivelDe(v)
     val mon = Divisas.moneda(e.moneda)
     var anotando by remember { mutableStateOf<Int?>(null) }   // índice; -1 = uno nuevo
@@ -48,18 +48,6 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
                 }
             }
             Text((elegido ?: guia[1]).let { "${it.icono} ${it.nombre}: ${it.detalle}." }, fontSize = 12.5.sp, color = k.suave)
-            val zona = if (v.guia.isEmpty()) GuiaGastos.zona(e.moneda, e.destino) else null
-            if (zona != null) {
-                var verZona by remember { mutableStateOf(false) }
-                Row(Modifier.clickable { verZona = true }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("📍 Precios de ${zona.nombre}" + (if (zona.factor > 1.0) " (+${Math.round((zona.factor - 1) * 100)}%)" else ""),
-                        fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
-                    Spacer(Modifier.width(6.dp)); Ayudita()
-                }
-                if (verZona) VentanaAyuda("Precios del lugar", zona.porQue + "\n\nLa guía de Chile está armada con precios de La Serena: " +
-                    "menú del día 9.900, empanada 3.200 a 3.600, hamburguesa 7.700 a 9.900, desayuno completo unos 8.000 por persona, " +
-                    "y unos 12.000 a 15.000 de súper por día para los dos cocinando el desayuno y la cena.\n\n" + GuiaGastos.FUENTE_ZONAS) { verZona = false }
-            }
             Text(if (v.guia.isNotEmpty()) "Montos corregidos con Gemini, para 2 personas por día." else GuiaGastos.FUENTE, fontSize = 11.sp, color = k.suave)
         } else Caja {
             Etiqueta("💡 Cuánto gastar allá")
