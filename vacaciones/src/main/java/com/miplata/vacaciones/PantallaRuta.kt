@@ -222,8 +222,8 @@ private fun CajaTramo(t: RutaPorTramo.Tramo, titulo: String, sub: String) {
             if (t.pasos.isEmpty()) Text("Nada que pagar en este tramo.", fontSize = 13.sp, color = k.suave, modifier = Modifier.padding(vertical = 8.dp))
             t.pasos.forEachIndexed { i, p ->
                 val alla = p.moneda != "ARS"
-                val monto = if (alla) montoMoneda(p.monto, p.moneda) else dinero(p.monto)
-                val abajo = listOfNotNull(if (p.litros > 0) "${kmTxt(Math.round(p.litros).toDouble())} L" else null,
+                val monto = if (p.lleno) "${kmTxt(Math.round(p.litros).toDouble())} L" else if (alla) montoMoneda(p.monto, p.moneda) else dinero(p.monto)
+                val abajo = if (p.lleno) "ya lo tenés" else listOfNotNull(if (p.litros > 0) "${kmTxt(Math.round(p.litros).toDouble())} L" else null,
                     if (alla) "≈ ${dinero(p.pesos)}" else null).joinToString(" · ")
                 Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).background(k.campo), contentAlignment = Alignment.Center) {
