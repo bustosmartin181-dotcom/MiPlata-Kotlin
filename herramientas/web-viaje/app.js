@@ -27,7 +27,7 @@ const mostrar = (c) => c.slice(0, 3) + "-" + c.slice(3);
 let codigo = normalizar(decodeURIComponent(location.hash.slice(1))) || normalizar(localStorage.getItem("codigo"));
 let yo = localStorage.getItem("yo") || "";
 let pestana = localStorage.getItem("pestana") || "lista";
-const E = { lista: new Map(), gastos: new Map(), viaje: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
+const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
 const abiertos = JSON.parse(localStorage.getItem("abiertos") || "{}");
 
 const TIPOS = [
@@ -89,6 +89,7 @@ function escuchar() {
   onSnapshot(collection(r, "lista"), { includeMetadataChanges: true }, leer("lista"), fallo);
   onSnapshot(collection(r, "gastos"), { includeMetadataChanges: true }, leer("gastos"), fallo);
   onSnapshot(doc(r, "estado", "viaje"), (d) => { E.viaje = parse(d.get("j")); pintar(); }, fallo);
+  onSnapshot(doc(r, "estado", "cambio"), (d) => { E.cambio = parse(d.get("j")); if (pestana === "cambio" && document.activeElement?.id === "cn") pintarResultado(); else pintarSiQuieto(); }, fallo);
   onSnapshot(collection(r, "gente"), (s) => { E.gente = s.docs.map((d) => d.get("n")).filter((x) => x); pintar(); }, fallo);
 }
 function fallo(e) { console.warn(e); aviso("No pude leer el viaje. Fijate que el link esté completo."); }
@@ -216,12 +217,14 @@ function pintarGastos() {
 }
 
 function pintar() {
+  if (pestana === "cambio" && document.activeElement && document.activeElement.id === "cn") return pintarResultado();
   if (!codigo) return pintarSinCodigo();
   if (!yo) return pintarNombre();
   $("#app").innerHTML = cabecera() + cartel() +
-    `<div class="tabs"><button class="${pestana === "lista" ? "on" : ""}" data-p="lista">🧳 Lista para salir</button><button class="${pestana === "gastos" ? "on" : ""}" data-p="gastos">🧾 Gastos</button></div>` +
-    (pestana === "lista" ? pintarLista() : pintarGastos()) +
+    `<div class="tabs"><button class="${pestana === "lista" ? "on" : ""}" data-p="lista">🧳 Lista para salir</button><button class="${pestana === "gastos" ? "on" : ""}" data-p="gastos">🧾 Gastos</button><button class="${pestana === "cambio" ? "on" : ""}" data-p="cambio">💱 Cambio</button></div>` +
+    (pestana === "lista" ? pintarLista() : pestana === "gastos" ? pintarGastos() : pintarCambio()) +
     `<div class="pie">Viaje ${esc(mostrar(codigo))} · sos <b>${esc(yo)}</b> · <a href="#" id="cambiarNombre">cambiar</a></div>`;
+  if (pestana === "cambio") { pintarResultado(); prepararCamara(); }
 }
 
 function pintarSinCodigo() {
@@ -231,6 +234,221 @@ function pintarSinCodigo() {
 function pintarNombre() {
   $("#app").innerHTML = cabecera() + `<div class="card"><div class="lab">¿CÓMO TE LLAMÁS?</div><p class="suave">Así el otro sabe quién tildó o anotó cada cosa.</p><input id="nom" placeholder="Tu nombre" autocapitalize="words" value="${esc(yo)}"><button class="fuerte" id="entrarNom">Listo</button></div>`;
   setTimeout(() => $("#nom") && $("#nom").focus(), 50);
+}
+
+/* ---------------- 💱 el cambio ----------------
+   Las cotizaciones las manda la app de quien compartió (Sincro.subirCambio → estado/cambio):
+   { mon, oficial, porDolarAlla, pesosAca, acaEstimado, hora }. Solo efectivo, igual que la app:
+   💵 llevando dólares: lo de allá ÷ porDolarAlla = dólares; cada dólar cuesta "oficial" pesos.
+   🏦 comprados acá: lo de allá × pesosAca (lo que cobra una casa de cambio de Mendoza por cada uno). */
+const PAISES = { CLP: ["Chile", "pesos chilenos", "🇨🇱"], UYU: ["Uruguay", "pesos uruguayos", "🇺🇾"], BRL: ["Brasil", "reales", "🇧🇷"], PYG: ["Paraguay", "guaraníes", "🇵🇾"], BOB: ["Bolivia", "bolivianos", "🇧🇴"], PEN: ["Perú", "soles", "🇵🇪"], EUR: ["Europa", "euros", "🇪🇺"], USD: ["Estados Unidos", "dólares", "🇺🇸"] };
+const pais = (mo) => PAISES[mo] || ["allá", mo, "🌎"];
+let cTexto = localStorage.getItem("cTexto") || "";
+let alReves = false;
+
+/** Números con coma y los decimales justos: 1,62 · 48,4 · 930 */
+function nro(n, dec) {
+  if (!isFinite(n)) return "0";
+  if (dec === undefined) dec = Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2;
+  return n.toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: dec });
+}
+const pesos = (n) => "$ " + miles(n);
+const dolares = (n) => "US$ " + nro(n, n >= 100 ? 0 : 1);
+const enMon = (n, mo) => mo + " " + miles(n);
+
+/** Las cuentas de un monto de allá (o en pesos si alReves). */
+function cuentas(n, c) {
+  const mo = c.mon;
+  if (mo === "USD") return { alla: n, usd: n, porDolares: n * c.oficial, porAca: 0 };
+  const alla = n;
+  const usd = c.porDolarAlla > 0 ? alla / c.porDolarAlla : 0;
+  return { alla, usd, porDolares: usd * c.oficial, porAca: c.pesosAca > 0 ? alla * c.pesosAca : 0 };
+}
+/** Al revés: tengo N pesos, ¿cuánto de allá me dan? */
+function dePesos(p, c) {
+  const viaDol = c.oficial > 0 ? (p / c.oficial) * (c.mon === "USD" ? 1 : c.porDolarAlla) : 0;
+  const viaAca = c.pesosAca > 0 && c.mon !== "USD" ? p / c.pesosAca : 0;
+  return { viaDol, viaAca, usd: c.oficial > 0 ? p / c.oficial : 0 };
+}
+
+function cambioListo() {
+  const c = E.cambio;
+  return c && c.oficial > 0 && (c.mon === "USD" || c.porDolarAlla > 0 || c.pesosAca > 0) ? c : null;
+}
+
+function pintarCambio() {
+  const c = cambioListo();
+  if (!c) return `<div class="card"><div class="lab">💱 EL CAMBIO</div><p class="suave">Todavía no llegaron las cotizaciones. Se mandan solas cuando ${esc(otroNombre())} abre su app Mis vacaciones con internet.</p></div>` + bloqueCamara(null);
+  const [, nombreMon] = pais(c.mon);
+  const unoAllaUsd = c.mon === "USD" ? "" : c.porDolarAlla > 0 ? `<b>${enMon(c.porDolarAlla, c.mon)}</b>` : "";
+  let h = `<div class="card"><div class="lab">${alReves ? "TENGO EN PESOS" : "ALLÁ CUESTA"}</div>
+    <div class="cfila"><span class="cmon">${alReves ? "$" : esc(c.mon)}</span><input id="cn" class="grande" inputmode="decimal" placeholder="0" value="${esc(cTexto)}" autocomplete="off"></div>
+    <div id="cres"></div>
+    <button class="rev" id="crev">⇅ ${alReves ? `tocá para escribir en ${esc(nombreMon)}` : "tocá para escribir en pesos"}</button></div>`;
+  h += `<div id="ctabla"></div>`;
+  h += bloqueCamara(c);
+  // 📖 la explicación con los números de hoy
+  const [nomPais] = pais(c.mon);
+  if (c.mon !== "USD") {
+    h += `<div class="card"><div class="lab">📖 PARA ENTENDER EL CAMBIO (1 MINUTO)</div><ol class="pasos">
+      <li>En ${esc(nomPais)} todo está en <b>${esc(nombreMon)} (${esc(c.mon)})</b>.${c.porDolarAlla > 300 ? ` Los números son grandes: <b>${enMon(c.porDolarAlla >= 500 ? Math.round(c.porDolarAlla / 1000) * 1000 : Math.round(c.porDolarAlla / 100) * 100, c.mon)}</b> es más o menos <b>1 dólar</b>.` : ""}</li>
+      ${c.porDolarAlla > 0 ? `<li>Llevamos <b>dólares</b> y los cambiamos allá en una casa de cambio. Por cada dólar nos dan unos ${unoAllaUsd}.</li>
+      <li>Para saber cuánto es en plata nuestra: lo de allá <b>÷ ${nro(c.porDolarAlla)}</b> = dólares, y cada dólar nos costó <b>${pesos(c.oficial)}</b> en el banco.</li>` : ""}
+      ${c.pesosAca > 0 ? `<li>Otra forma: comprar ${esc(nombreMon)} acá, en una casa de cambio de Mendoza. Cada uno sale <b>$ ${nro(c.pesosAca, 2)}</b>.</li>` : ""}
+      <li>Pagamos <b>solo en efectivo</b>: nada de tarjeta.</li></ol></div>`;
+  } else {
+    h += `<div class="card"><div class="lab">📖 PARA ENTENDER EL CAMBIO</div><ol class="pasos"><li>Allá se paga en <b>dólares</b>.</li><li>Cada dólar nos costó <b>${pesos(c.oficial)}</b> en el banco.</li><li>Pagamos <b>solo en efectivo</b>.</li></ol></div>`;
+  }
+  // las cotizaciones (solo para ver: las carga la app)
+  h += `<div class="card"><div class="lab">LAS COTIZACIONES QUE USA ${esc(otroNombre().toUpperCase())}</div>
+    <div class="cot"><span>🇺🇸 Dólar en el banco</span><b>${pesos(c.oficial)}</b></div>
+    ${c.mon !== "USD" && c.porDolarAlla > 0 ? `<div class="cot"><span>${pais(c.mon)[2]} 1 dólar allá (casa de cambio)</span><b>${enMon(c.porDolarAlla, c.mon)}</b></div>` : ""}
+    ${c.mon !== "USD" && c.pesosAca > 0 ? `<div class="cot"><span>🏦 1 ${esc(c.mon)} en Mendoza${c.acaEstimado ? " (estimado)" : ""}</span><b>$ ${nro(c.pesosAca, 2)}</b></div>` : ""}
+    <p class="suave chico">Las actualiza la app de ${esc(otroNombre())}${c.hora ? " · " + esc(c.hora) : ""}. Si cambian, te llegan solas.</p></div>`;
+  return h;
+}
+
+function otroNombre() {
+  const otros = gente().filter((x) => x.toLowerCase() !== yo.toLowerCase());
+  return otros[0] || "quien compartió el viaje";
+}
+
+/** Solo la parte que cambia al escribir (así el teclado no se cierra). */
+function pintarResultado() {
+  const c = cambioListo(), r = $("#cres"), tb = $("#ctabla"); if (!c || !r) return;
+  const n = num(cTexto);
+  if (alReves) {
+    const d = dePesos(n, c);
+    const filas = [];
+    if (c.mon === "USD") filas.push(["💵 Comprando dólares en el banco", `a ${pesos(c.oficial)} cada uno`, dolares(d.usd), true]);
+    else {
+      if (d.viaDol > 0) filas.push(["💵 Llevando dólares", `${dolares(d.usd)}, cambiados allá`, enMon(d.viaDol, c.mon), false]);
+      if (d.viaAca > 0) filas.push(["🏦 Comprados acá", "en una casa de cambio de Mendoza", enMon(d.viaAca, c.mon), false]);
+      const mejor = filas.reduce((a, f) => (a && num(a[2].replace(/\D/g, "")) >= num(f[2].replace(/\D/g, "")) ? a : f), null);
+      if (mejor && filas.length > 1) mejor[3] = true;
+    }
+    r.innerHTML = n > 0 ? `<div class="lab mt">TE DAN ALLÁ <span class="i" data-i="reves">i</span></div>` + filas.map(fila).join("") + (filas.length > 1 ? pastilla(filas) : "") : `<p class="suave chico">Escribí cuántos pesos tenés.</p>`;
+  } else {
+    const k = cuentas(n, c);
+    const filas = [];
+    if (c.mon === "USD") filas.push(["💵 Dólares del banco", `a ${pesos(c.oficial)} cada uno`, pesos(k.porDolares), true]);
+    else {
+      if (k.porDolares > 0) filas.push(["💵 Llevando dólares", "dólares del banco, cambiados allá", pesos(k.porDolares), false]);
+      if (k.porAca > 0) filas.push([`🏦 ${esc(c.mon)} comprados acá`, `en una casa de cambio de Mendoza${c.acaEstimado ? " (estimado)" : ""}`, pesos(k.porAca), false]);
+      if (filas.length > 1) (k.porDolares <= k.porAca ? filas[0] : filas[1])[3] = true; else if (filas.length) filas[0][3] = true;
+    }
+    const usd = c.mon !== "USD" && k.usd > 0 ? `<div class="usd">= <b>${dolares(k.usd)}</b> <span class="suave">en dólares, a ${enMon(c.porDolarAlla, c.mon)} por dólar allá</span> <span class="i" data-i="usd">i</span></div>` : "";
+    r.innerHTML = n > 0 ? usd + `<div class="lab mt">TE SALE EN PESOS (EFECTIVO) <span class="i" data-i="pesos">i</span></div>` + filas.map(fila).join("") + (filas.length > 1 ? pastilla(filas) : "") : `<p class="suave chico">Escribí un precio de allá (por ejemplo, un alquiler por noche).</p>`;
+  }
+  if (tb) tb.innerHTML = alReves ? "" : tablita(c);
+}
+const fila = ([t, s, m, mejor]) => `<div class="cren${mejor ? " mejor" : ""}"><div class="tx">${t}<small>${s}</small></div><b>${m}</b></div>`;
+function pastilla(filas) {
+  const m = filas.find((f) => f[3]); if (!m) return "";
+  return `<div class="pasti">✓ Lo más barato: ${m[0].includes("dólares") ? "llevar dólares y cambiarlos allá" : "comprarlos acá con pesos"}</div>`;
+}
+function tablita(c) {
+  if (c.mon === "USD") return "";
+  const base = c.porDolarAlla > 300 ? [1000, 10000, 50000, 100000] : c.porDolarAlla > 30 ? [100, 1000, 5000, 10000] : [10, 50, 100, 500];
+  const rows = base.map((v) => { const k = cuentas(v, c); return `<tr><td>${enMon(v, c.mon)}</td><td>${k.usd > 0 ? dolares(k.usd) : "—"}</td><td><b>${pesos(Math.min(...[k.porDolares, k.porAca].filter((x) => x > 0)))}</b></td></tr>`; }).join("");
+  const k1 = cuentas(base[1], c);
+  const truco = k1.porDolares > 0 ? `<p class="suave chico">💡 Truco: ${enMon(base[1], c.mon)} ≈ ${pesos(Math.min(...[k1.porDolares, k1.porAca].filter((x) => x > 0)))}</p>` : "";
+  return `<div class="card"><div class="lab">TABLITA PARA TENER A MANO <span class="i" data-i="tabla">i</span></div><table class="tabla"><tr><th>Allá</th><th>Dólares</th><th>Pesos</th></tr>${rows}</table>${truco}</div>`;
+}
+
+/** ⓘ: la cuenta con los números de ese momento. */
+function explicar(que) {
+  const c = cambioListo(); if (!c) return;
+  const n = num(cTexto) || (c.mon === "USD" ? 100 : c.porDolarAlla > 300 ? 10000 : 100);
+  const k = cuentas(n, c);
+  let t = "";
+  if (que === "usd") t = `<p>${enMon(n, c.mon)} ÷ ${nro(c.porDolarAlla)} (lo que dan por cada dólar en una casa de cambio de allá) = <b>${dolares(k.usd)}</b>.</p>`;
+  else if (que === "pesos") {
+    t = `<p>Lo mismo que cuesta allá, pagado de ${c.mon === "USD" || !k.porAca ? "esta forma" : "dos formas"}:</p>`;
+    if (k.porDolares > 0) t += `<p>💵 <b>Llevando dólares:</b> ${c.mon === "USD" ? "" : `${enMon(n, c.mon)} ÷ ${nro(c.porDolarAlla)} = ${dolares(k.usd)}. `}Cada dólar nos costó ${pesos(c.oficial)} → <b>${pesos(k.porDolares)}</b>.</p>`;
+    if (k.porAca > 0) t += `<p>🏦 <b>Comprados acá:</b> ${enMon(n, c.mon)} × $ ${nro(c.pesosAca, 2)} = <b>${pesos(k.porAca)}</b>.${c.acaEstimado ? " (El precio de Mendoza es estimado: el dólar del banco cruzado + 8%.)" : ""}</p>`;
+    if (k.porDolares > 0 && k.porAca > 0) t += `<p>En verde, la más barata.</p>`;
+  } else if (que === "reves") {
+    const p = num(cTexto) || 100000, d = dePesos(p, c);
+    t = `<p>💵 ${pesos(p)} ÷ ${pesos(c.oficial)} = ${dolares(d.usd)}${c.mon === "USD" ? "" : `; × ${nro(c.porDolarAlla)} = <b>${enMon(d.viaDol, c.mon)}</b>`}.</p>` + (d.viaAca > 0 ? `<p>🏦 ${pesos(p)} ÷ $ ${nro(c.pesosAca, 2)} = <b>${enMon(d.viaAca, c.mon)}</b>.</p>` : "");
+  } else if (que === "tabla") t = `<p>Cada fila es la misma cuenta de arriba. En "Pesos" va la forma más barata (en efectivo).</p>`;
+  modal("💡 La cuenta", t);
+}
+function modal(tit, html) {
+  const f = document.createElement("div"); f.className = "fondo";
+  f.innerHTML = `<div class="hoja"><div class="htit">${tit}</div><div class="expl">${html}</div><button class="fuerte" id="mok">Entendido</button></div>`;
+  document.body.appendChild(f);
+  f.addEventListener("click", (e) => { if (e.target === f || e.target.id === "mok") f.remove(); });
+}
+
+/* ---------------- 📷 la camarita ---------------- */
+function bloqueCamara(c) {
+  const lista = localStorage.getItem("camLista") === "1";
+  return `<div class="card"><button class="cam" id="ccam"${c ? "" : " disabled"}>📷 Leer un precio con la cámara</button>
+    <p class="suave chico">Sacale una foto a un cartel, un menú o la pantalla de un alquiler y tocá el precio. Lee la foto en el teléfono, sin internet${lista ? " · ✓ lista para usar sin señal" : ". La primera vez baja el lector (unos 7 MB, mejor con wifi)"}.</p>
+    <input type="file" id="cfoto" accept="image/*" capture="environment" hidden></div>`;
+}
+let camMod = null;
+const camara = () => camMod || (camMod = import(new URL("camara.js", location.href).href).catch((e) => { camMod = null; throw e; }));
+
+/** Con wifi, deja el lector bajado de antemano para poder usarlo en la cordillera. */
+function prepararCamara() {
+  if (localStorage.getItem("camLista") === "1" || !navigator.onLine) return;
+  const con = navigator.connection; if (con && (con.saveData || con.type === "cellular")) return;
+  setTimeout(() => camara().then((m) => m.preparar()).then(() => { localStorage.setItem("camLista", "1"); if (pestana === "cambio") pintarSiQuieto(); }).catch((e) => console.warn(e)), 1500);
+}
+
+async function leerFoto(archivo) {
+  const c = cambioListo(); if (!c) return;
+  const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = URL.createObjectURL(archivo); });
+  const esc2 = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement("canvas"); cv.width = Math.round(img.naturalWidth * esc2); cv.height = Math.round(img.naturalHeight * esc2);
+  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+  const f = document.createElement("div"); f.className = "fondo cam-f";
+  f.innerHTML = `<div class="cam-hoja"><div class="cam-bar"><button id="kx">✕</button><span id="kest">Leyendo la foto…</span><button id="kotra">📸 otra</button></div>
+    <div class="cam-img"><img src="${cv.toDataURL("image/jpeg", 0.85)}"><div id="kcajas"></div></div><div id="kres"></div></div>`;
+  document.body.appendChild(f);
+  const est = f.querySelector("#kest");
+  f.querySelector("#kx").addEventListener("click", () => f.remove());
+  f.querySelector("#kotra").addEventListener("click", () => { f.remove(); $("#cfoto").click(); });
+  let precios = [];
+  try {
+    const m = await camara();
+    precios = await m.leerPrecios(cv, (st, p) => { est.textContent = st.includes("load") || st.includes("initializ") ? `Preparando el lector… ${Math.round(p * 100)}%` : `Leyendo la foto… ${Math.round(p * 100)}%`; });
+    localStorage.setItem("camLista", "1");
+  } catch (e) {
+    console.warn(e);
+    est.textContent = navigator.onLine ? "No pude leer la foto" : "Sin señal: la primera vez hace falta internet";
+    f.querySelector("#kres").innerHTML = resultadoFoto(0, c);
+    conectarResultado(f, c);
+    return;
+  }
+  est.textContent = precios.length ? "Tocá un precio" : "No encontré precios: escribilo abajo";
+  f.querySelector("#kcajas").innerHTML = precios.map((p, i) => `<button class="caja" data-k="${i}" style="left:${(100 * p.x) / cv.width}%;top:${(100 * p.y) / cv.height}%;width:${(100 * p.w) / cv.width}%;height:${(100 * p.h) / cv.height}%"></button>`).join("");
+  f.querySelectorAll(".caja").forEach((b) => b.addEventListener("click", () => {
+    f.querySelectorAll(".caja").forEach((x) => x.classList.toggle("on", x === b));
+    f.querySelector("#kres").innerHTML = resultadoFoto(precios[+b.dataset.k].n, c); conectarResultado(f, c);
+  }));
+  if (!precios.length) { f.querySelector("#kres").innerHTML = resultadoFoto(0, c); conectarResultado(f, c); }
+}
+function resultadoFoto(n, c) {
+  return `<div class="kcard"><div class="cfila"><span class="cmon">${esc(c.mon)}</span><input id="kn" class="grande" inputmode="decimal" placeholder="0" value="${n ? esc(String(n).replace(".", ",")) : ""}"></div><div id="kcuenta"></div>
+    <div class="lab mt">ANOTARLO EN GASTOS COMO</div><div class="tipos">${TIPOS.map(([t, i, nom]) => `<button class="tipo" data-kt="${t}"><b>${i}</b>${nom}</button>`).join("")}</div></div>`;
+}
+function conectarResultado(f, c) {
+  const inp = f.querySelector("#kn"), out = f.querySelector("#kcuenta");
+  const cuenta = () => {
+    const k = cuentas(num(inp.value), c);
+    out.innerHTML = !num(inp.value) ? `<p class="suave chico">Tocá un precio de la foto o escribilo.</p>` :
+      (k.porDolares > 0 ? fila(["💵 Llevando dólares", c.mon === "USD" ? "dólares del banco" : `${dolares(k.usd)}, cambiados allá`, pesos(k.porDolares), !k.porAca || k.porDolares <= k.porAca]) : "") +
+      (k.porAca > 0 ? fila([`🏦 Con ${esc(c.mon)} comprados acá`, c.acaEstimado ? "estimado" : "casa de cambio de Mendoza", pesos(k.porAca), !k.porDolares || k.porAca < k.porDolares]) : "");
+  };
+  inp.addEventListener("input", cuenta); cuenta();
+  f.querySelectorAll("[data-kt]").forEach((b) => b.addEventListener("click", () => {
+    const m = num(inp.value); if (m <= 0) return inp.focus();
+    f.remove(); pestana = "gastos"; localStorage.setItem("pestana", pestana); pintar();
+    hoja({ t: b.dataset.kt, m, mo: c.mon });
+  }));
 }
 
 /* ---------------- la hojita para anotar un gasto ---------------- */
@@ -272,12 +490,17 @@ document.addEventListener("click", (e) => {
   else if ((x = el(".it"))) tildar(x.dataset.id);
   else if ((x = el(".gtit"))) { const g = grupos()[+x.dataset.g]; const comp = g.items.length && g.items.every((i) => i.h); abiertos[g.n] = !(abiertos[g.n] ?? !comp); localStorage.setItem("abiertos", JSON.stringify(abiertos)); pintar(); }
   else if ((x = el(".mas"))) { const g = grupos()[+x.dataset.g]; const t = prompt(`Agregar a ${g.n}:`); if (t) agregarItem(g, t); }
-  else if ((x = el(".tipo"))) hoja({ t: x.dataset.t });
+  else if ((x = el(".tipo[data-t]"))) hoja({ t: x.dataset.t });
   else if ((x = el(".ren"))) { const g = E.gastos.get(x.dataset.id); if (g) hoja({ ...g, id: x.dataset.id }); }
+  else if ((x = el(".i[data-i]"))) explicar(x.dataset.i);
+  else if (el("#crev")) { alReves = !alReves; cTexto = ""; pintar(); $("#cn").focus(); }
+  else if (el("#ccam")) $("#cfoto").click();
   else if (el("#entrarCod")) { const c = normalizar($("#cod").value); if (!c) return aviso("El código tiene 6 letras y números"); location.hash = c; }
   else if (el("#entrarNom")) { const n = $("#nom").value.trim(); if (!n) return; yo = n; localStorage.setItem("yo", yo); anotarme(); pintar(); }
   else if (el("#cambiarNombre")) { e.preventDefault(); pintarNombre(); }
 });
+document.addEventListener("input", (e) => { if (e.target.id === "cn") { cTexto = e.target.value; localStorage.setItem("cTexto", cTexto); pintarResultado(); } });
+document.addEventListener("change", (e) => { if (e.target.id === "cfoto" && e.target.files[0]) { leerFoto(e.target.files[0]).catch((x) => { console.warn(x); aviso("No pude abrir la foto"); }); e.target.value = ""; } });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "nom") $("#entrarNom").click(); if (e.key === "Enter" && e.target.id === "cod") $("#entrarCod").click(); });
 addEventListener("hashchange", () => location.reload());
 addEventListener("online", () => { E.sinSenal = false; pintar(); });
