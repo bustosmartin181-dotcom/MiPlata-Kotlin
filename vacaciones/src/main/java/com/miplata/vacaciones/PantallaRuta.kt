@@ -1,6 +1,8 @@
 package com.miplata.vacaciones
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.LinearProgressIndicator
@@ -9,6 +11,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,6 +23,7 @@ import com.miplata.kotlin.nucleo.PeajesArgentina
 import com.miplata.kotlin.nucleo.PeajesChile
 import com.miplata.kotlin.nucleo.PeajesRuta
 import com.miplata.kotlin.nucleo.Ruta
+import com.miplata.kotlin.nucleo.RutaPorTramo
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.nucleo.ViajeRuta
 import com.miplata.kotlin.ui.CampoMonto
@@ -77,46 +83,24 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
             Tramos(puntos)
         }
 
-        /* ---- cuánto sale ---- */
-        if (e.kmIda > 0) Caja {
-            Etiqueta(if (iyv) "Cuánto sale (ida y vuelta)" else "Cuánto sale (solo ida)", ayuda = "Nafta + peajes del camino.\n\n⛽ Nafta: km ÷ km por litro × precio del litro. Los km en Argentina van con el precio de acá y los de Chile con la bencina de allá.\n🛣️ Peajes: la lista de la app para tu ruta (algunos se pagan solo a la ida o solo a la vuelta). Los de Chile se pagan en efectivo en pesos chilenos, sin el 30%.")
-            val lista = v.peajesDelCamino.orEmpty().filter { iyv || it.vaDeIda }
-            fun cuantos(ar: Boolean) = lista.filter { (it.moneda == "ARS") == ar }.sumOf { (if (it.vaDeIda) 1 else 0) + (if (iyv && it.vaDeVuelta) 1 else 0) }
-            val vj = v.viaje
-            if (v.naftaPartida) {
-                val pl = v.planCarga
-                Fila("⛽ Nafta en Argentina", dinero(v.naftaAca), if (pl != null) "${litrosTxt(v.litrosAca)} L (con ${pl.ultimaEstacion})"
-                    else "${kmTxt(Math.round(v.kmAca).toDouble())} km · ${litrosTxt(v.litrosAca)} L")
-                Fila("⛽ ${if (e.moneda == "CLP") "Bencina en Chile" else "Nafta allá"}", dinero(v.naftaAfuera),
-                    if (pl != null) "${litrosTxt(v.litrosAfuera)} L que cargás allá · ${montoMoneda(vj?.precioAfuera ?: 0.0, e.moneda)}/L"
-                    else "${kmTxt(Math.round(v.kmAfuera).toDouble())} km · ${montoMoneda(vj?.precioAfuera ?: 0.0, e.moneda)}/L")
-            } else Fila("⛽ Nafta", if ((vj?.precioLitro ?: 0.0) > 0) dinero(v.naftaAca) else "falta el precio",
-                "${kmTxt(Math.round(v.kmAca).toDouble())} km · ${litrosTxt(v.litrosAca)} L")
-            if (v.peajesDeLista) {
-                val ars = PeajesRuta.suma(v.peajesDelCamino.orEmpty(), "ARS", iyv)
-                if (ars > 0) Fila("🚧 Peajes Argentina", dinero(ars), "${cuantos(true)} pasadas · con TelePASE")
-                if (e.fuera) Fila("🚧 Peajes ${if (e.moneda == "CLP") "Chile" else "allá"}", dinero(v.costoPeajes - ars), "${cuantos(false)} pasadas · en efectivo")
-            } else if (v.peajesDelCamino != null && v.cambio <= 0 && e.peajesAuto)
-                Fila("🚧 Peajes", "—", "tengo la lista, pero falta el cambio del peso chileno: tocá Cambio y actualizalo")
-            else Fila("🚧 Peajes", dinero(aNumero(e.peajes)), "cargados a mano o estimados por la IA")
-            Fila("Total ruta", dinero(v.costoAuto), grande = true, linea = false)
+        /* ---- cuánto sale: 🚗 la ida y 🏠 la vuelta por separado, cada una con sus pasos en orden ---- */
+        if (e.kmIda > 0) {
+            val tramos = RutaPorTramo.tramos(v)
+            val desdeC = Ruta.corto(e.desde.ifBlank { Vacaciones.DESDE_FABRICA }).substringBefore(',')
+            val destC = Ruta.corto(e.destino).substringBefore(',')
+            val km = "${kmTxt(e.kmIda)} km" + (if (e.horasIda > 0) " · ~${horasTxt(e.horasIda * ViajeRuta.PARADAS)}" else "")
+            tramos.forEach { t ->
+                val fecha = if (t.vuelta) v.fechaVuelta.takeIf { it.isNotBlank() }?.let { "vuelve el ${Fechas.diaYMes(it)} · " }
+                    else e.fechaIda.takeIf { it.isNotBlank() }?.let { "sale el ${Fechas.diaYMes(it)} · " }
+                CajaTramo(t, if (t.vuelta) "VUELTA · $destC → $desdeC" else "IDA · $desdeC → $destC", (fecha ?: "") + km)
+            }
+            if (v.peajesDelCamino != null && !v.peajesDeLista && v.cambio <= 0 && e.peajesAuto)
+                Text("🚧 Tengo la lista de peajes, pero falta el cambio del peso chileno: tocá Cambio y actualizalo.", fontSize = 12.5.sp, color = k.rojo)
+            if (tramos.isNotEmpty()) TotalRuta(tramos, v.planCarga != null)
             e.avisoNafta?.let { Text(it, fontSize = 12.sp, color = k.suave) }
+            if (v.naftaPartida && v.planCarga == null) Text("💡 Poné cuántos litros entran en el tanque (en \"El auto y la nafta\") y te armo el plan: dónde llenar y cuánto cargar allá.",
+                fontSize = 12.5.sp, color = k.suave)
         }
-        /* ---- plan de carga: dónde llenar y cuánto cargar allá ---- */
-        val plan = v.planCarga
-        val vjP = v.viaje
-        if (plan != null && vjP != null) Caja {
-            Etiqueta("⛽ Plan de carga", ayuda = "Dónde cargar para no quedarte corto: llenás en la última estación antes de la cordillera (Uspallata) y la app calcula cuántos litros cargar allá para pasear y volver, sumando +15% por la subida y una reserva de 8 litros.")
-            Fila("🇦🇷 Salís lleno y llenás en ${plan.ultimaEstacion}", "${kmTxt(Math.round(v.litrosAca).toDouble())} L",
-                "a la ida y a la vuelta · ${dinero(v.naftaAca)}")
-            Fila("${mon.bandera} De ${plan.ultimaEstacion} a ${Ruta.corto(e.destino)}, paseo y vuelta", "${kmTxt(Math.round(plan.desdeUltima).toDouble())} L",
-                "con ~${kmTxt(plan.kmPaseo)} km de paseo allá")
-            if (plan.alcanza) Fila("✅ Con el tanque de ${plan.ultimaEstacion} alcanza", "0 L", "no hace falta cargar allá", colorMonto = k.bien, linea = false)
-            else Fila("⛽ Cargá allá antes de volver", "${kmTxt(plan.litrosAlla)} L",
-                "en Los Andes · ${montoMoneda(Math.ceil(plan.litrosAlla * vjP.precioAfuera), e.moneda)} ≈ ${dinero(v.naftaAfuera)}", colorMonto = k.naranja, linea = false)
-            Text(com.miplata.kotlin.nucleo.PlanCarga.NOTA, fontSize = 11.5.sp, color = k.suave)
-        } else if (v.naftaPartida) Text("💡 Poné cuántos litros entran en el tanque (en \"El auto y la nafta\") y te armo el plan: dónde llenar y cuánto cargar allá.",
-            fontSize = 12.5.sp, color = k.suave)
 
         BotonSuave(if (e.kmIda > 0) "🔄 Volver a medir la ruta" else "📍 Medir la ruta", cargando = e.calculando) { e.calcularRuta() }
 
@@ -203,4 +187,97 @@ fun Desplegable(titulo: String, abiertoAlEmpezar: Boolean = false, contenido: @C
         }
         AnimatedVisibility(abierto) { Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = contenido) }
     }
+}
+
+/** 🚗 / 🏠 Un tramo: cabecera de color, los pasos numerados y el subtotal. */
+@Composable
+private fun CajaTramo(t: RutaPorTramo.Tramo, titulo: String, sub: String) {
+    val k = LocalColores.current
+    val forma = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    val color = if (t.vuelta) Brush.linearGradient(listOf(Color(0xFF8A4BE0), Color(0xFF4B6BE0)))
+        else Brush.linearGradient(listOf(Color(0xFFFF7A45), Color(0xFFE8487E)))
+    Column(Modifier.fillMaxWidth().clip(forma).background(k.tarjeta).border(1.dp, k.linea, forma)) {
+        Row(Modifier.fillMaxWidth().background(color).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (t.vuelta) "🏠" else "🚗", fontSize = 26.sp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(titulo, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text(sub, fontSize = 13.sp, color = Color.White.copy(alpha = 0.95f))
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            if (t.pasos.isEmpty()) Text("Nada que pagar en este tramo.", fontSize = 13.sp, color = k.suave, modifier = Modifier.padding(vertical = 8.dp))
+            t.pasos.forEachIndexed { i, p ->
+                val alla = p.moneda != "ARS"
+                val monto = if (alla) montoMoneda(p.monto, p.moneda) else dinero(p.monto)
+                val abajo = listOfNotNull(if (p.litros > 0) "${kmTxt(Math.round(p.litros).toDouble())} L" else null,
+                    if (alla) "≈ ${dinero(p.pesos)}" else null).joinToString(" · ")
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).background(k.campo), contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${p.icono} ${p.titulo}" + (if (alla) " ${Divisas.moneda(p.moneda).bandera}" else ""), fontSize = 15.sp, color = k.texto)
+                        Text(p.detalle, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(monto, fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold,
+                            color = if (alla && p.litros > 0) k.naranja else k.texto)
+                        if (abajo.isNotBlank()) Text(abajo, fontSize = 12.sp, color = k.suave)
+                    }
+                }
+                if (i < t.pasos.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(k.campo).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (t.vuelta) "Subtotal vuelta" else "Subtotal ida", fontSize = 15.sp, color = k.texto)
+                val partes = listOfNotNull(t.enPesos.takeIf { it > 0 }?.let { "${dinero(it)} en pesos" }) +
+                    t.enOtras.filter { it.value > 0 }.map { (m, n) -> montoMoneda(n, m) }
+                if (partes.size > 1 || t.enOtras.isNotEmpty()) Text(partes.joinToString(" + "), fontSize = 12.sp, color = k.suave)
+            }
+            Text(dinero(t.subtotal), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
+        }
+    }
+}
+
+/** El total de la ruta: ida + vuelta, y cuánto va en pesos y cuánto en la moneda de allá (en efectivo). */
+@Composable
+private fun TotalRuta(tramos: List<RutaPorTramo.Tramo>, conPlan: Boolean) {
+    var ayuda by remember { mutableStateOf(false) }
+    val blanco = Color.White
+    Caja(fondo = ATARDECER, relleno = 16.dp) {
+        Row(Modifier.clickable { ayuda = true }, verticalAlignment = Alignment.CenterVertically) {
+            Text("TOTAL DE LA RUTA", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = blanco.copy(alpha = 0.9f))
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(blanco.copy(alpha = 0.3f)), contentAlignment = Alignment.Center) {
+                Text("i", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = blanco)
+            }
+        }
+        tramos.forEach { t ->
+            Row(Modifier.fillMaxWidth()) {
+                Text(if (t.vuelta) "🏠 Vuelta" else "🚗 Ida", Modifier.weight(1f), fontSize = 14.5.sp, color = blanco)
+                Text(dinero(t.subtotal), fontSize = 14.5.sp, color = blanco)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(blanco.copy(alpha = 0.35f)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Total", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Black, color = blanco)
+            Text(dinero(tramos.sumOf { it.subtotal }), fontSize = 22.sp, fontWeight = FontWeight.Black, color = blanco)
+        }
+        val pesos = tramos.sumOf { it.enPesos }
+        val otras = tramos.flatMap { it.enOtras.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }.filter { it.value > 0 }
+        if (otras.isNotEmpty()) Text(
+            "🇦🇷 ${dinero(pesos)} en pesos · " + otras.entries.joinToString(" · ") { (m, n) ->
+                "${Divisas.moneda(m).bandera} ${montoMoneda(n, m)} en efectivo para ${RutaPorTramo.pais(m)}" },
+            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(blanco.copy(alpha = 0.2f))
+                .padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 13.sp, color = blanco, fontWeight = FontWeight.SemiBold)
+    }
+    if (ayuda) VentanaAyuda("Total de la ruta",
+        "Nafta + peajes, separados en ida y vuelta.\n\n⛽ Nafta: km ÷ km por litro × precio del litro." +
+        (if (conPlan) "\n\nLa bencina que gastás de ida en Chile y paseando sale del tanque que llenaste en Uspallata. Por eso cargás en Los Andes recién a la vuelta. " +
+            com.miplata.kotlin.nucleo.PlanCarga.NOTA else "") +
+        "\n\n🚧 Peajes: algunos se pagan solo a la ida o solo a la vuelta. Los de Chile se pagan en efectivo en pesos chilenos, sin el 30%.") { ayuda = false }
 }
