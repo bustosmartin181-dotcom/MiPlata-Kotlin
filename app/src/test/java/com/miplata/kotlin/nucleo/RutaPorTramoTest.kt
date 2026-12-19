@@ -17,13 +17,16 @@ class RutaPorTramoTest {
         val (ida, vuelta) = t
         assertFalse(ida.vuelta); assertTrue(vuelta.vuelta)
         assertEquals("⛽", ida.pasos[0].icono); assertTrue(ida.pasos[1].titulo.contains("Uspallata"))
-        assertTrue(vuelta.pasos.last().titulo.contains("Uspallata"))
+        assertTrue(vuelta.pasos[vuelta.pasos.size - 2].titulo.contains("Uspallata"))
         /* la bencina de allá va en la vuelta, en pesos chilenos */
         assertTrue(vuelta.pasos.first().moneda == "CLP" || v.planCarga!!.alcanza)
         /* ida + vuelta = lo mismo que el total de la ruta (redondeo de a un peso por peaje) */
         assertEquals(v.costoAuto, ida.subtotal + vuelta.subtotal, 3.0)
         /* los litros de Argentina suman el plan */
-        assertEquals(v.litrosAca, t.flatMap { it.pasos }.filter { it.icono == "⛽" && it.moneda == "ARS" }.sumOf { it.litros }, 0.01)
+        assertEquals(v.litrosAca, t.flatMap { it.pasos }.filter { it.icono == "⛽" && it.moneda == "ARS" && !it.lleno }.sumOf { it.litros }, 0.01)
+        /* el primer paso es salir con el tanque lleno (los litros del tanque, sin plata) y la vuelta termina reponiendo lo usado */
+        assertTrue(ida.pasos[0].lleno); assertEquals(45.0, ida.pasos[0].litros, 0.0); assertEquals(0.0, ida.pasos[0].pesos, 0.0)
+        assertTrue(vuelta.pasos.last().titulo.startsWith("Al llegar"))
     }
 
     @Test fun soloIda() {

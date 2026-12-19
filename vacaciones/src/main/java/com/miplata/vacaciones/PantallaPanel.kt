@@ -138,6 +138,28 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             Text("›", fontSize = 22.sp, color = k.suave)
         }
     }
+    /* 💵 Salí de casa con… (los sobres de la ida y la vuelta, en La plata) */
+    val ctxSalir = androidx.compose.ui.platform.LocalContext.current
+    val enAllaP = alojEnAllaGuardado(ctxSalir)
+    val salir = remember(v, enAllaP) { com.miplata.kotlin.nucleo.SalirCon.calcular(v, enAllaP,
+        com.miplata.kotlin.ui.porDolarAlla(ctxSalir, v.moneda, com.miplata.kotlin.ui.cotizacionesGuardadas(ctxSalir)), pesosAca(ctxSalir, v.moneda)) }
+    if (dia == null && salir != null && salir.allaTotal > 0) {
+        Spacer(Modifier.height(10.dp))
+        Caja(relleno = 12.dp, alTocar = { ir(Parte.PLATA) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("💵", fontSize = 24.sp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Salí de ${Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }} con ${com.miplata.kotlin.ui.montoMoneda(salir.allaTotal, salir.alla)}",
+                        fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
+                    Text("🚗 ida ${com.miplata.kotlin.ui.montoMoneda(salir.allaIda, salir.alla)}" +
+                        (if (salir.idaYVuelta) " · 🏠 vuelta ${com.miplata.kotlin.ui.montoMoneda(salir.allaVuelta, salir.alla)}" else ""),
+                        fontSize = 12.5.sp, color = k.suave)
+                }
+                Text("›", fontSize = 22.sp, color = k.suave)
+            }
+        }
+    }
     /* 🧳 Lista para salir y 📇 Documentos (ideas de GoTripper) */
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {

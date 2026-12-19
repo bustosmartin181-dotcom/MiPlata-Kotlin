@@ -11,7 +11,9 @@ object RutaPorTramo {
      * @param litros para la nafta (0 = no es nafta). @param pasadas para los peajes juntos (0 = no es peaje).
      */
     data class Paso(val icono: String, val titulo: String, val detalle: String, val monto: Double, val moneda: String,
-                    val pesos: Double, val litros: Double = 0.0, val pasadas: Int = 0)
+                    val pesos: Double, val litros: Double = 0.0, val pasadas: Int = 0,
+                    /** true = solo avisa los litros (el tanque lleno con el que salís): no es plata del viaje. */
+                    val lleno: Boolean = false)
 
     data class Tramo(val vuelta: Boolean, val pasos: List<Paso>) {
         val subtotal: Double get() = pasos.sumOf { it.pesos }
@@ -42,6 +44,8 @@ object RutaPorTramo {
 
         val plan = v.planCarga
         val ida = mutableListOf<Paso>(); val vuelta = mutableListOf<Paso>()
+        var alFinal: Paso? = null
+        val desde = Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }
         if (plan != null) {
             EnElCamino.paradas(v).forEach { p ->
                 if (p.tipo != EnElCamino.Tipo.NAFTA) return@forEach
@@ -52,13 +56,18 @@ object RutaPorTramo {
                 val paso = Paso("⛽", titulo,
                     when (p.id) { "alla" -> "antes de subir la cordillera, en efectivo"; "usp-ida" -> "última estación antes de la frontera"; else -> p.detalle },
                     p.monto, p.moneda, if (alla) v.naftaAfuera else p.monto, p.litros)
-                if (p.vuelta) vuelta += paso else ida += paso
+                if (p.id == "salida" && vj.idaYVuelta) {
+                    /* salís con el tanque lleno (eso ya lo tenés): lo que usás de ese tanque lo reponés al volver a casa */
+                    ida += Paso("⛽", "Salís con el tanque lleno", "en $desde · ${Math.round(vj.tanque)} L de tanque", 0.0, "ARS", 0.0, vj.tanque, lleno = true)
+                    alFinal = Paso("⛽", "Al llegar, reponés lo que usaste", "del tanque lleno con el que saliste", p.monto, "ARS", p.monto, p.litros)
+                } else if (p.vuelta) vuelta += paso else ida += paso
             }
             /* ida: cargas y después los peajes; vuelta: bencina allá, peajes y Uspallata al final */
             ida += peajes(false)
             if (vj.idaYVuelta) {
                 val usp = vuelta.filter { it.moneda == "ARS" }
                 vuelta.removeAll(usp); vuelta += peajes(true); vuelta += usp
+                alFinal?.let { vuelta += it }
             }
         } else {
             val partes = if (vj.idaYVuelta) 2.0 else 1.0

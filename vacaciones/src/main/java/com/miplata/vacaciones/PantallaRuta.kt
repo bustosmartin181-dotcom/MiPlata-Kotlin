@@ -139,17 +139,30 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 CampoNumero(textoMonto(e.kmIda), { e.kmIda = aNumero(it) }, "Km de ida (para corregir)", "km")
                 if (v.nochesPaso > 0) CampoMonto(e.nochePaso, { e.nochePaso = it }, "🛏️ Dormir en el camino (por noche)")
             }
-            Desplegable("🚧 Los peajes uno por uno") {
+            Desplegable(if (iyv) "🚧 Los peajes: ida y vuelta" else "🚧 Los peajes uno por uno") {
                 val lista = v.peajesDelCamino
                 if (lista != null && e.peajesAuto) {
-                    lista.filter { iyv || it.vaDeIda }.forEach { p ->
-                        Fila((if (p.moneda == "ARS") "🇦🇷 " else "${mon.bandera} ") + p.nombre,
-                            if (p.sinPrecio) "sin precio" else montoMoneda(p.monto, p.moneda),
-                            p.donde + when (p.sentido) { PeajesRuta.Sentido.IDA -> " · solo de ida"; PeajesRuta.Sentido.VUELTA -> " · solo a la vuelta"; else -> "" },
-                            colorMonto = if (p.sinPrecio) k.naranja else k.texto)
+                    /* 🚗 los de ida y 🏠 los de vuelta por separado (los de vuelta en el orden en que se pasan) */
+                    val tandas = listOfNotNull(false to lista.filter { it.vaDeIda },
+                        if (iyv) true to lista.filter { it.vaDeVuelta }.reversed() else null)
+                    tandas.forEach { (vuelta, ps) ->
+                        Text(if (vuelta) "🏠 DE VUELTA · ${ps.size}" else "🚗 DE IDA · ${ps.size}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp, color = if (vuelta) androidx.compose.ui.graphics.Color(0xFF6A5ADF) else androidx.compose.ui.graphics.Color(0xFFE8487E),
+                            modifier = Modifier.padding(top = 6.dp))
+                        if (ps.isEmpty()) Text("No hay peajes en este sentido.", fontSize = 13.sp, color = k.suave)
+                        ps.forEach { p ->
+                            Fila((if (p.moneda == "ARS") "🇦🇷 " else "${mon.bandera} ") + p.nombre,
+                                if (p.sinPrecio) "sin precio" else montoMoneda(p.monto, p.moneda), p.donde,
+                                colorMonto = if (p.sinPrecio) k.naranja else k.texto)
+                        }
+                        val sumas = ps.filter { !it.sinPrecio }.groupBy { it.moneda }.map { (m, xs) -> if (m == "ARS") dinero(xs.sumOf { it.monto }) else montoMoneda(xs.sumOf { it.monto }, m) }
+                        if (sumas.isNotEmpty()) Fila(if (vuelta) "Peajes de vuelta" else "Peajes de ida", sumas.joinToString(" + "), grande = true, linea = false)
                     }
+                    val clpIda = PeajesRuta.suma(lista.filter { it.vaDeIda }, "CLP", false)
                     val clp = PeajesRuta.suma(lista, "CLP", iyv)
-                    if (clp > 0) Text("💵 Llevá ${montoMoneda(clp, "CLP")} en efectivo, mejor en billetes chicos. " + if (e.efectivo) "Los paso a pesos como dólares comprados acá y cambiados allá." else "Los paso a pesos al oficial, sin el 30%.",
+                    if (clp > 0) Text("💵 Llevá en efectivo, mejor en billetes chicos: ${montoMoneda(clpIda, "CLP")} para la ida" +
+                        (if (iyv) " y ${montoMoneda(clp - clpIda, "CLP")} aparte para la vuelta. " else ". ") +
+                        if (e.efectivo) "Los paso a pesos como dólares comprados acá y cambiados allá." else "Los paso a pesos al oficial, sin el 30%.",
                         fontSize = 12.5.sp, color = k.texto)
                     if (clp > 0 && v.cambio <= 0) Text("⚠️ Falta el cambio del peso chileno: traelo en Cambio. Hasta entonces los peajes de allá no se suman.", fontSize = 12.5.sp, color = k.naranja)
                     if (lista.any { it.moneda == "ARS" }) Text("🇦🇷 " + PeajesArgentina.FUENTE, fontSize = 11.sp, color = k.suave)
@@ -209,8 +222,8 @@ private fun CajaTramo(t: RutaPorTramo.Tramo, titulo: String, sub: String) {
             if (t.pasos.isEmpty()) Text("Nada que pagar en este tramo.", fontSize = 13.sp, color = k.suave, modifier = Modifier.padding(vertical = 8.dp))
             t.pasos.forEachIndexed { i, p ->
                 val alla = p.moneda != "ARS"
-                val monto = if (alla) montoMoneda(p.monto, p.moneda) else dinero(p.monto)
-                val abajo = listOfNotNull(if (p.litros > 0) "${kmTxt(Math.round(p.litros).toDouble())} L" else null,
+                val monto = if (p.lleno) "${kmTxt(Math.round(p.litros).toDouble())} L" else if (alla) montoMoneda(p.monto, p.moneda) else dinero(p.monto)
+                val abajo = if (p.lleno) "ya lo tenés" else listOfNotNull(if (p.litros > 0) "${kmTxt(Math.round(p.litros).toDouble())} L" else null,
                     if (alla) "≈ ${dinero(p.pesos)}" else null).joinToString(" · ")
                 Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).background(k.campo), contentAlignment = Alignment.Center) {
