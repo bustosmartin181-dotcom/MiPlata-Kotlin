@@ -57,6 +57,14 @@ p.chico{font-size:12.5px;margin:8px 0 0;line-height:1.4}
 .tx{flex:1;min-width:0}.tx small{display:block;color:var(--suave);font-size:12.5px;line-height:1.3;margin-top:1px}
 .hecho .tx{color:var(--suave);text-decoration:line-through}.hecho .tx small{text-decoration:none}
 .av{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#fff;flex:none}.av.ch{width:24px;height:24px;font-size:10.5px}
+.mapita{width:100%;height:240px;border-radius:16px;background:linear-gradient(180deg,#eaf3ff,#f4f0ff);display:block}
+@media (prefers-color-scheme:dark){.mapita{background:linear-gradient(180deg,#182033,#1e1a30)}}
+.tq{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13.5px}.tq .b{flex:1;height:12px;border-radius:6px;background:var(--campo);overflow:hidden}.tq .b i{display:block;height:100%;background:linear-gradient(90deg,#f5a524,#12a366)}
+.cons{border:2px solid var(--verde)}.cons.rojo{border-color:#e5484d}.ctit{font-size:22px;font-weight:900;margin:2px 0}
+.porque{background:#fff8ec;color:#5a4214;border-radius:14px;padding:11px 12px;font-size:13.5px;line-height:1.4;margin:10px 0}
+@media (prefers-color-scheme:dark){.porque{background:#3a2e14;color:#ffe2a8}}
+.llevame{display:block;text-align:center;text-decoration:none}
+a.cot{color:inherit;text-decoration:none}
 .mas{text-align:right;font-size:12.5px;color:var(--suave);padding:6px 2px 0;cursor:pointer}
 .tipos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tipo{background:var(--campo);border:0;border-radius:16px;padding:12px 4px;font-size:13.5px;font-weight:700;color:var(--texto);font-family:inherit}.tipo b{display:block;font-size:28px;margin-bottom:2px}
@@ -83,6 +91,6 @@ p.suave{font-size:13.5px;margin-bottom:10px}
 <body>
 <div id="app"><div class="vacio">Abriendo el viaje…</div></div>
 <div id="aviso"></div>
-<script type="module" src="app.js?v=320"></script>
+<script type="module" src="app.js?v=321"></script>
 </body>
 </html>

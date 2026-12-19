@@ -241,6 +241,16 @@ class Sincro private constructor(private val ctx: Context) {
         prefs.edit().putString("cambioSubido", t).apply()
     }
 
+    /** 🗺️ Para la página: el mapa del viaje ("mapa") y cómo está el tanque ("tanque"). Se manda solo si cambió. */
+    fun subirEstado(nombre: String, j: JsonObject) {
+        if (!activo) return
+        val r = raiz() ?: return
+        val t = j.toString()
+        if (t == prefs.getString("subido_$nombre", null)) return
+        r.collection("estado").document(nombre).set(registro(j)).addOnFailureListener { Log.w(TAG, nombre, it) }
+        prefs.edit().putString("subido_$nombre", t).apply()
+    }
+
     private fun registro(j: JsonObject) = mapOf("j" to j.toString(), "u" to FieldValue.serverTimestamp(), "q" to yo)
 
     /** Manda lo cambiado de una vez (sin señal queda en cola y sale solo después). */

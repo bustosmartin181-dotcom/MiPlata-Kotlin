@@ -127,4 +127,19 @@ class ViajeRutaTest {
         assertTrue(Ruta.esLinkOCoordenadas("-36.5412,-56.6898"))
         assertFalse(Ruta.esLinkOCoordenadas("Santa Teresita"))
     }
+
+    @Test fun linksCompartidosConDireccionOEnLaPagina() {
+        /* al compartir una dirección, Maps a veces manda el texto y no los números */
+        assertNull(Ruta.leerLinkMaps("https://maps.google.com/?q=Av.+Libertad+1348,+Vi%C3%B1a+del+Mar,+Valpara%C3%ADso,+Chile&ftid=0x9689de:0x1&entry=gps&g_st=aw"))
+        assertEquals("Av. Libertad 1348, Viña del Mar, Valparaíso, Chile",
+            Ruta.direccionDeLink("https://maps.google.com/?q=Av.+Libertad+1348,+Vi%C3%B1a+del+Mar,+Valpara%C3%ADso,+Chile&ftid=0x9689de:0x1&entry=gps&g_st=aw"))
+        assertNull(Ruta.direccionDeLink("https://maps.google.com/?q=-33.02,-71.55"))
+        /* la página de cookies vuelve a codificar el link */
+        val c = Ruta.leerLinkMaps("https://consent.google.com/ml?continue=https://www.google.com/maps/place/Depto/%4033.0%2C-71.5,17z/data%3D!3m1!4b1!8m2!3d-33.0245!4d-71.5518&gl=AR")!!
+        assertEquals(-33.0245, c.lat, 0.0001)
+        val s = Ruta.leerLinkMaps("https://www.google.com/maps/search/-33.0245,+-71.5518?entry=tts")!!
+        assertEquals(-71.5518, s.lon, 0.0001)
+        assertEquals(-33.0245, Ruta.leerPagina("<meta content=\"https://maps.google.com/maps/api/staticmap?center=-33.0245%2C-71.5518&amp;zoom=15\">")!!.lat, 0.0001)
+        assertNull(Ruta.leerPagina("<html>nada</html>"))
+    }
 }

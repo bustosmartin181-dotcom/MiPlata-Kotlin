@@ -130,22 +130,39 @@ object Ruta {
 
     /** Lee la ubicación y el nombre de un link largo de Google Maps. null = el link no trae la ubicación. */
     fun leerLinkMaps(url: String): Lugar? {
-        val u = java.net.URLDecoder.decode(url.replace("+", "%20"), "UTF-8")
+        val u = decodificar(url)
         val coords = Regex("""!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)""").find(u)                          // el punto exacto del lugar
-            ?: Regex("""[?&](?:q|ll|query|destination|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)""").find(u)  // un pin
+            ?: Regex("""[?&](?:q|ll|query|destination|center|daddr|sll)=(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)""").find(u)  // un pin
+            ?: Regex("""/(?:search|place|dir)/(?:[^/]*/)*?(-?\d{1,2}\.\d+),\s*\+?(-?\d{1,3}\.\d+)""").find(u)       // /search/-33.02,-71.55
             ?: Regex("""@(-?\d+\.\d+),(-?\d+\.\d+)""").find(u)                                    // el centro del mapa
             ?: return null
         val la = coords.groupValues[1].toDouble(); val lo = coords.groupValues[2].toDouble()
-        if (la !in -90.0..90.0 || lo !in -180.0..180.0) return null
-        val nombre = Regex("""/place/([^/@?]+)""").find(u)?.groupValues?.get(1)?.trim() ?: ""
+        if (la !in -90.0..90.0 || lo !in -180.0..180.0 || (la == 0.0 && lo == 0.0)) return null
+        val nombre = Regex("""/place/([^/@?]+)""").find(u)?.groupValues?.get(1)?.trim()?.takeUnless { leerCoordenadas(it) != null } ?: ""
         return Lugar(la, lo, nombre)
+    }
+
+    /** Los links compartidos vienen codificados una o dos veces (la página de "aceptá las cookies" los vuelve a codificar). */
+    private fun decodificar(url: String): String {
+        var u = url
+        repeat(3) { val d = runCatching { java.net.URLDecoder.decode(u.replace("+", "%20"), "UTF-8") }.getOrDefault(u); if (d == u) return u; u = d }
+        return u
+    }
+
+    /** Cuando el link compartido trae la DIRECCIÓN en texto y no los números (pasa al compartir una dirección:
+        "maps.google.com/?q=Av.+Libertad+1348,+Viña+del+Mar&ftid=…"), la dirección para buscarla en el mapa. */
+    fun direccionDeLink(url: String): String? {
+        val u = decodificar(url)
+        val q = Regex("""[?&](?:q|query|destination|daddr)=([^&#]+)""").find(u)?.groupValues?.get(1)
+            ?: Regex("""/(?:place|search)/([^/@?]+)""").find(u)?.groupValues?.get(1)
+        return q?.trim()?.takeIf { it.length >= 4 && leerCoordenadas(it) == null && !it.startsWith("http") }
     }
 
     /** Sigue el link corto (maps.app.goo.gl) hasta el largo, sin abrir la página. Llamar fuera del hilo principal. */
     private fun desenrollar(url: String): List<String> {
         val pasos = arrayListOf(url)
         var actual = url
-        repeat(6) {
+        repeat(8) {
             val c = (URL(actual).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false; connectTimeout = 10_000; readTimeout = 15_000
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) MiPlata")
@@ -157,14 +174,39 @@ object Ruta {
         return pasos
     }
 
+    /** Último recurso: la página de Google Maps trae el punto adentro (en el mapa chiquito o en sus datos). */
+    private fun coordenadasDePagina(url: String): Lugar? = runCatching {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000; readTimeout = 15_000; instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36")
+            setRequestProperty("Accept-Language", "es-AR,es;q=0.9")
+        }
+        val html = c.inputStream.bufferedReader().use { r -> val b = CharArray(600_000); val n = r.read(b); if (n > 0) String(b, 0, n) else "" }
+        leerPagina(html)
+    }.getOrNull()
+
+    /** Busca el punto en el HTML de Google Maps: "center=-33.02%2C-71.55", "@-33.02,-71.55," o "[null,null,-33.02,-71.55]". */
+    fun leerPagina(html: String): Lugar? {
+        val m = Regex("""center=(-?\d{1,2}\.\d+)(?:%2C|,)(-?\d{1,3}\.\d+)""").find(html)
+            ?: Regex("""\[null,null,(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})\]""").find(html)
+            ?: Regex("""/@(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})""").find(html)
+            ?: return null
+        val la = m.groupValues[1].toDouble(); val lo = m.groupValues[2].toDouble()
+        return if (la in -90.0..90.0 && lo in -180.0..180.0 && !(la == 0.0 && lo == 0.0)) Lugar(la, lo, "") else null
+    }
+
     /** El lugar de un link de Google Maps o de coordenadas pegadas. Llamar fuera del hilo principal.
         Tira error con un mensaje claro si el link no trae la ubicación. */
     fun lugarDeLink(texto: String): Lugar {
         leerCoordenadas(texto)?.let { (la, lo) -> return Lugar(la, lo, nombreCerca(la, lo, "")) }
         val link = linkEn(texto) ?: throw Exception("No encontré un link de Google Maps")
         val antes = texto.substringBefore(link).trim().lines().firstOrNull { it.isNotBlank() }?.trim() ?: ""   // "Complejo Sueños Dorados"
-        val l = runCatching { desenrollar(link) }.getOrElse { throw Exception("No hay conexión a internet") }
-            .firstNotNullOfOrNull { leerLinkMaps(it) }
+        val pasos = runCatching { desenrollar(link) }.getOrElse { throw Exception("No hay conexión a internet") }
+        /* 1) los números en el link; 2) la dirección escrita en el link, buscada en el mapa; 3) los números dentro de la página */
+        val l = pasos.firstNotNullOfOrNull { leerLinkMaps(it) }
+            ?: pasos.firstNotNullOfOrNull { direccionDeLink(it) }?.let { dir ->
+                runCatching { buscarDireccion(dir) }.getOrNull()?.let { it.copy(nombre = dir.substringBefore(',').trim()) } }
+            ?: coordenadasDePagina(pasos.last())
             ?: throw Exception("Ese link no trae la ubicación. En Google Maps mantené apretado el lugar, copiá los números que aparecen arriba (ej. -36.54, -56.68) y pegalos acá")
         return l.copy(nombre = nombreCerca(l.lat, l.lon, antes.ifEmpty { l.nombre }))
     }
@@ -204,6 +246,11 @@ object Ruta {
         val (lat, lon) = CHILE[primera] ?: return null
         return Lugar(lat, lon, texto.trim())
     }
+
+    /** Una dirección completa ("Av. Libertad 1348, Viña del Mar, Chile"): en cualquier país, y si no aparece, como lugar. */
+    fun buscarDireccion(texto: String): Lugar? =
+        leerLugar(bajar("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + URLEncoder.encode(texto.trim(), "UTF-8")))
+            ?: run { Thread.sleep(1100); buscarLugar(texto) }
 
     fun buscarLugar(texto: String): Lugar? {
         destinoChileno(texto)?.let { return it }
