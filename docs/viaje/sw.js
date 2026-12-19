@@ -2,10 +2,10 @@
    Primero intenta traer la versión nueva; si no hay internet, usa la guardada.
    El lector de la camarita (ocr/, ~7 MB) va en un cajón aparte que no se borra al cambiar de versión:
    se baja una sola vez y después se usa siempre el guardado. */
-const CACHE = "viaje-v2";
+const CACHE = "viaje-v3";
 const OCR = "viaje-ocr-v1";
 const ARCHIVOS = ["./", "./index.html", "./app.js", "./camara.js", "./icono.png", "./manifest.json"];
-self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS.map((a) => new Request(a, { cache: "no-cache" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== OCR).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
@@ -14,6 +14,7 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(caches.open(OCR).then((k) => k.match(e.request, { ignoreSearch: true }).then((r) => r || fetch(e.request).then((n) => { if (n.ok) k.put(e.request, n.clone()); return n; }))));
     return;
   }
-  e.respondWith(fetch(e.request).then((r) => { const c = r.clone(); caches.open(CACHE).then((k) => k.put(e.request, c)); return r; })
+  // "no-cache": siempre pregunta si hay versión nueva (si no, el navegador mostraba la vieja hasta 10 minutos)
+  e.respondWith(fetch(u.href, { cache: "no-cache" }).then((r) => { const c = r.clone(); caches.open(CACHE).then((k) => k.put(e.request, c)); return r; })
     .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("./index.html"))));
 });
