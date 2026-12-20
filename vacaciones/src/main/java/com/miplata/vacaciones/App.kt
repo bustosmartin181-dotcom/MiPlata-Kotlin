@@ -138,7 +138,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
     var anotados by remember(v.destino, v.fechaIda, datos.crudo) { mutableStateOf(datos.anotados(v.destino, v.fechaIda)) }
     /* 👫 Viajar de a dos: solo si el viaje está compartido */
     val sincro = datos.sincro?.takeIf { it.activo }
-    BackHandler(enabled = parte != Parte.PANEL) { parte = Parte.PANEL }
+    BackHandler(enabled = parte != Parte.PANEL) { parte = if (parte == Parte.DONDE) Parte.PLATA else Parte.PANEL }
     val elegirCaptura = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { e.leerCaptura(it) } }
     fun captura() = elegirCaptura.launch("image/*")
     val volver = { parte = Parte.PANEL }
@@ -170,7 +170,9 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                 Parte.CARGA -> PantallaCarga(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = volver)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
-                Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver)
+                Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
+                    alDondeCargar = { parte = Parte.DONDE })
+                Parte.DONDE -> PantallaDondeCargar(e, v, irACarga = { parte = Parte.CARGA }, alVolver = { parte = Parte.PLATA })
             }
         }
     }

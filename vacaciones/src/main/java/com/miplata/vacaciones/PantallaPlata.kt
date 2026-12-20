@@ -39,7 +39,8 @@ import com.miplata.kotlin.ui.textoMonto
 private val COLORES_APORTE = listOf(Color(0xFFFF7A59), Color(0xFFA66BFF), Color(0xFF3B82F6), Color(0xFF10B981), Color(0xFFF59E0B))
 
 @Composable
-fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, alCambiar: (Fondo) -> Unit, alVolver: () -> Unit) {
+fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, alCambiar: (Fondo) -> Unit, alVolver: () -> Unit,
+                  alDondeCargar: (() -> Unit)? = null) {
     val k = LocalColores.current
     var editando by remember { mutableStateOf<Int?>(null) }   // índice del aporte; -1 = uno nuevo
     val sobra = fondo.total - v.total
@@ -104,7 +105,12 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
             fun ar(n: Double) = if (conAlla) "🇦🇷 " + dinero(n) else dinero(n)
             fun alla(n: Double) = if (conAlla) "${moA.bandera} " + montoMoneda(Math.round(n / v.cambio).toDouble(), v.moneda) else null
             partes.forEachIndexed { i, p ->
-                Fila("${p.icono} ${p.nombre}", ar(p.pesos), p.detalle.takeIf { it.length < 70 }, montoAbajo = alla(p.pesos))
+                /* ⛽ la nafta y la bencina abren "Dónde cargar" (ida y vuelta, en el mapa) */
+                val esNafta = p.nombre == "Nafta en Argentina" || p.nombre == "Nafta" || p.nombre == "Bencina allá"
+                val tocar = if (esNafta && v.enAuto) alDondeCargar else null
+                Fila("${p.icono} ${p.nombre}" + (if (tocar != null) "  ›" else ""), ar(p.pesos),
+                    if (tocar != null) "📍 tocá para ver dónde cargar" + p.detalle.takeIf { it.isNotBlank() && it.length < 50 }?.let { " · $it" }.orEmpty()
+                    else p.detalle.takeIf { it.length < 70 }, montoAbajo = alla(p.pesos), alTocar = tocar)
             }
             if (partes.isNotEmpty()) Fila("Total del viaje", ar(v.total), "todo lo de arriba sumado", grande = true, linea = false, montoAbajo = alla(v.total))
         }

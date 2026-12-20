@@ -123,15 +123,7 @@ object DondeCargo {
         val pos = virt(kmAhora.coerceIn(0.0, t), !ida && idaYVuelta)
         val finTramo = if (ida || !idaYVuelta) t else largo
         val finNombre = (if (ida || !idaYVuelta) m.hasta else m.desde).ifBlank { if (ida) "destino" else "casa" }
-        /* lo que se gasta entre dos puntos de la línea: la parte de ida, el paseo (llano) y la parte de vuelta */
-        fun c(a: Double, b: Double): Double {
-            val lo = min(a, b); val hi = max(a, b)
-            var l = 0.0
-            if (lo < t) l += m.litros(lo, min(hi, t), kmPorLitro)
-            val pl = max(0.0, min(hi, t + p) - max(lo, t)); if (pl > 0 && kmPorLitro > 0) l += pl / kmPorLitro
-            if (hi > t + p) { val a2 = max(lo, t + p); l += m.litros(2 * t + p - a2, 2 * t + p - hi, kmPorLitro) }
-            return l
-        }
+        val c = gasto(m, p, kmPorLitro)
         data class V(val e: Estacion, val v: Double, val vuelta: Boolean)
         val todas = (m.estaciones.map { V(it, virt(it.km, false), false) } +
             (if (idaYVuelta) m.estaciones.map { V(it, virt(it.km, true), true) } else emptyList()))
@@ -189,6 +181,71 @@ object DondeCargo {
     }
 
     private fun l1(x: Double) = Math.round(max(0.0, x)).toString()
+
+    /** Lo que se gasta entre dos puntos de la línea del viaje: la parte de ida, el paseo (llano) y la parte de vuelta. */
+    private fun gasto(m: Mapa, p: Double, kmPorLitro: Double): (Double, Double) -> Double {
+        val t = m.total
+        return { a, b ->
+            val lo = min(a, b); val hi = max(a, b)
+            var l = 0.0
+            if (lo < t) l += m.litros(lo, min(hi, t), kmPorLitro)
+            val pl = max(0.0, min(hi, t + p) - max(lo, t)); if (pl > 0 && kmPorLitro > 0) l += pl / kmPorLitro
+            if (hi > t + p) { val a2 = max(lo, t + p); l += m.litros(2 * t + p - a2, 2 * t + p - hi, kmPorLitro) }
+            l
+        }
+    }
+
+    /* ======================= el plan entero, antes de salir ======================= */
+
+    /** Una parada del plan: dónde, cuántos litros ([lleno] = llenar), si es de la [vuelta], con cuánto llegás y por qué ahí. */
+    data class Parada(val estacion: Estacion, val litros: Double, val lleno: Boolean, val vuelta: Boolean,
+                      val llegasCon: Double, val porque: String)
+
+    /** Todo el plan de cargas, de ida y de vuelta, y con cuánto llegás a destino y a casa. */
+    data class Plan(val paradas: List<Parada>, val salisCon: Double, val llegasAlDestinoCon: Double, val llegasACasaCon: Double?) {
+        val ida get() = paradas.filter { !it.vuelta }
+        val vuelta get() = paradas.filter { it.vuelta }
+    }
+
+    /**
+     * Arma el plan entero como si ya estuvieras viajando: salís de casa con [salisCon] litros (lleno),
+     * y se va preguntando "¿dónde cargo?" en cada parada, igual que en el viaje. Así lo que ves antes de salir
+     * es lo mismo que la app te va a decir en el camino (si el consumo real no cambia).
+     */
+    fun planEntero(m: Mapa, kmPorLitro: Double, tanque: Double, precioEnPesos: (Estacion) -> Double,
+                   idaYVuelta: Boolean = true, paseo: Double = PlanCarga.PASEO, salisCon: Double = tanque): Plan {
+        val t = m.total
+        val p = if (idaYVuelta) paseo else 0.0
+        val c = gasto(m, p, kmPorLitro)
+        val paradas = ArrayList<Parada>()
+        var pos = 0.0; var nafta = salisCon; var ida = true
+        var alDestino: Double? = null
+        for (vuelta in 0 until 16) {
+            val kmAhora = if (ida) min(pos, t) else (2 * t + p - pos).coerceIn(0.0, t)
+            val k = aconsejar(m, kmAhora, ida, nafta, kmPorLitro, tanque, precioEnPesos, idaYVuelta, paseo)
+            val e = k.estacion
+            if (e == null) {
+                if (ida && idaYVuelta) {
+                    /* llegás al destino, paseás, y arranca la vuelta */
+                    if (alDestino == null) alDestino = nafta - c(pos, t)
+                    nafta -= c(pos, t + p); pos = t + p; ida = false; continue
+                }
+                break
+            }
+            val deVuelta = !ida || k.deVuelta
+            val v = if (deVuelta && idaYVuelta) 2 * t + p - e.km else e.km
+            if (ida && deVuelta && alDestino == null) alDestino = nafta - c(pos, t)
+            nafta -= c(pos, v)
+            val llega = nafta
+            nafta = min(tanque, max(0.0, nafta) + k.litros)
+            paradas += Parada(e, k.litros, k.lleno, deVuelta && idaYVuelta, llega, k.porque)
+            pos = v
+            if (deVuelta) ida = false
+        }
+        val largo = if (idaYVuelta) 2 * t + p else t
+        val destino = alDestino ?: (nafta - c(min(pos, t), t))
+        return Plan(paradas, salisCon, destino, if (idaYVuelta) nafta - c(pos, largo) else null)
+    }
 
     /* ======================= el consumo real y el tanque ======================= */
 
