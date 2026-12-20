@@ -169,7 +169,7 @@ fun llevarA(ctx: Context, lat: Double, lon: Double) {
     runCatching { ctx.startActivity(nav) }.onFailure { runCatching { ctx.startActivity(web) } }
 }
 
-internal fun litrosTxt(l: Double) = Math.round(l).toString()
+private fun litrosTxt(l: Double) = Math.round(l).toString()
 internal fun kmTxt(k: Double) = if (k < 10) "%.1f".format(k).replace('.', ',') else k.toLong().toString()
 
 /** El precio de una estación para mostrar: "súper $ 2.150" o "93 a CLP 1.492". */

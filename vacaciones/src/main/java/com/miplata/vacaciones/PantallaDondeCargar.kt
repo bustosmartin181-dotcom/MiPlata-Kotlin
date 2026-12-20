@@ -45,7 +45,7 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
         DondeCargo.planEntero(m, s.kml, s.tanque, enPesos, idaYVuelta = v.viaje?.idaYVuelta ?: true)
     }
     val marcadas = remember(plan) {
-        plan.paradas.mapIndexed { i, p -> p.estacion to "${i + 1} · ${if (p.vuelta) "Vuelta" else "Ida"} · ${if (p.lleno) "lleno" else "${litrosTxt(p.litros)} L"}" }
+        plan.paradas.mapIndexed { i, p -> p.estacion to "${i + 1} · ${if (p.vuelta) "Vuelta" else "Ida"} · ${if (p.lleno) "lleno" else "${litrosPlan(p.litros)} L"}" }
     }
     var elegida by remember { mutableStateOf<Estacion?>(null) }
     var grande by remember { mutableStateOf(false) }
@@ -69,7 +69,7 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
                     val costo = p.litros * s.precioLocal(est)
                     Fila("${i + 1}. ${est.titulo}",
                         if (est.pais == "AR") dinero(costo) else montoMoneda(Math.round(costo).toDouble(), s.moneda),
-                        (if (p.lleno) "Llená el tanque (≈ ${litrosTxt(p.litros)} L)" else "Cargá ${litrosTxt(p.litros)} L") +
+                        (if (p.lleno) "Llená el tanque (≈ ${litrosPlan(p.litros)} L)" else "Cargá ${litrosPlan(p.litros)} L") +
                             " · " + precioTxt(s, est) + "\n" + p.porque + "\n📍 Tocá para ir con Google Maps",
                         colorMonto = k.bien) { llevarA(ctx, est.lat, est.lon) }
                 }
@@ -78,15 +78,15 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
         }
 
         val conIndice = plan.paradas.withIndex().toList()
-        tramo("🚗 Ida", "🏠 Salís de $desde" to "con el tanque lleno (${litrosTxt(plan.salisCon)} L)", conIndice.filter { !it.value.vuelta },
-            "🏖️ Llegás a $hasta" to "con unos ${litrosTxt(plan.llegasAlDestinoCon.coerceAtLeast(0.0))} L en el tanque")
+        tramo("🚗 Ida", "🏠 Salís de $desde" to "con el tanque lleno (${litrosPlan(plan.salisCon)} L)", conIndice.filter { !it.value.vuelta },
+            "🏖️ Llegás a $hasta" to "con unos ${litrosPlan(plan.llegasAlDestinoCon.coerceAtLeast(0.0))} L en el tanque")
         if (plan.llegasACasaCon != null) tramo("🏠 Vuelta", "🏖️ Salís de $hasta" to "después de pasear unos 100 km allá",
             conIndice.filter { it.value.vuelta },
-            "🏠 Llegás a $desde" to "con unos ${litrosTxt((plan.llegasACasaCon ?: 0.0).coerceAtLeast(0.0))} L en el tanque")
+            "🏠 Llegás a $desde" to "con unos ${litrosPlan((plan.llegasACasaCon ?: 0.0).coerceAtLeast(0.0))} L en el tanque")
 
         Caja {
             Text("La cuenta usa ${"%.1f".format(s.kml).replace('.', ',')} km/l, un 15% más en la cordillera, un tanque de " +
-                "${litrosTxt(s.tanque)} L y siempre ${DondeCargo.RESERVA.toInt()} L de reserva. En el viaje, \"¿Dónde cargo?\" lo vuelve a " +
+                "${litrosPlan(s.tanque)} L y siempre ${DondeCargo.RESERVA.toInt()} L de reserva. En el viaje, \"¿Dónde cargo?\" lo vuelve a " +
                 "calcular con el GPS y con lo que de verdad gasta tu auto.", fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
             BotonSuave("⛽ Abrir ¿Dónde cargo? (con GPS)", alTocar = irACarga)
         }
@@ -95,3 +95,5 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
     if (grande) MapaGrande(m, null, null, true, null, { est -> precioCorto(s, est) },
         alTocar = { elegida = it; grande = false }, alCerrar = { grande = false }, marcadas = marcadas)
 }
+
+private fun litrosPlan(l: Double) = Math.round(l).toString()
