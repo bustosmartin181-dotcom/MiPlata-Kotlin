@@ -299,16 +299,35 @@ object DondeCargo {
         val pts = NaftaRuta.adelgazar(puntos, 1.0)
         val avisos = ArrayList<String>()
         val crudas = ArrayList<Crudo>(); val pueblos = ArrayList<Pueblo>()
-        NaftaRuta.adelgazar(pts, 5.0).chunked(120).forEach { trozo ->
-            val (e, p) = leerOsm(pedirOsm(consulta(trozo))); crudas += e; pueblos += p
+        /* 1) OpenStreetMap, de a tramos: si un tramo falla, los demás igual quedan */
+        val fallas = ArrayList<String>(); var tramosMal = 0
+        NaftaRuta.adelgazar(pts, 5.0).chunked(60).forEach { trozo ->
+            runCatching { leerOsm(pedirOsm(consulta(trozo))) }
+                .onSuccess { (e, p) -> crudas += e; pueblos += p }
+                .onFailure { tramosMal++; fallas += it.message ?: it.javaClass.simpleName }
+        }
+        /* 2) las bases de precios también traen dónde está cada estación: alcanzan si el mapa no respondió */
+        val ar = if (baseAr != null) Result.success(baseAr) else runCatching { NaftaRuta.bajar() }
+        val cl by lazy { runCatching { BencinaChile.bajar() } }
+        val haciaChile = kmFrontera > 0 || paisSinFrontera == "CL"
+        if (tramosMal > 0) {
+            val osm = crudas.toList()
+            (ar.getOrNull().orEmpty() + (if (haciaChile) cl.getOrNull().orEmpty() else emptyList())).forEach { b ->
+                if (osm.none { NaftaRuta.km(it.lat, it.lon, b.lat, b.lon) < 0.4 })
+                    crudas += Crudo(marca(b.marca).ifBlank { "Estación" }, b.lat, b.lon, b.lugar.substringBefore(',').trim())
+            }
+            avisos += if (crudas.isNotEmpty()) "El mapa de OpenStreetMap no respondió en $tramosMal tramo(s): usé las estaciones de las bases de precios."
+                else "El mapa de OpenStreetMap no respondió."
         }
         var est = armar(crudas, pueblos, pts, kmFrontera, paisSinFrontera)
+        if (est.isEmpty() && tramosMal > 0)
+            throw Exception("no pude entrar a ningún servidor de estaciones (" + fallas.flatMap { it.split(", ") }.distinct().take(6).joinToString(", ") + ")")
         if (est.isEmpty()) avisos += "No encontré estaciones en el mapa del camino."
         val precios = ArrayList<String>()
-        if (est.any { it.pais == "AR" }) runCatching { baseAr ?: NaftaRuta.bajar() }
+        if (est.any { it.pais == "AR" }) ar
             .onSuccess { b -> est = conPrecios(est, b, "AR"); if (est.any { it.pais == "AR" && it.precio > 0 }) precios += "AR" }
             .onFailure { avisos += "No pude bajar los precios de Argentina: va el precio de la súper del plan." }
-        if (est.any { it.pais == "CL" }) runCatching { BencinaChile.bajar() }
+        if (est.any { it.pais == "CL" }) cl
             .onSuccess { b -> est = conPrecios(est, b, "CL"); if (est.any { it.pais == "CL" && it.precio > 0 }) precios += "CL"
                 else avisos += "Bencina en Línea respondió pero no trajo precios de estas estaciones: va el precio de la bencina del plan." }
             .onFailure { avisos += "No pude entrar a Bencina en Línea (CNE): va el precio de la bencina del plan." }
@@ -348,10 +367,11 @@ object DondeCargo {
                 }
             } catch (e: Exception) {
                 fallas += "${URL(servidor).host}: ${e.javaClass.simpleName}"
-                if (e is java.net.UnknownHostException) break
+                /* "no encuentro el servidor" con datos suele ser un corte de un segundo: se espera y se reintenta una vez */
+                if (e is java.net.UnknownHostException) { if (intento == 0) Thread.sleep(3_000) else break }
             }
         }
-        throw Exception("los servidores del mapa no respondieron (" + fallas.distinct().takeLast(4).joinToString(", ") + ")")
+        throw Exception("los servidores del mapa no respondieron (" + fallas.distinct().joinToString(", ") + ")")
     }
 }
 
@@ -397,7 +417,11 @@ object BencinaChile {
                     val lo = numero(clave(ubic, "longitud", "lng", "lon", "longitude"))
                     if (la != null && lo != null && la in -56.0..-17.0 && lo in -76.0..-66.0) {
                         val p = precio93(e)
-                        if (p != null) out += NaftaRuta.Estacion(la, lo, p.first, p.second, "")
+                        if (p != null) {
+                            val m = clave(e, "marca", "distribuidor", "bandera", "empresa")
+                            val nom = (m as? JsonPrimitive)?.contentOrNull ?: (m as? JsonObject)?.let { (clave(it, "nombre", "name") as? JsonPrimitive)?.contentOrNull } ?: ""
+                            out += NaftaRuta.Estacion(la, lo, p.first, p.second, "", nom.trim())
+                        }
                     } else e.values.forEach { visitar(it) }
                 }
                 else -> {}

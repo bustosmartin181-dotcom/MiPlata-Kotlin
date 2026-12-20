@@ -355,6 +355,9 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
     val s = remember(v, pos, reloj) { situacion(ctx, v, pos, e.hoy) }
     LaunchedEffect(s.litros?.let { Math.round(it) }, s.km?.let { Math.round(it / 5) }, s.mapa?.fecha) { subirParaMariela(sincro, s) }
     var bajando by remember { mutableStateOf(false) }
+    /* mientras baja, la pantalla no se apaga: con la pantalla apagada Android le corta los datos móviles a la app */
+    val vista = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(bajando) { vista.keepScreenOn = bajando; onDispose { vista.keepScreenOn = false } }
     var aviso by remember { mutableStateOf<String?>(null) }
     var cargue by remember { mutableStateOf<Estacion?>(null) }
     var cargueAbierto by remember { mutableStateOf(false) }
