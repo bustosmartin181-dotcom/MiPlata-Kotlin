@@ -333,8 +333,13 @@ object Ruta {
         val guardado = lugarHasta?.takeIf { l -> chileno == null || NaftaRuta.km(l.lat, l.lon, chileno.lat, chileno.lon) < 100 }
         val b = guardado ?: chileno ?: (if (esLinkOCoordenadas(hasta)) lugarDeLink(hasta) else null) ?: runCatching { buscarLugar(hasta) }.getOrElse { throw Exception("No hay conexión a internet") }
             ?: throw Exception("No encontré \"$hasta\". Probá agregando la provincia (ej. Las Grutas, Río Negro)")
-        val url = "https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson"
-        val json = runCatching { bajar(url) }.getOrElse { throw Exception("No pude medir la ruta (sin conexión)") }
+        /* el servidor de prueba de OSRM corta cuando muchos teléfonos salen con la misma dirección (datos móviles):
+           si falla, el de OpenStreetMap Alemania (mismo formato) */
+        val camino = "${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson"
+        var falla: Exception? = null
+        val json = listOf("https://router.project-osrm.org/route/v1/driving/", "https://routing.openstreetmap.de/routed-car/route/v1/driving/")
+            .firstNotNullOfOrNull { base -> runCatching { bajar(base + camino) }.onFailure { falla = it as? Exception }.getOrNull()?.takeIf { leerKm(it) != null } }
+            ?: throw Exception("No pude medir la ruta (" + (falla?.let { it.javaClass.simpleName } ?: "sin camino") + ")")
         val km = leerKm(json)
             ?: throw Exception("No encontré un camino por ruta hasta ahí")
         return Resultado(km, a, b, leerPuntos(json), leerHoras(json))

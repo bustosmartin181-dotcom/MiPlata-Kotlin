@@ -67,7 +67,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /* 🗺️ El mapita y ⛽ ¿Dónde cargo? (maqueta en /vacaciones/mapita-bencina).
-   - Con wifi: se bajan una vez las estaciones de la ruta con sus precios (DondeCargo.bajar) y quedan guardadas.
+   - Con internet (wifi o datos): se bajan una vez las estaciones de la ruta con sus precios (DondeCargo.bajar) y quedan guardadas.
    - En la ruta: el GPS dice dónde estás; el "cuentakilómetros" (Seguimiento) cuenta los km desde la última carga.
    - "Ya cargué" anota la carga, vuelve a medir los km/l de verdad del auto y mueve el punto de carga.
    Lo guardado va en prefs "mapita", por viaje: m = el mapa, c = las cargas, r = cuánto tenía el tanque y en qué km del GPS. */
@@ -298,7 +298,7 @@ fun TarjetaMapita(v: Vacaciones, hoy: String, sincro: Sincro?, alAbrir: () -> Un
         Etiqueta("🗺️ Dónde vas · sin internet")
         val m = s.mapa
         if (m == null) {
-            Text("Bajá una vez (con wifi) las estaciones de tu ruta y el precio de cada una. Después el mapita y \"¿Dónde cargo?\" andan sin señal.",
+            Text("Bajá una vez (con wifi o datos) las estaciones de tu ruta y el precio de cada una. Después el mapita y \"¿Dónde cargo?\" andan sin señal.",
                 fontSize = 13.5.sp, color = k.suave)
         } else {
             Mapita(m, s.km, s.pos, s.ida, s.consejo?.estacion, alto = 200.dp)
@@ -378,7 +378,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
                 Tanqueo.guardarMapa(ctx, v, b.mapa, b.avisos)
                 aviso = "✅ Guardadas ${b.mapa.estaciones.size} estaciones de la ruta." + (if (b.avisos.isEmpty()) " Ya anda sin internet." else "")
                 reloj++
-            }.onFailure { aviso = "No pude bajar el mapa: ${it.message ?: "sin internet"}. Probá con wifi." }
+            }.onFailure { aviso = "No pude bajar el mapa: ${it.message ?: "sin internet"}. Probá de nuevo en un rato." }
         }
     }
 
@@ -389,7 +389,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
         val m = s.mapa
         if (m == null) {
             Caja {
-                Etiqueta("📥 Primero, con wifi")
+                Etiqueta("📥 Primero, con internet (wifi o datos)")
                 Text("La app mide tu ruta (hasta la puerta del alojamiento si pegaste el link de Google Maps en \"¿A dónde van?\"), " +
                     "busca todas las estaciones del camino y el precio de cada una, y lo guarda en el teléfono. Después anda sin señal.",
                     fontSize = 13.5.sp, color = k.suave, lineHeight = 18.sp)
@@ -476,7 +476,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
                 "Chile ${if (cl) "✓ de cada estación (Bencina en Línea)" else "del plan"}.",
                 fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
             s.avisos.forEach { Text("• $it", fontSize = 12.sp, color = k.naranja) }
-            BotonSuave("🔄 Volver a bajar (con wifi)", cargando = bajando) { bajar() }
+            BotonSuave("🔄 Volver a bajar", cargando = bajando) { bajar() }
             aviso?.let { Text(it, fontSize = 12.5.sp, color = k.texto) }
         }
     }
