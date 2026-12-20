@@ -142,4 +142,25 @@ class ViajeRutaTest {
         assertEquals(-33.0245, Ruta.leerPagina("<meta content=\"https://maps.google.com/maps/api/staticmap?center=-33.0245%2C-71.5518&amp;zoom=15\">")!!.lat, 0.0001)
         assertNull(Ruta.leerPagina("<html>nada</html>"))
     }
+
+    @Test fun linkCortoQueRedirigeRaro() {
+        /* el link corto puede mandar a abrir la app de Maps ("intent://") en vez de a una página */
+        assertEquals("https://www.google.com/maps/place/X/@-33.02,-71.55,17z",
+            Ruta.siguiente("https://maps.app.goo.gl/abc", "intent://maps.app.goo.gl/abc#Intent;package=com.google.android.apps.maps;S.browser_fallback_url=https%3A%2F%2Fwww.google.com%2Fmaps%2Fplace%2FX%2F%40-33.02%2C-71.55%2C17z;end"))
+        assertEquals("https://maps.google.com/maps?q=-33.02,-71.55", Ruta.siguiente("https://maps.app.goo.gl/abc", "intent://maps.google.com/maps?q=-33.02,-71.55#Intent;scheme=https;end"))
+        assertEquals("https://www.google.com/maps?q=1", Ruta.siguiente("https://www.google.com/x", "/maps?q=1"))
+        assertNull(Ruta.siguiente("https://a.com", null))
+        /* o contestar con una página intermedia que trae el link largo adentro */
+        val html = """<html><head><meta http-equiv="refresh" content="0; url=https://www.google.com/maps/place/Hotel/@-33.0245,-71.5518,17z/data=!3d-33.0245!4d-71.5518"></head></html>"""
+        assertEquals(-71.5518, Ruta.leerLinkMaps(Ruta.linkEnPagina(html)!!)!!.lon, 0.0001)
+        val js = """<script>var u="https:\/\/maps.google.com\/?q=Av.+Libertad+1348,+Vi%C3%B1a+del+Mar\u0026ftid=0x1:0x2";</script>"""
+        assertEquals("Av. Libertad 1348, Viña del Mar", Ruta.direccionDeLink(Ruta.linkEnPagina(js)!!))
+        assertNull(Ruta.linkEnPagina("<html>nada</html>"))
+        /* la página de Maps de compu: primero la longitud */
+        val p = Ruta.leerPagina("window.APP_INITIALIZATION_STATE=[[[2523.9,-71.5518,-33.0245],[0,0,0],[1024,768],13.1]")!!
+        assertEquals(-33.0245, p.lat, 0.0001); assertEquals(-71.5518, p.lon, 0.0001)
+        assertEquals("255", Ruta.cidDeLink("https://maps.google.com/?q=x&ftid=0x9689de:0xff"))
+        assertEquals(listOf("Hotel X, Av. Libertad 1348, Viña del Mar, Chile", "Av. Libertad 1348, Viña del Mar, Chile", "Viña del Mar, Chile"),
+            Ruta.variantesDireccion("Hotel X, Av. Libertad 1348, Viña del Mar, Chile"))
+    }
 }

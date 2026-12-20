@@ -158,41 +158,98 @@ object Ruta {
         return q?.trim()?.takeIf { it.length >= 4 && leerCoordenadas(it) == null && !it.startsWith("http") }
     }
 
-    /** Sigue el link corto (maps.app.goo.gl) hasta el largo, sin abrir la página. Llamar fuera del hilo principal. */
-    private fun desenrollar(url: String): List<String> {
-        val pasos = arrayListOf(url)
+    private const val NAVEGADOR = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    /** Lo que se sacó siguiendo el link: las direcciones por las que pasó y, si alguna respondió con una página, su HTML. */
+    private class Recorrido(val pasos: List<String>, val paginas: List<String>)
+
+    private fun abrir(url: String, seguir: Boolean) = (URL(url).openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects = seguir; connectTimeout = 10_000; readTimeout = 15_000
+        /* con un navegador de compu Google contesta con la redirección limpia; con uno de celular a veces manda
+           una página intermedia o un "intent://" para abrir la app de Maps */
+        setRequestProperty("User-Agent", NAVEGADOR)
+        setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+        setRequestProperty("Accept-Language", "es-AR,es;q=0.9")
+        setRequestProperty("Cookie", "CONSENT=YES+; SOCS=CAI")   // salta la página de "aceptá las cookies"
+    }
+
+    private fun leerHtml(c: HttpURLConnection): String = runCatching {
+        val s = if (c.responseCode >= 400) c.errorStream else c.inputStream
+        s?.bufferedReader()?.use { r ->
+            val sb = StringBuilder(); val b = CharArray(65_536)
+            while (sb.length < 1_500_000) { val n = r.read(b); if (n <= 0) break; sb.append(b, 0, n) }
+            sb.toString()
+        } ?: ""
+    }.getOrDefault("")
+
+    /** Adónde manda una redirección. Entiende "intent://…" (abre la app de Maps) y links metidos adentro de otro.
+        null = no hay a dónde seguir. */
+    fun siguiente(actual: String, location: String?): String? {
+        val loc = location?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (loc.startsWith("http", true) || !loc.contains(':')) return runCatching { URL(URL(actual), loc).toString() }.getOrNull()
+        val d = decodificar(loc)
+        Regex("""(?:browser_fallback_url|link|url|continue)=(https?://[^;&#]+)""").find(d)?.let { return it.groupValues[1] }
+        Regex("""https?://[^\s;"'#]+""").find(d)?.let { return it.value }
+        /* "intent://maps.google.com/maps?q=…#Intent;scheme=https;…" = la misma dirección con https */
+        if (loc.startsWith("intent://", true)) return "https://" + loc.removePrefix("intent://").removePrefix("INTENT://").substringBefore("#Intent")
+        return null
+    }
+
+    /** Cuando el link corto contesta con una página en vez de redirigir: la dirección de Google Maps que trae adentro. */
+    fun linkEnPagina(html: String): String? {
+        val h = html.replace("&amp;", "&").replace("\\u0026", "&").replace("\\u003d", "=").replace("\\/", "/")
+        Regex("""http-equiv=["']?refresh["']?[^>]*url=['"]?([^'">]+)""", RegexOption.IGNORE_CASE).find(h)?.let { return it.groupValues[1] }
+        Regex("""(?:location(?:\.href)?|location\.replace\()\s*=?\s*["'](https?://[^"']+)""").find(h)?.let { return it.groupValues[1] }
+        return Regex("""https?://(?:www\.)?(?:google\.[a-z.]+/maps|maps\.google\.[a-z.]+)[^"'\s<>\\]*""").findAll(h)
+            .map { it.value }.firstOrNull { leerLinkMaps(it) != null || direccionDeLink(it) != null }
+    }
+
+    /** Sigue el link corto (maps.app.goo.gl) hasta el largo. Llamar fuera del hilo principal. */
+    private fun desenrollar(url: String): Recorrido {
+        val pasos = arrayListOf(url); val paginas = arrayListOf<String>()
         var actual = url
-        repeat(8) {
-            val c = (URL(actual).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = false; connectTimeout = 10_000; readTimeout = 15_000
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) MiPlata")
-            }
-            val sig = c.getHeaderField("Location"); c.disconnect()
-            if (sig.isNullOrBlank()) return pasos
-            actual = URL(URL(actual), sig).toString(); pasos += actual
+        for (i in 0 until 8) {
+            val c = runCatching { abrir(actual, false).also { it.responseCode } }
+                .getOrElse { e -> if (i == 0) throw e else return Recorrido(pasos, paginas) }   // sin internet solo si falla el primero
+            val loc = c.getHeaderField("Location")
+            val sig = if (loc.isNullOrBlank()) {
+                val html = leerHtml(c); if (html.isNotBlank()) paginas += html
+                linkEnPagina(html)
+            } else siguiente(actual, loc)
+            c.disconnect()
+            if (sig == null || sig == actual || sig in pasos) return Recorrido(pasos, paginas)
+            actual = sig; pasos += actual
+            if (leerLinkMaps(actual) != null) return Recorrido(pasos, paginas)   // ya están los números
         }
-        return pasos
+        return Recorrido(pasos, paginas)
     }
 
     /** Último recurso: la página de Google Maps trae el punto adentro (en el mapa chiquito o en sus datos). */
-    private fun coordenadasDePagina(url: String): Lugar? = runCatching {
-        val c = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000; readTimeout = 15_000; instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36")
-            setRequestProperty("Accept-Language", "es-AR,es;q=0.9")
-        }
-        val html = c.inputStream.bufferedReader().use { r -> val b = CharArray(600_000); val n = r.read(b); if (n > 0) String(b, 0, n) else "" }
-        leerPagina(html)
-    }.getOrNull()
+    private fun coordenadasDePagina(url: String): Lugar? = runCatching { leerPagina(leerHtml(abrir(url, true))) }.getOrNull()
 
-    /** Busca el punto en el HTML de Google Maps: "center=-33.02%2C-71.55", "@-33.02,-71.55," o "[null,null,-33.02,-71.55]". */
+    /** Busca el punto en el HTML de Google Maps: "center=-33.02%2C-71.55", "@-33.02,-71.55,", "[null,null,-33.02,-71.55]"
+        o el arranque del mapa "APP_INITIALIZATION_STATE=[[[1234.5,-71.55,-33.02]" (ahí va primero la longitud). */
     fun leerPagina(html: String): Lugar? {
+        fun ok(la: Double, lo: Double) = if (la in -90.0..90.0 && lo in -180.0..180.0 && !(la == 0.0 && lo == 0.0)) Lugar(la, lo, "") else null
+        Regex("""APP_INITIALIZATION_STATE\s*=\s*\[\[\[\s*[\d.]+\s*,\s*(-?\d{1,3}\.\d{3,})\s*,\s*(-?\d{1,2}\.\d{3,})\s*\]""").find(html)
+            ?.let { m -> ok(m.groupValues[2].toDouble(), m.groupValues[1].toDouble())?.let { return it } }
         val m = Regex("""center=(-?\d{1,2}\.\d+)(?:%2C|,)(-?\d{1,3}\.\d+)""").find(html)
+            ?: Regex("""!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})""").find(html)
             ?: Regex("""\[null,null,(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})\]""").find(html)
             ?: Regex("""/@(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})""").find(html)
             ?: return null
-        val la = m.groupValues[1].toDouble(); val lo = m.groupValues[2].toDouble()
-        return if (la in -90.0..90.0 && lo in -180.0..180.0 && !(la == 0.0 && lo == 0.0)) Lugar(la, lo, "") else null
+        return ok(m.groupValues[1].toDouble(), m.groupValues[2].toDouble())
+    }
+
+    /** "ftid=0x9689de…:0x5c3f…" → el número del lugar en Google ("cid"), para abrir su página directo. */
+    fun cidDeLink(url: String): String? = Regex("""ftid=0x[0-9a-fA-F]+:0x([0-9a-fA-F]+)""").find(decodificar(url))
+        ?.groupValues?.get(1)?.let { runCatching { java.math.BigInteger(it, 16).toString() }.getOrNull() }
+
+    /** La dirección escrita, de la más completa a la más corta: "Hotel X, Av. Libertad 1348, Viña del Mar, Chile"
+        → sin el nombre del negocio → solo la ciudad. OpenStreetMap no conoce los nombres de todos los negocios. */
+    fun variantesDireccion(dir: String): List<String> {
+        val p = dir.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        return (0 until maxOf(1, p.size - 1)).map { p.drop(it).joinToString(", ") }.filter { it.length >= 3 }.distinct()
     }
 
     /** El lugar de un link de Google Maps o de coordenadas pegadas. Llamar fuera del hilo principal.
@@ -201,13 +258,20 @@ object Ruta {
         leerCoordenadas(texto)?.let { (la, lo) -> return Lugar(la, lo, nombreCerca(la, lo, "")) }
         val link = linkEn(texto) ?: throw Exception("No encontré un link de Google Maps")
         val antes = texto.substringBefore(link).trim().lines().firstOrNull { it.isNotBlank() }?.trim() ?: ""   // "Complejo Sueños Dorados"
-        val pasos = runCatching { desenrollar(link) }.getOrElse { throw Exception("No hay conexión a internet") }
-        /* 1) los números en el link; 2) la dirección escrita en el link, buscada en el mapa; 3) los números dentro de la página */
+        val r = runCatching { desenrollar(link) }.getOrElse { throw Exception("No hay conexión a internet (no pude abrir el link)") }
+        val pasos = r.pasos
+        /* 1) los números en el link; 2) los números en la página intermedia; 3) la dirección escrita, buscada en el mapa;
+           4) la página del lugar en Google Maps */
+        val dir = pasos.firstNotNullOfOrNull { direccionDeLink(it) }
         val l = pasos.firstNotNullOfOrNull { leerLinkMaps(it) }
-            ?: pasos.firstNotNullOfOrNull { direccionDeLink(it) }?.let { dir ->
-                runCatching { buscarDireccion(dir) }.getOrNull()?.let { it.copy(nombre = dir.substringBefore(',').trim()) } }
+            ?: r.paginas.firstNotNullOfOrNull { leerPagina(it) }
+            ?: dir?.let { d -> variantesDireccion(d).take(3).withIndex().firstNotNullOfOrNull { (i, v) ->
+                    if (i > 0) Thread.sleep(1100)   // OpenStreetMap pide no más de una búsqueda por segundo
+                    runCatching { buscarDireccion(v) }.getOrNull() }
+                ?.copy(nombre = d.substringBefore(',').trim()) }
             ?: coordenadasDePagina(pasos.last())
-            ?: throw Exception("Ese link no trae la ubicación. En Google Maps mantené apretado el lugar, copiá los números que aparecen arriba (ej. -36.54, -56.68) y pegalos acá")
+            ?: pasos.firstNotNullOfOrNull { cidDeLink(it) }?.let { coordenadasDePagina("https://maps.google.com/?cid=$it") }
+            ?: throw Exception("Ese link no trae la ubicación. En Google Maps mantené apretado el lugar, copiá los números que aparecen arriba (ej. -33.02, -71.55) y pegalos acá.\n\nPara revisar: el link terminó en ${pasos.last().take(220)}")
         return l.copy(nombre = nombreCerca(l.lat, l.lon, antes.ifEmpty { l.nombre }))
     }
 
