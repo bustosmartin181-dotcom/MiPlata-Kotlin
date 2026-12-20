@@ -301,7 +301,8 @@ fun TarjetaMapita(v: Vacaciones, hoy: String, sincro: Sincro?, alAbrir: () -> Un
             Text("Bajá una vez (con wifi o datos) las estaciones de tu ruta y el precio de cada una. Después el mapita y \"¿Dónde cargo?\" andan sin señal.",
                 fontSize = 13.5.sp, color = k.suave)
         } else {
-            Mapita(m, s.km, s.pos, s.ida, s.consejo?.estacion, alto = 200.dp)
+            MapaReal(m, s.km, s.pos, s.ida, s.consejo?.estacion, { e -> precioCorto(s, e) }, alto = 210.dp,
+                interactivo = false, alTocarMapa = alAbrir)
             BarraTanque(s)
             Text(if (s.litros == null) "Tocá \"¿Dónde cargo?\" y marcá cuánto dice la aguja del tablero." else lineaConsumo(s),
                 fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
@@ -361,6 +362,10 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
     var aviso by remember { mutableStateOf<String?>(null) }
     var cargue by remember { mutableStateOf<Estacion?>(null) }
     var cargueAbierto by remember { mutableStateOf(false) }
+    var elegida by remember { mutableStateOf<Estacion?>(null) }
+    var grande by remember { mutableStateOf(false) }
+    /* si las estaciones ya están y el mapa con calles no, se empieza a guardar solo (con internet) */
+    LaunchedEffect(s.mapa?.fecha, s.mapa?.puntos?.size) { s.mapa?.let { mm -> if (!MapaOffline.listo(ctx, mm)) MapaOffline.bajar(ctx, mm) } }
 
     fun bajar() {
         if (bajando) return
@@ -379,6 +384,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
             bajando = false
             r.onSuccess { b ->
                 Tanqueo.guardarMapa(ctx, v, b.mapa, b.avisos)
+                MapaOffline.bajar(ctx, b.mapa)   // 🗺️ y el mapa con calles para sin señal
                 aviso = "✅ Guardadas ${b.mapa.estaciones.size} estaciones de la ruta." + (if (b.avisos.isEmpty()) " Ya anda sin internet." else "")
                 reloj++
             }.onFailure { aviso = "No pude bajar el mapa: ${it.message ?: "sin internet"}. Probá de nuevo en un rato." }
@@ -404,7 +410,11 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
 
         /* ---- 🗺️ el mapita ---- */
         Caja {
-            Mapita(m, s.km, s.pos, s.ida, s.consejo?.estacion, alto = 260.dp)
+            MapaReal(m, s.km, s.pos, s.ida, s.consejo?.estacion, { e -> precioCorto(s, e) }, alto = 330.dp,
+                interactivo = true, alTocar = { elegida = it })
+            elegida?.let { est -> FichaEstacion(s, est, alLlevar = { llevarA(ctx, est.lat, est.lon) }, alCerrar = { elegida = null }) }
+            BotonSuave("⤢ Ver el mapa grande") { grande = true }
+            EstadoMapaOffline(m)
             BarraTanque(s)
             Text(lineaConsumo(s), fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -483,6 +493,9 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
             aviso?.let { Text(it, fontSize = 12.5.sp, color = k.texto) }
         }
     }
+
+    if (grande) s.mapa?.let { mg -> MapaGrande(mg, s.km, s.pos, s.ida, s.consejo?.estacion, { e -> precioCorto(s, e) },
+        alTocar = { elegida = it; grande = false }, alCerrar = { grande = false }) }
 
     if (cargueAbierto) DialogoCargue(s, cargue ?: s.consejo?.estacion, v, alCerrar = { cargueAbierto = false }) { est, litros, lleno, monto, moneda ->
         val odo = Seguimiento.odo(ctx)
@@ -583,4 +596,51 @@ private fun DialogoCargue(s: Situacion, est: Estacion?, v: Vacaciones, alCerrar:
         } },
         confirmButton = { TextButton(enabled = l > 0, onClick = { alGuardar(est, l, lleno, aNumero(monto), moneda) }) { Text("Guardar", fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
+}
+
+
+/** "$1.950" o "CLP 1.320" para el cartelito del pin. */
+private fun precioCorto(s: Situacion, e: Estacion): String {
+    val p = s.precioLocal(e)
+    return (if (e.pais == "AR") dinero(p) else montoMoneda(p, s.moneda)) + (if (e.precio > 0) "" else " ~")
+}
+
+/** La estación que tocaste en el mapa: nombre, precio, a cuántos km, y el botón para ir. */
+@Composable
+private fun FichaEstacion(s: Situacion, e: Estacion, alLlevar: () -> Unit, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    val dist = s.km?.let { kk -> if (s.ida) e.km - kk else kk - e.km }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.fondo).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("⛽ ${e.titulo}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
+            Text(precioTxt(s, e) + (dist?.let { d -> if (d >= 0) " · a ${kmTxt(d)} km" else " · ya la pasaste" } ?: ""),
+                fontSize = 12.5.sp, color = k.suave)
+        }
+        Text("Llevame", Modifier.clip(RoundedCornerShape(12.dp)).background(k.bien).clickable(onClick = alLlevar)
+            .padding(horizontal = 12.dp, vertical = 8.dp), color = Color.White, fontWeight = FontWeight.Bold)
+        Text("✕", Modifier.clickable(onClick = alCerrar).padding(start = 10.dp, end = 4.dp), color = k.suave, fontSize = 18.sp)
+    }
+}
+
+/** 🗺️ Si el mapa con calles ya está guardado para usar sin señal (y si no, el botón para bajarlo). */
+@Composable
+private fun EstadoMapaOffline(m: DondeCargo.Mapa) {
+    val k = LocalColores.current
+    val ctx = LocalContext.current
+    val est by MapaOffline.estado.collectAsState()
+    val e = est?.takeIf { it.clave == MapaOffline.clave(m) }
+    val listo = e?.listo == true || (e == null && MapaOffline.listo(ctx, m))
+    when {
+        listo -> Text("🗺️ Mapa con calles guardado para usar sin señal" +
+            ((e?.mb ?: MapaOffline.mbGuardados(ctx)).takeIf { it > 0.5 }?.let { " (${Math.round(it)} MB)" } ?: "") + ".",
+            fontSize = 12.5.sp, color = k.bien)
+        e != null && e.error == null -> Text("🗺️ Guardando el mapa para sin señal… ${e.pct}%" + (if (e.mb > 0.5) " (${Math.round(e.mb)} MB)" else "") +
+            ". Dejá la app abierta.", fontSize = 12.5.sp, color = k.naranja)
+        else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (e?.error != null) "🗺️ El mapa para sin señal quedó a medias (${e.pct}%): ${e.error}."
+                else "🗺️ El mapa con calles todavía no está guardado: sin señal vas a ver el dibujo de la ruta.",
+                fontSize = 12.5.sp, color = k.naranja)
+            BotonSuave(if (e?.error != null) "🔄 Seguir bajando el mapa" else "🗺️ Guardar el mapa para sin señal") { MapaOffline.bajar(ctx, m) }
+        }
+    }
 }

@@ -77,6 +77,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")      // la IA (Gemini en vivo) la usa
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    // 🗺️ El mapa con calles (OpenStreetMap por OpenFreeMap, gratis y sin clave), con mapas guardados para usar sin señal
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
     // 📷 Cámara conversora: CameraX + el lector de texto de Google ADENTRO de la app (anda sin internet)
     val camara = "1.7.0"
     implementation("androidx.camera:camera-camera2:$camara")
