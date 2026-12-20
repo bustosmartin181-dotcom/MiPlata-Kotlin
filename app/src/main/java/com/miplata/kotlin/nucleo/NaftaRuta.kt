@@ -17,7 +17,7 @@ object NaftaRuta {
     const val DIAS_VIEJO = 60   // igual que precionafta.com.ar
     const val RADIO_KM = 5.0
 
-    data class Estacion(val lat: Double, val lon: Double, val precio: Double, val fecha: String, val lugar: String)
+    data class Estacion(val lat: Double, val lon: Double, val precio: Double, val fecha: String, val lugar: String, val marca: String = "")
     data class Resultado(val promedio: Double, val estaciones: Int, val fechaMasNueva: String, val diasDelDato: Long, val minimo: Double, val maximo: Double) {
         val viejo: Boolean get() = diasDelDato > DIAS_VIEJO
     }
@@ -57,7 +57,7 @@ object NaftaRuta {
         fun col(vararg n: String) = n.firstNotNullOfOrNull { x -> h.indexOf(x).takeIf { it >= 0 } } ?: -1
         val iProd = col("producto"); val iPrecio = col("precio"); val iLat = col("latitud", "lat"); val iLon = col("longitud", "lon", "lng")
         val iFecha = col("fecha_vigencia", "fecha", "indice_tiempo"); val iHorario = col("tipohorario", "tipo_horario")
-        val iLoc = col("localidad"); val iProv = col("provincia")
+        val iLoc = col("localidad"); val iProv = col("provincia"); val iMarca = col("empresabandera", "bandera", "empresa")
         if (iProd < 0 || iPrecio < 0 || iLat < 0 || iLon < 0) return emptyList()
         val lista = ArrayList<Estacion>()
         while (true) {
@@ -70,7 +70,7 @@ object NaftaRuta {
             val precio = numero(c(iPrecio)) ?: continue
             val lat = numero(c(iLat)) ?: continue; val lon = numero(c(iLon)) ?: continue
             if (precio <= 0 || (lat == 0.0 && lon == 0.0)) continue
-            lista.add(Estacion(lat, lon, precio, c(iFecha).trim().take(10), listOf(c(iLoc), c(iProv)).filter { it.isNotBlank() }.joinToString(", ")))
+            lista.add(Estacion(lat, lon, precio, c(iFecha).trim().take(10), listOf(c(iLoc), c(iProv)).filter { it.isNotBlank() }.joinToString(", "), c(iMarca).trim()))
         }
         return lista
     }
