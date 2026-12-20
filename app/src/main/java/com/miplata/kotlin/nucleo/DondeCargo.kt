@@ -10,7 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /* ⛽ ¿Dónde cargo? El mapita del viaje y en qué estación conviene cargar.
-   - Con internet (wifi en casa o en el alojamiento) se bajan UNA vez las estaciones de toda la ruta (OpenStreetMap),
+   - Con internet (wifi o datos) se bajan UNA vez las estaciones de toda la ruta (OpenStreetMap),
      el pueblo donde queda cada una y su precio: en Argentina la base oficial de la Secretaría de Energía (súper),
      en Chile "Bencina en Línea" de la CNE (93). Todo queda guardado en el teléfono.
    - En la ruta, sin señal, con el GPS del teléfono se sabe en qué km del camino vas, y con los km que hiciste
@@ -315,15 +315,43 @@ object DondeCargo {
         return Bajada(Mapa(pts, kmFrontera, est, desde, hasta, hoy, precios), avisos)
     }
 
+    /** Los servidores del mapa de OpenStreetMap (Overpass). Con datos móviles muchos teléfonos salen a internet
+        con la MISMA dirección (la comparte la compañía), y el servidor principal corta con "demasiados pedidos" (429):
+        por eso se prueba en varios, y en cada uno dos veces. */
+    val SERVIDORES_OSM = listOf(
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+    )
+
     private fun pedirOsm(consulta: String): String {
-        val c = (URL("https://overpass-api.de/api/interpreter").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true; connectTimeout = 15_000; readTimeout = 100_000
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            setRequestProperty("User-Agent", "MisVacaciones-Android/1.0 (app personal)")
+        val datos = ("data=" + URLEncoder.encode(consulta, "UTF-8")).toByteArray()
+        val fallas = ArrayList<String>()
+        for (servidor in SERVIDORES_OSM) for (intento in 0..1) {
+            try {
+                val c = (URL(servidor).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; doOutput = true; connectTimeout = 20_000; readTimeout = 100_000
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    setRequestProperty("User-Agent", "MisVacaciones-Android/1.0 (app personal)")
+                }
+                c.outputStream.use { it.write(datos) }
+                val cod = c.responseCode
+                if (cod in 200..299) {
+                    val t = c.inputStream.bufferedReader().use { it.readText() }
+                    if (t.trimStart().startsWith("{")) return t
+                    fallas += "${URL(servidor).host}: respuesta rara"
+                } else {
+                    fallas += "${URL(servidor).host}: $cod"
+                    c.disconnect()
+                    if (cod == 429 || cod == 503 || cod == 504) { if (intento == 0) Thread.sleep(4_000) } else break
+                }
+            } catch (e: Exception) {
+                fallas += "${URL(servidor).host}: ${e.javaClass.simpleName}"
+                if (e is java.net.UnknownHostException) break
+            }
         }
-        c.outputStream.use { it.write(("data=" + URLEncoder.encode(consulta, "UTF-8")).toByteArray()) }
-        if (c.responseCode !in 200..299) throw Exception("El mapa de estaciones no respondió (${c.responseCode})")
-        return c.inputStream.bufferedReader().use { it.readText() }
+        throw Exception("los servidores del mapa no respondieron (" + fallas.distinct().takeLast(4).joinToString(", ") + ")")
     }
 }
 
