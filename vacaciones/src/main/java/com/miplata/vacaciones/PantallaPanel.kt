@@ -35,7 +35,7 @@ import com.miplata.kotlin.ui.nivelDe
    y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
 
 /** Las partes del viaje. */
-enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA }
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,

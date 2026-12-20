@@ -107,4 +107,18 @@ class DondeCargoTest {
         val conPrecio = DondeCargo.conPrecios(listOf(DondeCargo.Estacion("Copec", -32.8301, -70.5901, 260.0, "CL")), BencinaChile.leer(a), "CL")
         assertEquals(1492.0, conPrecio[0].precio, 0.0)
     }
+
+    @Test fun elPlanEnteroTienePocasParadas() {
+        val plan = DondeCargo.planEntero(mapa, 17.0, 45.0, enPesos)
+        println(plan.paradas.joinToString("\n") { "${if (it.vuelta) "VUELTA" else "IDA"} ${it.estacion.titulo} ${it.litros} lleno=${it.lleno} llega=${"%.1f".format(it.llegasCon)}" })
+        println("destino=${plan.llegasAlDestinoCon} casa=${plan.llegasACasaCon}")
+        /* de ida: salís lleno, NO en Potrerillos, sí en Uspallata (lleno) y con eso llegás a Viña */
+        assertEquals(listOf("Uspallata · YPF"), plan.ida.map { it.estacion.titulo })
+        assertTrue(plan.ida.first().lleno)
+        /* de vuelta: lo justo en Chile para cruzar, y a casa llegás con reserva */
+        assertTrue(plan.vuelta.isNotEmpty() && plan.vuelta.size <= 2)
+        assertTrue(plan.llegasAlDestinoCon > 8)
+        assertTrue((plan.llegasACasaCon ?: 0.0) >= 4)
+        assertTrue(plan.paradas.size <= 3)
+    }
 }

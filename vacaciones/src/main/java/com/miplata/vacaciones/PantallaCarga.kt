@@ -170,10 +170,10 @@ fun llevarA(ctx: Context, lat: Double, lon: Double) {
 }
 
 private fun litrosTxt(l: Double) = Math.round(l).toString()
-private fun kmTxt(k: Double) = if (k < 10) "%.1f".format(k).replace('.', ',') else k.toLong().toString()
+internal fun kmTxt(k: Double) = if (k < 10) "%.1f".format(k).replace('.', ',') else k.toLong().toString()
 
 /** El precio de una estación para mostrar: "súper $ 2.150" o "93 a CLP 1.492". */
-private fun precioTxt(s: Situacion, e: Estacion): String {
+internal fun precioTxt(s: Situacion, e: Estacion): String {
     val p = s.precioLocal(e)
     val conDato = e.precio > 0
     return if (e.pais == "AR") "súper ${dinero(p)}" + (if (conDato) "" else " (plan)")
@@ -600,14 +600,14 @@ private fun DialogoCargue(s: Situacion, est: Estacion?, v: Vacaciones, alCerrar:
 
 
 /** "$1.950" o "CLP 1.320" para el cartelito del pin. */
-private fun precioCorto(s: Situacion, e: Estacion): String {
+internal fun precioCorto(s: Situacion, e: Estacion): String {
     val p = s.precioLocal(e)
     return (if (e.pais == "AR") dinero(p) else montoMoneda(p, s.moneda)) + (if (e.precio > 0) "" else " ~")
 }
 
 /** La estación que tocaste en el mapa: nombre, precio, a cuántos km, y el botón para ir. */
 @Composable
-private fun FichaEstacion(s: Situacion, e: Estacion, alLlevar: () -> Unit, alCerrar: () -> Unit) {
+internal fun FichaEstacion(s: Situacion, e: Estacion, alLlevar: () -> Unit, alCerrar: () -> Unit) {
     val k = LocalColores.current
     val dist = s.km?.let { kk -> if (s.ida) e.km - kk else kk - e.km }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.fondo).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {

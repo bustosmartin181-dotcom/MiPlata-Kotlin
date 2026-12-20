@@ -199,7 +199,9 @@ private fun encuadrar(mm: MapLibreMap, m: DondeCargo.Mapa, pos: Pair<Double, Dou
 @Composable
 fun MapaReal(m: DondeCargo.Mapa, km: Double?, pos: Pair<Double, Double>?, ida: Boolean, recomendada: Estacion?,
              precio: (Estacion) -> String, alto: Dp, interactivo: Boolean,
-             alTocar: ((Estacion) -> Unit)? = null, alTocarMapa: (() -> Unit)? = null, conBotones: Boolean = interactivo) {
+             alTocar: ((Estacion) -> Unit)? = null, alTocarMapa: (() -> Unit)? = null, conBotones: Boolean = interactivo,
+             /** Las paradas del plan, en verde con su cartel ("1 · Ida · lleno"). Si hay, reemplazan a la recomendada. */
+             marcadas: List<Pair<Estacion, String>> = emptyList()) {
     val ctx = LocalContext.current
     val k = LocalColores.current
     val vista = remember { runCatching { MapLibre.getInstance(ctx.applicationContext); MapView(ctx).apply { onCreate(null) } }.getOrNull() }
@@ -264,7 +266,7 @@ fun MapaReal(m: DondeCargo.Mapa, km: Double?, pos: Pair<Double, Double>?, ida: B
         }
     }
     /* los datos del mapa: la ruta, lo hecho, las estaciones (la verde = la que conviene), el autito */
-    LaunchedEffect(estilo, m, km, pos, ida, recomendada) {
+    LaunchedEffect(estilo, m, km, pos, ida, recomendada, marcadas) {
         val st = estilo ?: return@LaunchedEffect
         runCatching {
             fun fuente(n: String) = st.getSourceAs<GeoJsonSource>(n)
@@ -277,10 +279,14 @@ fun MapaReal(m: DondeCargo.Mapa, km: Double?, pos: Pair<Double, Double>?, ida: B
             fun pin(e: Estacion, i: Int) = Feature.fromGeometry(Point.fromLngLat(e.lon, e.lat)).apply {
                 addNumberProperty("n", i); addStringProperty("t", e.nombre.take(14) + "\n" + precio(e))
             }
-            val rec = recomendada?.let { r -> m.estaciones.indexOfFirst { it.lat == r.lat && it.lon == r.lon } } ?: -1
-            fuente("est")?.setGeoJson(FeatureCollection.fromFeatures(m.estaciones.mapIndexedNotNull { i, e -> if (i == rec) null else pin(e, i) }))
-            fuente("rec")?.setGeoJson(FeatureCollection.fromFeatures(if (rec >= 0) listOf(pin(m.estaciones[rec], rec).apply {
-                addStringProperty("t", "Cargá acá\n" + precio(m.estaciones[rec])) }) else emptyList()))
+            fun indice(r: Estacion) = m.estaciones.indexOfFirst { it.lat == r.lat && it.lon == r.lon }
+            val verdes: List<Pair<Int, String>> = if (marcadas.isNotEmpty()) marcadas.map { (e, t) -> indice(e) to t }
+                else listOfNotNull(recomendada?.let { indice(it) to "Cargá acá" })
+            val usadas = verdes.map { it.first }.toSet()
+            fuente("est")?.setGeoJson(FeatureCollection.fromFeatures(m.estaciones.mapIndexedNotNull { i, e -> if (i in usadas) null else pin(e, i) }))
+            /* si la misma estación va de ida y de vuelta, un solo pin con los dos carteles */
+            fuente("rec")?.setGeoJson(FeatureCollection.fromFeatures(verdes.filter { it.first >= 0 }.groupBy { it.first }.map { (i, ts) ->
+                pin(m.estaciones[i], i).apply { addStringProperty("t", ts.joinToString("\n") { it.second } + "\n" + precio(m.estaciones[i])) } }))
             val fin = listOfNotNull(
                 m.puntos.firstOrNull()?.let { (la, lo) -> Feature.fromGeometry(Point.fromLngLat(lo, la)).apply {
                     addStringProperty("i", "casa"); addStringProperty("t", m.desde.substringBefore(',')) } },
@@ -306,11 +312,12 @@ fun MapaReal(m: DondeCargo.Mapa, km: Double?, pos: Pair<Double, Double>?, ida: B
 /** El mapa en toda la pantalla, para mirar con calma (zoom con dos dedos). */
 @Composable
 fun MapaGrande(m: DondeCargo.Mapa, km: Double?, pos: Pair<Double, Double>?, ida: Boolean, recomendada: Estacion?,
-               precio: (Estacion) -> String, alTocar: (Estacion) -> Unit, alCerrar: () -> Unit) {
+               precio: (Estacion) -> String, alTocar: (Estacion) -> Unit, alCerrar: () -> Unit,
+               marcadas: List<Pair<Estacion, String>> = emptyList()) {
     Dialog(onDismissRequest = alCerrar, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                MapaReal(m, km, pos, ida, recomendada, precio, maxHeight, interactivo = true, alTocar = alTocar)
+                MapaReal(m, km, pos, ida, recomendada, precio, maxHeight, interactivo = true, alTocar = alTocar, marcadas = marcadas)
             }
             Box(Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
                 .clickable(onClick = alCerrar).padding(horizontal = 14.dp, vertical = 9.dp)) {
