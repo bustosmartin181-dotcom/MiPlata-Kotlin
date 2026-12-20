@@ -120,5 +120,10 @@ class DondeCargoTest {
         assertTrue(plan.llegasAlDestinoCon > 8)
         assertTrue((plan.llegasACasaCon ?: 0.0) >= 4)
         assertTrue(plan.paradas.size <= 3)
+        /* paseando 300 km allá hace falta cargar en Chile, pero siguen siendo pocas paradas y a casa se llega con reserva */
+        val mucho = DondeCargo.planEntero(mapa, 17.0, 45.0, enPesos, paseo = 300.0)
+        println(mucho.paradas.joinToString(" | ") { "${if (it.vuelta) "V" else "I"} ${it.estacion.titulo} ${it.litros}" })
+        assertTrue(mucho.paradas.size <= 4)
+        assertTrue((mucho.llegasACasaCon ?: 0.0) >= 4)
     }
 }

@@ -47,6 +47,7 @@ import com.miplata.kotlin.nucleo.DondeCargo.Estacion
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.NaftaRuta
 import com.miplata.kotlin.nucleo.PeajesRuta
+import com.miplata.kotlin.nucleo.PlanCarga
 import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.nucleo.Viaje
@@ -105,6 +106,10 @@ object Tanqueo {
     fun sentido(ctx: Context, v: Vacaciones): Boolean? = prefs(ctx).getString("s" + clave(v), null)?.let { it == "ida" }
     fun guardarSentido(ctx: Context, v: Vacaciones, ida: Boolean?) =
         prefs(ctx).edit().apply { if (ida == null) remove("s" + clave(v)) else putString("s" + clave(v), if (ida) "ida" else "vuelta") }.apply()
+
+    /** Cuántos km van a andar paseando allá (de fábrica 100). Cuenta para dónde cargar, de ida y de vuelta. */
+    fun paseo(ctx: Context, v: Vacaciones): Double = prefs(ctx).getFloat("p" + clave(v), PlanCarga.PASEO.toFloat()).toDouble()
+    fun guardarPaseo(ctx: Context, v: Vacaciones, km: Double) = prefs(ctx).edit().putFloat("p" + clave(v), km.toFloat()).apply()
 }
 
 /** Todo lo que hace falta para el mapita y el consejo, calculado de lo guardado + el GPS. */
@@ -130,7 +135,8 @@ fun situacion(ctx: Context, v: Vacaciones, pos: Pair<Double, Double>?, hoy: Stri
     val precioLocal: (Estacion) -> Double = { e -> e.precio.takeIf { it > 0 } ?: if (e.pais == "AR") precioAr else precioCl }
     val (km, lejos) = if (m != null && pos != null) m.ubicar(pos.first, pos.second) else (null to Double.MAX_VALUE)
     val consejo = if (m != null && km != null && litros != null) DondeCargo.aconsejar(m, km, ida, litros, kml, tanque,
-        precioEnPesos = { e -> if (e.pais == "AR") precioLocal(e) else precioLocal(e) * pesosPorLocal }, idaYVuelta = vj.idaYVuelta) else null
+        precioEnPesos = { e -> if (e.pais == "AR") precioLocal(e) else precioLocal(e) * pesosPorLocal }, idaYVuelta = vj.idaYVuelta,
+        paseo = Tanqueo.paseo(ctx, v)) else null
     return Situacion(m, pos, km, lejos, ida, litros, tanque, kml, kmlPlan, DondeCargo.kmPorLitroReal(cargas),
         ref?.let { max(0.0, odo - it.first) }, consejo, precioLocal, v.moneda.ifBlank { "CLP" }, pesosPorLocal, Tanqueo.avisos(ctx, v),
         Seguimiento.prendido(ctx))

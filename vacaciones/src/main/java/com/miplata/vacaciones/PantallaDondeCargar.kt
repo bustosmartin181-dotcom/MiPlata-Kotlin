@@ -3,6 +3,7 @@ package com.miplata.vacaciones
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,8 +42,9 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
     }
 
     val enPesos: (Estacion) -> Double = { est -> if (est.pais == "AR") s.precioLocal(est) else s.precioLocal(est) * s.pesosPorLocal }
-    val plan = remember(m, s.kml, s.tanque) {
-        DondeCargo.planEntero(m, s.kml, s.tanque, enPesos, idaYVuelta = v.viaje?.idaYVuelta ?: true)
+    var paseo by remember { mutableStateOf(Tanqueo.paseo(ctx, v)) }
+    val plan = remember(m, s.kml, s.tanque, paseo) {
+        DondeCargo.planEntero(m, s.kml, s.tanque, enPesos, idaYVuelta = v.viaje?.idaYVuelta ?: true, paseo = paseo)
     }
     val marcadas = remember(plan) {
         plan.paradas.mapIndexed { i, p -> p.estacion to "${i + 1} · ${if (p.vuelta) "Vuelta" else "Ida"} · ${if (p.lleno) "lleno" else "${litrosPlan(p.litros)} L"}" }
@@ -77,10 +79,21 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
             }
         }
 
+        /* 🚙 los km que van a dar vueltas allá: cambian cuánto cargar (y dónde) */
+        if (plan.llegasACasaCon != null) Caja {
+            Etiqueta("🚙 ¿Cuánto van a pasear allá?", ayuda = "Los km que van a andar con el auto en $hasta y alrededores (salidas, playas, " +
+                "ir al súper). La app los suma entre la llegada y la vuelta para saber cuánta nafta llevar y dónde cargar.")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(50.0, 100.0, 200.0, 300.0, 500.0).forEach { km ->
+                    Opcion("", "${km.toInt()} km", null, paseo == km, Modifier.weight(1f)) { paseo = km; Tanqueo.guardarPaseo(ctx, v, km) }
+                }
+            }
+        }
+
         val conIndice = plan.paradas.withIndex().toList()
         tramo("🚗 Ida", "🏠 Salís de $desde" to "con el tanque lleno (${litrosPlan(plan.salisCon)} L)", conIndice.filter { !it.value.vuelta },
             "🏖️ Llegás a $hasta" to "con unos ${litrosPlan(plan.llegasAlDestinoCon.coerceAtLeast(0.0))} L en el tanque")
-        if (plan.llegasACasaCon != null) tramo("🏠 Vuelta", "🏖️ Salís de $hasta" to "después de pasear unos 100 km allá",
+        if (plan.llegasACasaCon != null) tramo("🏠 Vuelta", "🏖️ Salís de $hasta" to "después de pasear unos ${paseo.toInt()} km allá",
             conIndice.filter { it.value.vuelta },
             "🏠 Llegás a $desde" to "con unos ${litrosPlan((plan.llegasACasaCon ?: 0.0).coerceAtLeast(0.0))} L en el tanque")
 
