@@ -44,38 +44,10 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                   lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null,
                   precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null) {
     val k = LocalColores.current
-    var menu by remember { mutableStateOf(false) }
-    var borrando by remember { mutableStateOf(false) }
-    var gemini by remember { mutableStateOf<Boolean?>(null) }   // true = exportar, false = importar
     var ordenando by remember { mutableStateOf(false) }
 
-    Cabecera("Mi viaje", derecha = {
-        Box {
-            Text("Mis viajes ▾", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = k.suave,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { menu = true }.padding(8.dp))
-            DropdownMenu(menu, { menu = false }, containerColor = k.tarjeta) {
-                fun nombre(d: String, t: Double) = (if (d.isBlank()) "Viaje nuevo" else Ruta.corto(d).substringBefore(',')) + if (t > 0) " · ${dinero(t)}" else ""
-                DropdownMenuItem({ Text("✓ " + nombre(e.destino, v.total), fontWeight = FontWeight.Bold) }, onClick = { menu = false })
-                e.otrosViajes.forEachIndexed { i, o -> DropdownMenuItem({ Text("    " + nombre(o.destino, o.total)) }, onClick = { menu = false; alCambiarDeViaje(i) }) }
-                HorizontalDivider(color = k.linea)
-                DropdownMenuItem({ Text("＋ Armar otro viaje", color = k.verde, fontWeight = FontWeight.SemiBold) }, onClick = { menu = false; alCambiarDeViaje(null) })
-                if (e.destino.isNotBlank()) DropdownMenuItem({ Text("⧉ Copiar este (para comparar)") }, onClick = { menu = false; alCambiarDeViaje(Vacaciones.COPIAR) })
-                if (e.destino.isNotBlank()) {
-                    HorizontalDivider(color = k.linea)
-                    DropdownMenuItem({ Text("🤖 Actualizar precios con Gemini") }, onClick = { menu = false; gemini = true })
-                    DropdownMenuItem({ Text("📥 Traer lo de Gemini") }, onClick = { menu = false; gemini = false })
-                    HorizontalDivider(color = k.linea)
-                }
-                if (e.destino.isNotBlank()) DropdownMenuItem({ Text("↕️ Ordenar el panel") }, onClick = { menu = false; ordenando = true })
-                if (e.destino.isNotBlank()) DropdownMenuItem({ Text("🗑️ Borrar este viaje", color = k.rojo) }, onClick = { menu = false; borrando = true })
-            }
-            when (gemini) {
-                true -> DialogoExportarGemini(v) { gemini = null }
-                false -> DialogoImportarGemini(v, alCerrar = { gemini = null }, alAplicar = { gemini = null; alImportar(it) })
-                null -> {}
-            }
-        }
-    })
+    /* 🧳 otros viajes, copiar, Gemini y borrar quedaron en Ajustes → Mis viajes: acá solo el viaje de ahora */
+    Cabecera("Mi viaje")
 
     if (e.destino.isBlank()) { SinViaje { ir(Parte.DESTINO) }; return }
 
@@ -198,12 +170,6 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     Text("↕️ Ordenar el panel", fontSize = 14.sp, color = k.verde, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable { ordenando = true }.padding(12.dp))
     if (ordenando) DialogoOrdenar(orden, alCerrar = { ordenando = false }) { nuevo -> orden = nuevo; guardarOrdenPanel(ctxOrden, nuevo) }
-
-    if (borrando) AlertDialog(onDismissRequest = { borrando = false }, containerColor = k.tarjeta,
-        title = { Text("¿Borrar el viaje a ${Ruta.corto(e.destino)}?", fontWeight = FontWeight.Bold) },
-        text = { Text(if (e.otrosViajes.isEmpty()) "Queda la hoja en blanco para armar otro." else "Se abre el siguiente viaje que tenés guardado.") },
-        confirmButton = { TextButton(onClick = { borrando = false; alBorrar() }) { Text("Borrar", color = k.rojo) } },
-        dismissButton = { TextButton(onClick = { borrando = false }) { Text("No") } })
 }
 
 /** La tarjeta grande del atardecer: de dónde a dónde, cuánto falta, las fechas y el total. Tocándola se cambian destino y fechas. */

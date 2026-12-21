@@ -31,7 +31,7 @@ object Pantalla {
 }
 
 @Composable
-fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) {
+fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, alIrAlViaje: () -> Unit = {}) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -52,6 +52,8 @@ fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
             }
             Text("Auto cambia solo cuando el teléfono pasa a modo oscuro.", fontSize = 12.5.sp, color = k.suave)
         }
+        /* 🧳 los viajes guardados, copiar, Gemini y borrar (antes estaban en el menú de Mi viaje) */
+        SeccionMisViajes(datos, avisar, alIrAlViaje)
         /* 👫 compartir el viaje con quien viaja con vos */
         SeccionDeADos(datos, avisar)
         Caja {
@@ -94,4 +96,43 @@ fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
             }
         }) { Text("Traer") } },
         dismissButton = { TextButton(onClick = { traer = false }) { Text("Cancelar") } })
+}
+
+/** 🧳 Mis viajes: cambiar de viaje, armar otro, copiar para comparar, pasar precios con Gemini y borrar. */
+@Composable
+private fun SeccionMisViajes(datos: Datos, avisar: (String) -> Unit, alIrAlViaje: () -> Unit) {
+    val k = LocalColores.current
+    val v = remember(datos.crudo, datos.vuelta) { com.miplata.kotlin.nucleo.Vacaciones.desde(datos.crudo) }
+    val otros = remember(datos.crudo, datos.vuelta) { com.miplata.kotlin.nucleo.Vacaciones.otros(datos.crudo) }
+    var gemini by remember { mutableStateOf<Boolean?>(null) }   // true = exportar, false = importar
+    var borrando by remember { mutableStateOf(false) }
+    fun nombre(d: String, t: Double) = (if (d.isBlank()) "Viaje nuevo" else com.miplata.kotlin.nucleo.Ruta.corto(d).substringBefore(',')) +
+        if (t > 0) " · ${dinero(t)}" else ""
+    fun ir(i: Int?) { datos.cambiarDeViaje(v, i); alIrAlViaje() }
+    Caja {
+        Etiqueta("🧳 Mis viajes")
+        Fila("✓ " + nombre(v.destino, v.total), "", "el que ves en Mi viaje")
+        otros.forEachIndexed { i, o -> Fila(nombre(o.destino, o.total), "›", "tocá para abrirlo") { ir(i) } }
+        Fila("＋ Armar otro viaje", "›", colorMonto = k.verde) { ir(null) }
+        if (v.destino.isNotBlank()) {
+            Fila("⧉ Copiar este (para comparar)", "›") { ir(com.miplata.kotlin.nucleo.Vacaciones.COPIAR); avisar("Copia lista: cambiá lo que quieras comparar") }
+            Fila("🤖 Actualizar precios con Gemini", "›", "copiás el viaje y se lo pasás a Gemini") { gemini = true }
+            Fila("📥 Traer lo de Gemini", "›", "pegás lo que te devolvió") { gemini = false }
+            Fila("🗑️ Borrar este viaje", "", colorMonto = k.rojo, linea = false) { borrando = true }
+        }
+    }
+    when (gemini) {
+        true -> DialogoExportarGemini(v) { gemini = null }
+        false -> DialogoImportarGemini(v, alCerrar = { gemini = null }, alAplicar = { nuevo ->
+            gemini = null
+            datos.cambiarYRecargar { kotlinx.serialization.json.JsonObject(it + (com.miplata.kotlin.nucleo.Vacaciones.CLAVE to nuevo.aJson())) }
+            avisar("✨ Precios actualizados con Gemini"); alIrAlViaje()
+        })
+        null -> {}
+    }
+    if (borrando) AlertDialog(onDismissRequest = { borrando = false }, containerColor = k.tarjeta,
+        title = { Text("¿Borrar el viaje a ${com.miplata.kotlin.nucleo.Ruta.corto(v.destino)}?", fontWeight = FontWeight.Bold) },
+        text = { Text(if (otros.isEmpty()) "Queda la hoja en blanco para armar otro." else "Se abre el siguiente viaje que tenés guardado.") },
+        confirmButton = { TextButton(onClick = { borrando = false; datos.borrarViaje(); avisar("Viaje borrado") }) { Text("Borrar", color = k.rojo) } },
+        dismissButton = { TextButton(onClick = { borrando = false }) { Text("No") } })
 }

@@ -44,4 +44,25 @@ class PreciosDestinoTest {
         assertTrue(PreciosDestino.sirvePara("Cualquier lugar", "CLP"))
         assertEquals(6L, PreciosDestino.diasDesde("2026-12-15", "2026-12-21"))
     }
+
+    @Test fun ideasDeSalidasYUnEjemploQueNoSePasa() {
+        val ideas = PreciosDestino.ideasSalidas(PreciosDestino.leer(json)!!)
+        assertEquals(6, ideas.size)
+        assertEquals(ideas.sortedBy { it.monto }, ideas)
+        val micro = ideas.first { it.icono == "🚌" }
+        assertEquals(3200.0, micro.monto, 0.1)          // 4 boletos de referencia (800)
+        assertFalse(micro.todoReal)
+        val (plan, sobra) = PreciosDestino.ejemploSalidas(ideas, 25_000.0)
+        val gastado = plan.sumOf { (i, n) -> i.monto * n }
+        assertEquals(25_000.0, gastado + sobra, 0.1)
+        assertTrue(sobra >= 0)
+        assertTrue(sobra < ideas.minOf { it.monto } || plan.all { it.second == 5 })
+        assertTrue(PreciosDestino.ejemploSalidas(ideas, 100.0).first.isEmpty())
+    }
+
+    @Test fun sinPreciosUsaLaReferencia() {
+        val d = PreciosDestino.dia(PreciosDestino.SIN_PRECIOS)
+        assertTrue(d.renglones.none { it.todoReal })
+        assertTrue(d.comida > 0)
+    }
 }

@@ -55,7 +55,12 @@ object PreciosDestino {
         "pan_kg" to 2_400.0, "leche_l" to 1_150.0, "cafe_tarro" to 6_000.0, "manteca" to 2_800.0, "huevos_12" to 4_000.0,
         "menu_dia" to 9_500.0, "helado" to 3_500.0, "cafe" to 2_500.0, "pollo_kg" to 3_800.0, "tomate_kg" to 1_500.0,
         "fideos" to 1_100.0, "bebida_15" to 1_900.0, "micro" to 800.0,
+        "cerveza" to 3_500.0, "empanada" to 3_500.0, "cafe_medialuna" to 4_000.0, "pizza" to 14_000.0,
+        "plato_restaurante" to 12_000.0, "completo" to 3_000.0,
     )
+
+    /** Una lista vacía: todo sale de los valores de referencia (cuando todavía no se bajaron precios). */
+    val SIN_PRECIOS = Lista("", "", 0, emptyList(), emptyList())
 
     /** Un renglón de "tu día": cuánto es y si salió todo de precios de verdad o hubo que completar con referencia. */
     data class Renglon(val icono: String, val nombre: String, val monto: Double, val detalle: String, val todoReal: Boolean, val comida: Boolean = true)
@@ -90,4 +95,40 @@ object PreciosDestino {
 
     /** Días entre una fecha (yyyy-mm-dd) y hoy; null si no se entiende. */
     fun diasDesde(fecha: String?, hoy: String): Long? = runCatching { Fechas.dia(hoy) - Fechas.dia(fecha!!.take(10)) }.getOrNull()
+
+    /* 🎡 Salidas y paseos: ideas de lo que entra en la plata de salidas, con los mismos precios (para los dos). */
+    data class Idea(val icono: String, val nombre: String, val monto: Double, val todoReal: Boolean)
+
+    fun ideasSalidas(l: Lista): List<Idea> {
+        fun idea(icono: String, nombre: String, vararg usos: Pair<String, Double>): Idea {
+            var real = true
+            val m = usos.sumOf { (k, cant) -> (l.precio(k) ?: REFERENCIA.getValue(k).also { real = false }) * cant }
+            return Idea(icono, nombre, Math.round(m / 10.0) * 10.0, real)
+        }
+        return listOf(
+            idea("🚌", "Ir y volver a Valparaíso en micro", "micro" to 4.0),
+            idea("🥟", "Una empanada de pino cada uno en la playa", "empanada" to 2.0),
+            idea("☕", "Café con medialuna para los dos", "cafe_medialuna" to 2.0),
+            idea("🍺", "Un schop cada uno en la costanera", "cerveza" to 2.0),
+            idea("🍕", "Una pizza familiar a la noche", "pizza" to 1.0),
+            idea("🍽️", "Una cena afuera en restaurante", "plato_restaurante" to 2.0),
+        ).sortedBy { it.monto }
+    }
+
+    /** Un ejemplo de cómo repartir [total] en todo el viaje: primero una de cada (de la más cara que entra a la más barata),
+        después se repiten las baratas mientras alcance. Devuelve (idea, veces) y lo que sobra. */
+    fun ejemploSalidas(ideas: List<Idea>, total: Double, maxVeces: Int = 5): Pair<List<Pair<Idea, Int>>, Double> {
+        val veces = LinkedHashMap<Idea, Int>()
+        var queda = total
+        ideas.sortedByDescending { it.monto }.forEach { i -> if (i.monto in 1.0..queda) { veces[i] = 1; queda -= i.monto } }
+        var sumo = true
+        while (sumo) {
+            sumo = false
+            ideas.sortedBy { it.monto }.forEach { i ->
+                val n = veces[i] ?: 0
+                if (i.monto in 1.0..queda && n < maxVeces) { veces[i] = n + 1; queda -= i.monto; sumo = true }
+            }
+        }
+        return ideas.filter { it in veces }.map { it to veces.getValue(it) } to queda
+    }
 }

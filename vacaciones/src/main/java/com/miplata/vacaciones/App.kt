@@ -91,7 +91,7 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
                         avisar("✓ Anotado en Lo que ya gastaron")
                     }
                 }) }
-                Pestana.AJUSTES -> Desplazable { PantallaAjustes(datos, aguinaldo, ::avisar) }
+                Pestana.AJUSTES -> Desplazable { PantallaAjustes(datos, aguinaldo, ::avisar, alIrAlViaje = { pestana = Pestana.VIAJE }) }
             }
         }
     }
@@ -168,13 +168,14 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                 }
                 Parte.LISTA -> PantallaLista(datos.lista(v.fuera, e.enAuto, v.moneda), v.diasHasta(e.hoy),
                     com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(','), alCambiar = { datos.guardarLista(it) }, alVolver = volver, sincro = sincro)
-                Parte.CARGA -> PantallaCarga(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },
+                Parte.CARGA -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = volver)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
-                    alDondeCargar = { parte = Parte.DONDE })
+                    alDondeCargar = { parte = Parte.DONDE }, precios = precios)
                 Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e)
-                Parte.DONDE -> PantallaDondeCargar(e, v, irACarga = { parte = Parte.CARGA }, alVolver = { parte = Parte.PLATA })
+                Parte.DONDE -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },
+                    sincro = sincro, alVolver = { parte = Parte.PLATA }, enLaRuta = false)
             }
         }
     }

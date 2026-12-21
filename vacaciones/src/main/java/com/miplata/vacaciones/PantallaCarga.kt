@@ -339,7 +339,7 @@ fun subirParaMariela(sincro: Sincro?, s: Situacion) {
 /* ============================ la pantalla ============================ */
 
 @Composable
-fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, sincro: Sincro?, alVolver: () -> Unit) {
+fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, sincro: Sincro?, alVolver: () -> Unit, cabecera: Boolean = true) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -397,7 +397,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
         }
     }
 
-    Cabecera("⛽ ¿Dónde cargo?", s.mapa?.let { "${it.desde.substringBefore(',')} → ${it.hasta.substringBefore(',')} · sin internet" }
+    if (cabecera) Cabecera("⛽ ¿Dónde cargo?", s.mapa?.let { "${it.desde.substringBefore(',')} → ${it.hasta.substringBefore(',')} · sin internet" }
         ?: "el mapita de tu ruta", alVolver)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -479,7 +479,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("📍 Seguir el viaje con GPS", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
-                    Text(if (s.siguiendo) "Contando los km aunque apagues la pantalla. Lo parás desde la notificación o acá."
+                    Text(if (s.siguiendo) "Contando los km aunque apagues la pantalla. Si el auto queda quieto 40 minutos se apaga solo, para cuidar la batería."
                         else "Prendelo al salir: cuenta los km (sin internet) para saber cuánta nafta te queda.", fontSize = 12.5.sp, color = k.suave)
                 }
                 Switch(s.siguiendo, { on -> if (on) prenderSeguimiento() else Seguimiento.parar(ctx); alcance.launch { delay(600); reloj++ } })
