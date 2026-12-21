@@ -65,8 +65,9 @@ Sacá SOLO precios que aparezcan escritos o dichos de forma clara, en PESOS CHIL
 {lista}
 
 Reglas:
-- Para los grupos "afuera" y "transporte", solo precios de Viña del Mar, Valparaíso, Reñaca o Concón.
-- Para "super", sirven precios de supermercados chilenos (Líder, Jumbo, Unimarc, Santa Isabel, Tottus) de cualquier ciudad.
+- Para "transporte", solo precios de Viña del Mar o Valparaíso.
+- Para "afuera" y "super" sirven precios de cualquier ciudad de Chile (Viña, Valparaíso, Santiago, etc.), en negocios, cartas, supermercados o ferias.
+- Si en una misma fuente hay varios precios de la misma cosa (por ejemplo varias marcas de leche), poné uno por cada uno.
 - Si el precio está en pesos argentinos o dólares, NO lo pongas. "lucas" = miles (3 lucas = 3000).
 - No inventes ni estimes: si no está claro, no lo pongas. Un precio por mención.
 - "cita" = las palabras exactas de donde lo sacaste (máximo 15 palabras).
@@ -117,8 +118,8 @@ if __name__ == "__main__":
     if not clave:
         print("::warning::Falta el secreto GEMINI_API_KEY: se juntó todo pero no se sacaron los precios"); sys.exit(0)
     sacados = []
-    for desde in range(0, len(fuentes), 40):   # de a 40 fuentes por pedido
-        lote = fuentes[desde:desde + 40]
+    for desde in range(0, len(fuentes), 25):   # de a 25 fuentes por pedido
+        lote = fuentes[desde:desde + 25]
         texto = gemini(clave, instrucciones(lote))
         try:
             ps = json.loads(re.sub(r"^```(json)?|```$", "", texto.strip())).get("precios", [])
@@ -126,6 +127,7 @@ if __name__ == "__main__":
             print(f"Gemini devolvió algo que no es JSON: {e}"); ps = []
         for p in ps:
             if isinstance(p.get("fuente"), int): p["fuente"] += desde
+        print(f"  fuentes {desde}-{desde + len(lote) - 1}: {len(ps)} precios")
         sacados += ps
     items, descartados = armar(fuentes, sacados, anterior)
     salida = {"v": 1, "destino": "Viña del Mar", "moneda": "CLP",
@@ -136,4 +138,6 @@ if __name__ == "__main__":
         print("::warning::No salió ningún precio: no se publica (queda el de ayer)"); sys.exit(0)
     json.dump(salida, open("precios-vina.json", "w"), ensure_ascii=False, indent=1)
     print(f"LISTO: {len(items)} cosas con precio, {len(descartados)} descartados")
+    print(f"Gemini encontró {len(sacados)} menciones de precios en total")
+    for d in descartados[:15]: print(f"  descartado {d['clave']} ${d['clp']} ({d['motivo']})")
     for i in items: print(f"  {i['nombre']}: ${i['precio']:,} ({i['n']} fuentes)".replace(",", "."))
