@@ -2,7 +2,7 @@
 Busca en TikTok (con el tiktok-scraper que corre en localhost:8000) y en la web (Tavily, sin clave)
 lo que la gente publicó este mes sobre precios en Viña. Guarda todo en crudo.json.
 No necesita ninguna clave."""
-import json, os, sys, time, urllib.error, urllib.request, urllib.parse, datetime
+import json, os, re, sys, time, urllib.error, urllib.request, urllib.parse, datetime
 
 TIKTOK = "http://localhost:8000"
 BUSQUEDAS_TIKTOK = [
@@ -12,9 +12,30 @@ BUSQUEDAS_TIKTOK = [
 ]
 BUSQUEDAS_WEB = [
     "precios Viña del Mar comida menú del día", "cuánto cuesta un completo en Viña del Mar",
-    "precio café Viña del Mar cafetería", "precios supermercado Chile pan marraqueta kilo",
+    "precio café Viña del Mar cafetería", "carta con precios restaurante Viña del Mar",
+    "menú ejecutivo precio Viña del Mar", "precio empanada de pino Viña del Mar", "helado precio Viña del Mar",
     "precio pasaje micro Viña del Mar", "precio colectivo Viña del Mar", "argentinos en Viña del Mar precios comida",
+    "pan marraqueta precio kilo supermercado", "precio leche entera 1 litro supermercado Chile",
+    "precio huevos 12 unidades supermercado Chile", "precio pechuga pollo kilo supermercado Chile",
+    "precio carne molida kilo supermercado Chile", "precio palta hass kilo Chile", "precio tomate kilo feria Chile",
+    "precio Coca-Cola 1,5 litros supermercado Chile", "precio fideos 400 g Chile", "precio café instantáneo Nescafé 170 g Chile",
+    "precio mantequilla 250 g Chile", "precio agua mineral 1,5 litros Chile",
 ]
+RE_PRECIO = re.compile(r"\$\s?\d|\d{1,3}\.\d{3}|\bluca|\bclp\b", re.I)
+
+
+def con_precios(texto, maximo=4000):
+    """De una página larga, solo los renglones donde aparece un precio (y su vecino), para no pasarle basura a Gemini."""
+    renglones = [r.strip() for r in re.split(r"[\n|]+", texto or "") if r.strip()]
+    elegidos = []
+    for i, r in enumerate(renglones):
+        if RE_PRECIO.search(r):
+            elegidos += renglones[max(0, i - 1):i + 1]
+    salida, total = [], 0
+    for r in dict.fromkeys(elegidos):
+        if total + len(r) > maximo: break
+        salida.append(r[:300]); total += len(r[:300])
+    return "\n".join(salida)
 MAX_TRANSCRIPCIONES = 30
 # La búsqueda de TikTok bloquea a GitHub; los hashtags andan por otro camino
 HASHTAGS = ["viñadelmar", "vinadelmar", "preciosenchile", "chileprecios", "argentinosenchile", "valparaiso",
@@ -89,13 +110,13 @@ def web():
     res, errores, vistos = [], [], set()
     for q in BUSQUEDAS_WEB:
         try:
-            r = pedir("https://api.tavily.com/search", {"query": q, "max_results": 8, "time_range": "month", "country": "chile"},
+            r = pedir("https://api.tavily.com/search", {"query": q, "max_results": 8, "time_range": "month", "country": "chile", "include_raw_content": "text"},
                       headers=TAVILY)
             for x in r.get("results", []):
                 if x.get("url") in vistos: continue
                 vistos.add(x.get("url"))
                 res.append({"tipo": "web", "url": x.get("url"), "titulo": x.get("title"),
-                            "fecha": (x.get("published_date") or "")[:10], "texto": (x.get("content") or "")[:2500], "busqueda": q})
+                            "fecha": (x.get("published_date") or "")[:10], "texto": ((x.get("content") or "")[:800] + "\n" + con_precios(x.get("raw_content"))).strip(), "busqueda": q})
             print(f"Web '{q}': {len(r.get('results', []))} resultados")
         except Exception as e:
             errores.append(f"Web '{q}': {e}"); print(errores[-1])
