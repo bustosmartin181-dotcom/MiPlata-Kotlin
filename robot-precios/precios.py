@@ -1,0 +1,139 @@
+"""🤖 Robot de precios de Viña del Mar (paso 2: sacar los precios).
+Le pasa a Gemini (sin búsqueda: anda con la clave gratis) el texto juntado en crudo.json
+y le pide que saque solo precios claros en pesos chilenos. Después, acá se calcula el del medio
+de cada cosa, se descartan los raros y se arma precios-vina.json, que baja Mis vacaciones."""
+import json, os, re, statistics, sys, urllib.request, datetime
+
+# clave, nombre que se ve, grupo, rango creíble en CLP (lo que queda afuera se descarta)
+ITEMS = [
+    ("cafe_medialuna", "Café con medialuna o cachito", "afuera", 1500, 12000),
+    ("cafe", "Café solo (cafetería)", "afuera", 800, 7000),
+    ("menu_dia", "Menú del día (por persona)", "afuera", 4000, 25000),
+    ("completo", "Completo", "afuera", 1000, 9000),
+    ("empanada", "Empanada de pino", "afuera", 1000, 7000),
+    ("helado", "Helado (cono o 2 bochas)", "afuera", 1000, 9000),
+    ("plato_restaurante", "Plato en restaurante (por persona)", "afuera", 6000, 45000),
+    ("pizza", "Pizza familiar", "afuera", 6000, 35000),
+    ("cerveza", "Cerveza o schop en bar", "afuera", 1500, 9000),
+    ("pan_kg", "Pan marraqueta 1 kg", "super", 1000, 5000),
+    ("leche_l", "Leche 1 litro", "super", 600, 3000),
+    ("huevos_12", "Huevos x12", "super", 2000, 8000),
+    ("manteca", "Mantequilla 250 g", "super", 1200, 6000),
+    ("cafe_tarro", "Café instantáneo 170 g", "super", 2500, 12000),
+    ("pollo_kg", "Pollo 1 kg", "super", 2000, 9000),
+    ("carne_kg", "Carne molida 1 kg", "super", 4000, 15000),
+    ("tomate_kg", "Tomate 1 kg", "super", 500, 4000),
+    ("palta_kg", "Palta 1 kg", "super", 1500, 9000),
+    ("fideos", "Fideos 400 g", "super", 500, 3000),
+    ("bebida_15", "Gaseosa 1,5 L", "super", 900, 4000),
+    ("agua_15", "Agua mineral 1,5 L", "super", 500, 2500),
+    ("micro", "Pasaje de micro", "transporte", 400, 2000),
+    ("colectivo", "Colectivo", "transporte", 600, 3500),
+]
+RANGO = {k: (lo, hi) for k, _, _, lo, hi in ITEMS}
+DIAS_MAX = 60
+MODELOS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"]
+
+
+def gemini(clave, texto):
+    cuerpo = {"contents": [{"role": "user", "parts": [{"text": texto}]}],
+              "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json", "maxOutputTokens": 8192}}
+    ultimo = None
+    for m in MODELOS:
+        try:
+            req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                                         data=json.dumps(cuerpo).encode(),
+                                         headers={"Content-Type": "application/json", "x-goog-api-key": clave})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                d = json.loads(r.read().decode())
+            partes = d["candidates"][0]["content"]["parts"]
+            print(f"Gemini contestó con {m}")
+            return "".join(p.get("text", "") for p in partes)
+        except Exception as e:
+            ultimo = e; print(f"{m}: {e}")
+    raise SystemExit(f"Ningún modelo de Gemini contestó: {ultimo}")
+
+
+def instrucciones(fuentes):
+    lista = "\n".join(f"- {k}: {n}" for k, n, *_ in ITEMS)
+    textos = []
+    for i, f in enumerate(fuentes):
+        t = (f.get("titulo") or "") + "\n" + (f.get("texto") or "") + ("\nLO QUE DICE EN EL VIDEO: " + f["subtitulos"] if f.get("subtitulos") else "")
+        textos.append(f"### FUENTE {i} ({f['tipo']}, fecha {f.get('fecha') or 'desconocida'})\n{t.strip()[:3500]}")
+    return f"""Sos un extractor de precios. Te paso textos de videos de TikTok y páginas web sobre Viña del Mar (Chile).
+Sacá SOLO precios que aparezcan escritos o dichos de forma clara, en PESOS CHILENOS (CLP), de estas cosas:
+{lista}
+
+Reglas:
+- Para los grupos "afuera" y "transporte", solo precios de Viña del Mar, Valparaíso, Reñaca o Concón.
+- Para "super", sirven precios de supermercados chilenos (Líder, Jumbo, Unimarc, Santa Isabel, Tottus) de cualquier ciudad.
+- Si el precio está en pesos argentinos o dólares, NO lo pongas. "lucas" = miles (3 lucas = 3000).
+- No inventes ni estimes: si no está claro, no lo pongas. Un precio por mención.
+- "cita" = las palabras exactas de donde lo sacaste (máximo 15 palabras).
+
+Respondé SOLO un JSON así: {{"precios": [{{"clave": "menu_dia", "clp": 9500, "fuente": 3, "cita": "menú del día a 9.500"}}]}}
+
+{chr(10).join(textos)}"""
+
+
+def armar(fuentes, sacados, anterior):
+    hoy = datetime.date.today()
+    por_item, descartados = {}, []
+    for p in sacados:
+        k, clp, i = p.get("clave"), p.get("clp"), p.get("fuente")
+        if k not in RANGO or not isinstance(clp, (int, float)) or not isinstance(i, int) or not (0 <= i < len(fuentes)):
+            continue
+        f = fuentes[i]
+        lo, hi = RANGO[k]
+        edad = None
+        if f.get("fecha"):
+            try: edad = (hoy - datetime.date.fromisoformat(f["fecha"])).days
+            except ValueError: pass
+        motivo = "precio raro" if not (lo <= clp <= hi) else ("viejo" if edad is not None and edad > DIAS_MAX else None)
+        reg = {"clp": round(clp), "tipo": f["tipo"], "url": f.get("url"), "fecha": f.get("fecha") or None, "cita": p.get("cita", "")[:120]}
+        if motivo: descartados.append({**reg, "clave": k, "motivo": motivo}); continue
+        por_item.setdefault(k, []).append(reg)
+    viejos = {x["clave"]: x["precio"] for x in (anterior or {}).get("items", [])}
+    items = []
+    for k, nombre, grupo, *_ in ITEMS:
+        regs = por_item.get(k)
+        if not regs: continue
+        vals = sorted(r["clp"] for r in regs)
+        med = statistics.median(vals)
+        # Fuera los que se alejan mucho del del medio (más del doble o menos de la mitad)
+        buenos = [r for r in regs if med / 2 <= r["clp"] <= med * 2]
+        vals = sorted(r["clp"] for r in buenos)
+        precio = int(round(statistics.median(vals) / 10) * 10)
+        items.append({"clave": k, "nombre": nombre, "grupo": grupo, "precio": precio, "min": vals[0], "max": vals[-1],
+                      "n": len(vals), "antes": viejos.get(k), "fuentes": sorted(buenos, key=lambda r: r["fecha"] or "", reverse=True)[:5]})
+    return items, descartados
+
+
+if __name__ == "__main__":
+    clave = os.environ.get("GEMINI_API_KEY", "").strip()
+    crudo = json.load(open("crudo.json"))
+    fuentes = [f for f in crudo["fuentes"] if (f.get("texto") or f.get("subtitulos"))]
+    anterior = json.load(open(sys.argv[1])) if len(sys.argv) > 1 and os.path.exists(sys.argv[1]) else None
+    if not clave:
+        print("::warning::Falta el secreto GEMINI_API_KEY: se juntó todo pero no se sacaron los precios"); sys.exit(0)
+    sacados = []
+    for desde in range(0, len(fuentes), 40):   # de a 40 fuentes por pedido
+        lote = fuentes[desde:desde + 40]
+        texto = gemini(clave, instrucciones(lote))
+        try:
+            ps = json.loads(re.sub(r"^```(json)?|```$", "", texto.strip())).get("precios", [])
+        except Exception as e:
+            print(f"Gemini devolvió algo que no es JSON: {e}"); ps = []
+        for p in ps:
+            if isinstance(p.get("fuente"), int): p["fuente"] += desde
+        sacados += ps
+    items, descartados = armar(fuentes, sacados, anterior)
+    salida = {"v": 1, "destino": "Viña del Mar", "moneda": "CLP",
+              "actualizado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"),
+              "publicaciones": len({p["url"] for i in items for p in i["fuentes"]}),
+              "items": items, "descartados": descartados[:30]}
+    if not items:
+        print("::warning::No salió ningún precio: no se publica (queda el de ayer)"); sys.exit(0)
+    json.dump(salida, open("precios-vina.json", "w"), ensure_ascii=False, indent=1)
+    print(f"LISTO: {len(items)} cosas con precio, {len(descartados)} descartados")
+    for i in items: print(f"  {i['nombre']}: ${i['precio']:,} ({i['n']} fuentes)".replace(",", "."))
