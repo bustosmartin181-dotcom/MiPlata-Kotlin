@@ -158,7 +158,7 @@ fun TarjetaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alA
 
 /** Pantalla con cada precio, de dónde salió y cómo se arma tu día. */
 @Composable
-fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alVolver: () -> Unit) {
+fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alVolver: () -> Unit, e: EstadoViaje? = null) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     Cabecera("Precios de Viña", if (lista != null) "Actualizado ${cuando(lista.actualizado, hoy)}" else null, alVolver = alVolver)
@@ -177,6 +177,21 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
                 Fila("${r.icono} ${r.nombre}", clp(r.monto), r.detalle + if (r.todoReal) "" else " · estimado", linea = true)
             }
             Fila("Total por día", clp(dia.total), grande = true, linea = false, montoAbajo = "≈ ${dinero(aPesos.de(dia.total, "CLP"))}")
+        }
+        /* ✅ pasar la comida de estos precios al plan (Gastos allá); las salidas no se tocan */
+        if (e != null && v.moneda == "CLP") {
+            var confirmando by remember { mutableStateOf(false) }
+            val nueva = Math.round(dia.comida / 100.0) * 100.0
+            val actual = e.comidaEnAlla(v)
+            if (Math.abs(actual - nueva) < 100) Text("✓ Gastos allá ya usa estos precios: ${clp(nueva)} de comida por día.",
+                fontSize = 13.5.sp, color = k.bien, fontWeight = FontWeight.Bold)
+            else BotonFuerte("✅ Usar estos precios en Gastos allá") { confirmando = true }
+            if (confirmando) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmando = false }, containerColor = k.tarjeta,
+                title = { Text("¿Usar los precios de Viña?", fontWeight = FontWeight.Bold) },
+                text = { Text("La comida por día en Gastos allá pasa de ${clp(actual)} a ${clp(nueva)} (para los dos, sin la micro). " +
+                    "Las salidas quedan como están. Lo podés cambiar cuando quieras.", fontSize = 15.sp) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmando = false; e.ponerComida(nueva, v) }) { Text("Usar", fontWeight = FontWeight.Bold) } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmando = false }) { Text("No") } })
         }
         lista.masSubio?.let { s ->
             Caja(relleno = 12.dp) {
