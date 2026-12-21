@@ -40,8 +40,9 @@ private val COLORES_APORTE = listOf(Color(0xFFFF7A59), Color(0xFFA66BFF), Color(
 
 @Composable
 fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, alCambiar: (Fondo) -> Unit, alVolver: () -> Unit,
-                  alDondeCargar: (() -> Unit)? = null) {
+                  alDondeCargar: (() -> Unit)? = null, precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null) {
     val k = LocalColores.current
+    var detalle by remember { mutableStateOf<Vacaciones.Parte?>(null) }   // 🔍 la ventanita de Comida o Salidas
     var editando by remember { mutableStateOf<Int?>(null) }   // índice del aporte; -1 = uno nuevo
     val sobra = fondo.total - v.total
 
@@ -110,10 +111,22 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
             partes.forEachIndexed { i, p ->
                 /* ⛽ la nafta y la bencina abren "Dónde cargar" (ida y vuelta, en el mapa) */
                 val esNafta = p.nombre == "Nafta en Argentina" || p.nombre == "Nafta" || p.nombre == "Bencina allá"
-                val tocar = if (esNafta && v.enAuto) alDondeCargar else null
+                val conDetalle = p.nombre == "Comida" || p.nombre == "Salidas y paseos"
+                /* 🇦🇷 que no se confundan los pesos argentinos con los de allá: bandera y, en comida y salidas, lo mismo por día allá */
+                val textoDetalle = if (!conAlla) p.detalle else p.detalle.replace(Regex("(?<![A-Z])\\$ "), "🇦🇷 \\$ ").let { d ->
+                    val dias = if (p.nombre == "Comida") v.diasViaje else v.dias.coerceAtLeast(1)
+                    if (conDetalle && dias > 0) d.replaceFirst(" por día", " por día (${moA.bandera} " +
+                        montoMoneda(Math.round(p.pesos / dias / v.cambio).toDouble(), v.moneda) + ")") else d
+                }
+                val tocar = if (esNafta && v.enAuto) alDondeCargar else if (conDetalle) ({ detalle = p }) else null
                 Fila("${p.icono} ${p.nombre}" + (if (tocar != null) "  ›" else ""), ar(p.pesos),
-                    if (tocar != null) "📍 tocá para ver dónde cargar" + p.detalle.takeIf { it.isNotBlank() && it.length < 50 }?.let { " · $it" }.orEmpty()
-                    else p.detalle.takeIf { it.length < 70 }, montoAbajo = alla(p.pesos), alTocar = tocar)
+                    if (esNafta && tocar != null) "📍 tocá para ver dónde cargar" + textoDetalle.takeIf { it.isNotBlank() && it.length < 50 }?.let { " · $it" }.orEmpty()
+                    else if (conDetalle) textoDetalle.takeIf { it.length < 90 }.orEmpty().let { if (it.isBlank()) "🔍 tocá para ver en qué" else "$it\n🔍 tocá para ver en qué" }
+                    else textoDetalle.takeIf { it.length < 80 }, montoAbajo = alla(p.pesos), alTocar = tocar)
+            }
+            detalle?.let { d ->
+                if (d.nombre == "Comida") DetalleComida(v, d.pesos, precios) { detalle = null }
+                else DetalleSalidas(v, d.pesos, precios) { detalle = null }
             }
             if (partes.isNotEmpty()) Fila("Total del viaje", ar(v.total), "todo lo de arriba sumado", grande = true, linea = false, montoAbajo = alla(v.total))
         }

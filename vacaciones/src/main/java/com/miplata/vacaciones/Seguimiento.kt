@@ -30,6 +30,15 @@ class Seguimiento : Service(), LocationListener {
 
     private var lm: LocationManager? = null
     private var ultimoAviso = 0.0
+    /* 🔋 si el auto queda quieto un buen rato (llegaron, pararon a dormir), el GPS se apaga solo para no gastar batería */
+    private val reloj = android.os.Handler(Looper.getMainLooper())
+    private val revisarQuieto = object : Runnable {
+        override fun run() {
+            val mov = prefs(this@Seguimiento).getLong("mov", System.currentTimeMillis())
+            if (System.currentTimeMillis() - mov > QUIETO_MS) { avisarApagado(this@Seguimiento); parar(this@Seguimiento); stopSelf(); return }
+            reloj.postDelayed(this, 5 * 60_000L)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -41,8 +50,9 @@ class Seguimiento : Service(), LocationListener {
             ServiceCompat.startForeground(this, ID, n,
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
         }.onFailure { prefs(this).edit().putBoolean("on", false).apply(); stopSelf(); return START_NOT_STICKY }
-        prefs(this).edit().putBoolean("on", true).apply()
+        prefs(this).edit().putBoolean("on", true).putLong("mov", System.currentTimeMillis()).apply()
         escuchar()
+        reloj.removeCallbacks(revisarQuieto); reloj.postDelayed(revisarQuieto, 5 * 60_000L)
         return START_STICKY
     }
 
@@ -70,6 +80,7 @@ class Seguimiento : Service(), LocationListener {
             /* se suma si se movió de verdad y a una velocidad posible para un auto */
             if (d < 0.015) return
             if (d / horas < 200) odo += d
+            if (d / horas >= 10) p.edit().putLong("mov", System.currentTimeMillis()).apply()   // anda en auto, no es el GPS que tiembla
         }
         p.edit().putString("odo", odo.toString()).putString("lat", l.latitude.toString()).putString("lon", l.longitude.toString())
             .putLong("t", l.time).apply()
@@ -85,6 +96,7 @@ class Seguimiento : Service(), LocationListener {
     override fun onProviderDisabled(provider: String) {}
 
     override fun onDestroy() {
+        reloj.removeCallbacks(revisarQuieto)
         runCatching { lm?.removeUpdates(this) }
         super.onDestroy()
     }
@@ -93,6 +105,9 @@ class Seguimiento : Service(), LocationListener {
         private const val ID = 4207
         private const val CANAL = "seguimiento"
         private const val PARAR = "parar"
+        private const val ID_APAGADO = 4208
+        /** Cuánto tiempo quieto hasta que se apaga solo (40 minutos). */
+        const val QUIETO_MS = 40 * 60_000L
 
         fun prefs(ctx: Context) = ctx.getSharedPreferences("gps", Context.MODE_PRIVATE)
         /** Los km que lleva contados el GPS desde que se instaló la app (solo crece). */
@@ -125,6 +140,19 @@ class Seguimiento : Service(), LocationListener {
             nm.createNotificationChannel(NotificationChannel(CANAL, "Seguir el viaje", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Cuenta los km del viaje con el GPS para saber cuánta nafta te queda"
             })
+        }
+
+        /** Avisa (una vez, sin sonar fuerte) que el GPS se apagó solo y cómo prenderlo de nuevo. */
+        private fun avisarApagado(ctx: Context) {
+            val abrir = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            runCatching {
+                (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_APAGADO,
+                    NotificationCompat.Builder(ctx, CANAL).setSmallIcon(R.drawable.ic_mono)
+                        .setContentTitle("📍 Apagué el GPS para cuidar la batería")
+                        .setContentText("El auto está quieto hace 40 minutos. Al volver a salir, prendelo en Nafta → En la ruta.")
+                        .setAutoCancel(true).setContentIntent(abrir).build())
+            }
         }
 
         private fun aviso(ctx: Context, odo: Double): Notification {

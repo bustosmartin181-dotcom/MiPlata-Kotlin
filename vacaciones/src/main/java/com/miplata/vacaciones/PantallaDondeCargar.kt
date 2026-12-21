@@ -22,14 +22,14 @@ import com.miplata.kotlin.ui.montoMoneda
  * separadas en IDA y VUELTA, y marcadas en el mapa. Es la misma cuenta que hace "¿Dónde cargo?" en el viaje con el GPS.
  */
 @Composable
-fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alVolver: () -> Unit) {
+fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alVolver: () -> Unit, cabecera: Boolean = true) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     val s = remember(v) { situacion(ctx, v, null, e.hoy) }
     val m = s.mapa
     val desde = (m?.desde ?: v.desde).substringBefore(',').ifBlank { "casa" }
     val hasta = (m?.hasta ?: v.destino).substringBefore(',').ifBlank { "destino" }
-    Cabecera("⛽ Dónde cargar", "ida y vuelta · $desde → $hasta", alVolver)
+    if (cabecera) Cabecera("⛽ Dónde cargar", "ida y vuelta · $desde → $hasta", alVolver)
 
     if (m == null) {
         Caja {
@@ -101,7 +101,7 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
             Text("La cuenta usa ${"%.1f".format(s.kml).replace('.', ',')} km/l, un 15% más en la cordillera, un tanque de " +
                 "${litrosPlan(s.tanque)} L y siempre ${DondeCargo.RESERVA.toInt()} L de reserva. En el viaje, \"¿Dónde cargo?\" lo vuelve a " +
                 "calcular con el GPS y con lo que de verdad gasta tu auto.", fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
-            BotonSuave("⛽ Abrir ¿Dónde cargo? (con GPS)", alTocar = irACarga)
+            BotonSuave("📍 Pasar a En la ruta (con GPS)", alTocar = irACarga)
         }
     }
 
@@ -110,3 +110,20 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
 }
 
 private fun litrosPlan(l: Double) = Math.round(l).toString()
+
+/**
+ * ⛽ Nafta: UNA sola pantalla con dos pestañas. "Antes de salir" = el plan de paradas de ida y vuelta;
+ * "En la ruta" = ¿Dónde cargo? con el GPS, la aguja y las cargas. Antes del viaje abre en el plan; desde el día que salen, en la ruta.
+ */
+@Composable
+fun PantallaNafta(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, sincro: Sincro?, alVolver: () -> Unit, enLaRuta: Boolean? = null) {
+    val enViaje = v.fechaIda.isNotBlank() && e.hoy >= v.fechaIda
+    var ruta by remember { mutableStateOf(enLaRuta ?: enViaje) }
+    Cabecera("⛽ Nafta", (v.desde.substringBefore(',').ifBlank { "casa" }) + " → " + v.destino.substringBefore(',').ifBlank { "destino" }, alVolver)
+    Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Opcion("🗓️", "Antes de salir", null, !ruta, Modifier.weight(1f)) { ruta = false }
+        Opcion("📍", "En la ruta", null, ruta, Modifier.weight(1f)) { ruta = true }
+    }
+    if (ruta) PantallaCarga(e, v, alAnotar, sincro, alVolver, cabecera = false)
+    else PantallaDondeCargar(e, v, irACarga = { ruta = true }, alVolver = alVolver, cabecera = false)
+}
