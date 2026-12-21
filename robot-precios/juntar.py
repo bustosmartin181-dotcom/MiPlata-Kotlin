@@ -16,6 +16,10 @@ BUSQUEDAS_WEB = [
     "precio pasaje micro Viña del Mar", "precio colectivo Viña del Mar", "argentinos en Viña del Mar precios comida",
 ]
 MAX_TRANSCRIPCIONES = 30
+# La búsqueda de TikTok bloquea a GitHub; los hashtags andan por otro camino
+HASHTAGS = ["viñadelmar", "vinadelmar", "preciosenchile", "chileprecios", "argentinosenchile", "valparaiso",
+            "supermercadochile", "comidachilena", "reñaca", "viñadelmarchile"]
+PALABRAS_PRECIO = ("precio", "$", "luca", "cuesta", "cuánto", "cuanto", "barato", "caro", "gast", "pesos", "súper", "super", "menú", "menu")
 # Con clave gratis de Tavily (1.000 búsquedas por mes, sin tarjeta) si está el secreto; si no, sin clave (se traba seguido)
 TAVILY = ({"Authorization": "Bearer " + os.environ["TAVILY_API_KEY"].strip()} if os.environ.get("TAVILY_API_KEY", "").strip()
           else {"X-Tavily-Access-Mode": "keyless"})
@@ -43,12 +47,32 @@ def tiktok():
             for v in r.get("videos", []):
                 if v.get("id") and v["id"] not in videos:
                     videos[v["id"]] = {"tipo": "tiktok", "url": v.get("link"), "fecha": (v.get("created_at") or "")[:10],
-                                       "texto": v.get("description") or "", "vistas": (v.get("stats") or {}).get("views"),
+                                       "texto": v.get("description") or "", "vistas": (v.get("stats") or {}).get("play_count"),
                                        "busqueda": q}
             print(f"TikTok '{q}': {len(r.get('videos', []))} videos")
         except Exception as e:
             errores.append(f"TikTok '{q}': {e}"); print(errores[-1])
         time.sleep(2)
+    limite = (datetime.date.today() - datetime.timedelta(days=120)).isoformat()
+    for h in HASHTAGS:
+        cursor, n = None, 0
+        for _ in range(3):   # hasta 3 páginas por hashtag
+            try:
+                r = pedir(f"{TIKTOK}/hashtags/videos?" + urllib.parse.urlencode({"hashtag": h, **({"cursor": cursor} if cursor else {})}), timeout=90)
+            except Exception as e:
+                errores.append(f"TikTok #{h}: {e}"); print(errores[-1]); break
+            for v in r.get("videos", []):
+                desc = (v.get("description") or "").lower()
+                fecha = (v.get("created_at") or "")[:10]
+                if not v.get("id") or v["id"] in videos or fecha < limite or not any(p in desc for p in PALABRAS_PRECIO):
+                    continue
+                videos[v["id"]] = {"tipo": "tiktok", "url": v.get("link"), "fecha": fecha, "texto": v.get("description") or "",
+                                   "vistas": (v.get("stats") or {}).get("play_count"), "busqueda": "#" + h}
+                n += 1
+            cursor = r.get("next_cursor")
+            if not cursor: break
+            time.sleep(2)
+        print(f"TikTok #{h}: {n} videos con precios")
     # Subtítulos de los más vistos (ahí suele estar el precio que dicen en voz alta)
     for v in sorted(videos.values(), key=lambda x: -(x["vistas"] or 0))[:MAX_TRANSCRIPCIONES]:
         vid = v["url"].rstrip("/").split("/")[-1]
