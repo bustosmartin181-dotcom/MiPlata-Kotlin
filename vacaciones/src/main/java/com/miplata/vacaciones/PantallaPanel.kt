@@ -35,13 +35,14 @@ import com.miplata.kotlin.ui.nivelDe
    y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
 
 /** Las partes del viaje. */
-enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE }
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE, PRECIOS }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
                   alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit, alImportar: (Vacaciones) -> Unit = {},
                   anotados: List<Anotado> = emptyList(), alAnotarProxima: () -> Unit = {},
-                  lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null) {
+                  lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null,
+                  precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null) {
     val k = LocalColores.current
     var menu by remember { mutableStateOf(false) }
     var borrando by remember { mutableStateOf(false) }
@@ -140,6 +141,8 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 }
             }
                 }
+                /* 🔎 precios de Viña al día (los junta el robot de GitHub) */
+                "precios" -> { if (com.miplata.kotlin.nucleo.PreciosDestino.sirvePara(e.destino)) TarjetaPrecios(v, precios, e.hoy) { ir(Parte.PRECIOS) } }
                 "camino" -> {
             if (dia == null) Caja(relleno = 12.dp, alTocar = { ir(Parte.CAMINO) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -307,6 +310,7 @@ fun pesosAca(ctx: android.content.Context, moneda: String): Double =
 
 /* ↕️ El orden de los bloques del panel (la foto del viaje va siempre arriba). Se guarda en prefs "ajustes"/"panel_orden". */
 val BLOQUES_PANEL = listOf("fondo" to "💰 Fondo del viaje", "mosaicos" to "🗺️ Ruta, alojamiento, gastos y plata",
+    "precios" to "🔎 Precios de Viña al día",
     "mapa" to "🗺️ El mapita y ¿Dónde cargo?", "camino" to "🚗 En el camino", "salir" to "💵 Salí de … con", "lista" to "🧳 Lista y documentos", "compartir" to "📤 Compartir el viaje")
 
 fun ordenPanel(ctx: android.content.Context): List<String> {

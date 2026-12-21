@@ -106,7 +106,7 @@ def web():
 if __name__ == "__main__":
     tt, e1 = tiktok() if "--sin-tiktok" not in sys.argv else ([], ["TikTok apagado"])
     wb, e2 = web()
-    salida = {"juntado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "fuentes": tt + wb, "errores": e1 + e2}
+    salida = {"juntado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "fuentes": tt + wb, "errores": e1 + e2}
     json.dump(salida, open("crudo.json", "w"), ensure_ascii=False, indent=1)
     con_sub = sum(1 for x in tt if x.get("subtitulos"))
     print(f"\nRESUMEN: {len(tt)} videos de TikTok ({con_sub} con subtítulos), {len(wb)} páginas web, {len(e1 + e2)} errores")

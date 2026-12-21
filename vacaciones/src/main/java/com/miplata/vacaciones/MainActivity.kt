@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         leerCompartido(intent)
         Pantalla.cargar(applicationContext)
         CotizacionesDelDia.programar(applicationContext)
+        PreciosDelDia.programar(applicationContext)
         setContent {
             val modo = Pantalla.modo
             val oscuro = when (modo) { ModoPantalla.CLARO -> false; ModoPantalla.OSCURO -> true; ModoPantalla.AUTO -> isSystemInDarkTheme() }
