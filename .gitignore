@@ -9,3 +9,5 @@ captures/
 *.keystore
 *.jks
 herramientas/web-viaje/node_modules
+__pycache__/
+*.pyc
