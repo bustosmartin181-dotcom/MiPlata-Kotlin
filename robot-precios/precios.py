@@ -129,7 +129,7 @@ if __name__ == "__main__":
         sacados += ps
     items, descartados = armar(fuentes, sacados, anterior)
     salida = {"v": 1, "destino": "Viña del Mar", "moneda": "CLP",
-              "actualizado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"),
+              "actualizado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
               "publicaciones": len({p["url"] for i in items for p in i["fuentes"]}),
               "items": items, "descartados": descartados[:30]}
     if not items:
