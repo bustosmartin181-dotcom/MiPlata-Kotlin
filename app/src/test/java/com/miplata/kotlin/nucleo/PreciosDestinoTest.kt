@@ -39,6 +39,9 @@ class PreciosDestinoTest {
         assertTrue(PreciosDestino.sirvePara("Viña del Mar, Valparaíso, Chile"))
         assertTrue(PreciosDestino.sirvePara("Vina del mar"))
         assertFalse(PreciosDestino.sirvePara("La Serena, Chile"))
+        assertTrue(PreciosDestino.sirvePara("Vin\u0303a del Mar"))          // la ñ escrita como n + tilde suelta
+        assertTrue(PreciosDestino.sirvePara("Valparai\u0301so"))
+        assertTrue(PreciosDestino.sirvePara("Cualquier lugar", "CLP"))
         assertEquals(6L, PreciosDestino.diasDesde("2026-12-15", "2026-12-21"))
     }
 }

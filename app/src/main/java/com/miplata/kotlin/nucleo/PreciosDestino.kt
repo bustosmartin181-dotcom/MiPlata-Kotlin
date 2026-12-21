@@ -22,8 +22,9 @@ object PreciosDestino {
     }
 
     /** ¿El robot sirve para este destino? Por ahora busca Viña del Mar y alrededores. */
-    fun sirvePara(destino: String): Boolean {
-        val d = destino.lowercase().replace('ñ', 'n').replace('í', 'i').replace('ó', 'o')
+    fun sirvePara(destino: String, moneda: String = ""): Boolean {
+        if (moneda == "CLP") return true   // cualquier viaje a Chile: los precios de comida y súper son de todo Chile
+        val d = java.text.Normalizer.normalize(destino.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
         return listOf("vina del mar", "valparaiso", "renaca", "concon").any { it in d }
     }
 
