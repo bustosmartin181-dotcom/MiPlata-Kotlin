@@ -33,6 +33,16 @@ class SalirConTest {
         assertEquals(d.dolaresResto!!, c.dolaresResto!!, 0.01)
     }
 
+    @Test fun conDolaresDelBancoSeAhorra() {
+        val d = SalirCon.calcular(v, alojEnAlla = false, allaPorDolar = 995.0, pesosPorUnidadAca = 1.75)!!
+        assertEquals(d.alojDolares!! + d.dolaresResto!!, d.dolaresTotal, 0.01)
+        /* 209 dólares a $1.645 contra 209×995 chilenos a $1,75 */
+        assertEquals(Math.ceil(209.0 * 995) * 1.75 - 209.0 * 1645, d.ahorroConDolares(1645.0)!!, 1.0)
+        val c = SalirCon.calcular(v, alojEnAlla = true, allaPorDolar = 995.0, pesosPorUnidadAca = 1.75)!!
+        assertNull(c.ahorroConDolares(1645.0))
+        assertEquals(c.dolaresResto!!, c.dolaresTotal, 0.01)
+    }
+
     @Test fun enArgentinaNoHaceFalta() {
         assertNull(SalirCon.calcular(v.copy(fuera = false, moneda = "ARS"), false))
     }

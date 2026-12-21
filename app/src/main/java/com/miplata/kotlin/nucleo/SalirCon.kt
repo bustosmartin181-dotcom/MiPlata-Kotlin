@@ -16,8 +16,20 @@ object SalirCon {
     data class Resultado(val alla: String, val allaIda: Double, val allaVuelta: Double, val pesosParaComprar: Double,
                          val peajesIda: Int, val peajesVuelta: Int, val bencinaVuelta: Boolean,
                          val alojamiento: Double, val alojMoneda: String, val alojDolares: Double?, val alojAlla: Double?, val alojEnAlla: Boolean,
-                         val dolaresResto: Double?, val pesosIda: Double, val pesosVuelta: Double, val idaYVuelta: Boolean) {
+                         val dolaresResto: Double?, val pesosIda: Double, val pesosVuelta: Double, val idaYVuelta: Boolean,
+                         /** pesos que cobra una casa de cambio de acá por 1 unidad de allá (0 = no se sabe). */
+                         val porUnidadAca: Double = 0.0) {
         val allaTotal: Double get() = allaIda + allaVuelta
+        /** 🇺🇸 Los dólares para llevar: el alojamiento (si se paga en dólares) + comida, salidas e imprevistos. */
+        val dolaresTotal: Double get() = (if (alojEnAlla) 0.0 else alojDolares ?: 0.0) + (dolaresResto ?: 0.0)
+        /** Cuánto se ahorra pagando el alojamiento con dólares del banco (cambiados allá) en vez de comprar los de allá acá.
+            null = no aplica (se paga con los de allá, o faltan cotizaciones). Puede ser negativo (sale más caro). */
+        fun ahorroConDolares(pesosPorDolarBanco: Double): Double? {
+            if (alojEnAlla || pesosPorDolarBanco <= 0 || porUnidadAca <= 0) return null
+            val enAlla = alojAlla ?: return null
+            val dol = alojDolares ?: return null
+            return enAlla * porUnidadAca - dol * pesosPorDolarBanco
+        }
     }
 
     /**
@@ -62,6 +74,6 @@ object SalirCon {
         fun pasadas(t: RutaPorTramo.Tramo?) = t?.pasos?.filter { it.moneda == mon }?.sumOf { it.pasadas } ?: 0
         return Resultado(mon, allaIda, allaVuelta, comprar, pasadas(ida), pasadas(vuelta),
             vuelta?.pasos?.any { it.moneda == mon && it.litros > 0 } == true,
-            aloj, mAloj, alojDol, alojAlla, enAlla, resto, ida.enPesos, vuelta?.enPesos ?: 0.0, vuelta != null)
+            aloj, mAloj, alojDol, alojAlla, enAlla, resto, ida.enPesos, vuelta?.enPesos ?: 0.0, vuelta != null, porUnidad)
     }
 }

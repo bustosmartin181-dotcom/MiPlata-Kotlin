@@ -157,13 +157,16 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             }
                 }
                 "salir" -> {
-            if (dia == null && salir != null && salir.allaTotal > 0) {
+            if (dia == null && salir != null && (salir.allaTotal > 0 || salir.dolaresTotal > 0.5)) {
+                val conDolares = !salir.alojEnAlla && salir.dolaresTotal > 0.5
                 Caja(relleno = 12.dp, alTocar = { ir(Parte.PLATA) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("💵", fontSize = 24.sp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Salí de ${Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }} con ${com.miplata.kotlin.ui.montoMoneda(salir.allaTotal, salir.alla)}",
+                            Text("Salí de ${Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }} con " +
+                                (if (conDolares) com.miplata.kotlin.ui.dolaresTxt(salir.dolaresTotal) + (if (salir.allaTotal > 0) " + " else "") else "") +
+                                (if (salir.allaTotal > 0) com.miplata.kotlin.ui.montoMoneda(salir.allaTotal, salir.alla) else ""),
                                 fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
                             Text("🚗 ida ${com.miplata.kotlin.ui.montoMoneda(salir.allaIda, salir.alla)}" +
                                 (if (salir.idaYVuelta) " · 🏠 vuelta ${com.miplata.kotlin.ui.montoMoneda(salir.allaVuelta, salir.alla)}" else ""),
