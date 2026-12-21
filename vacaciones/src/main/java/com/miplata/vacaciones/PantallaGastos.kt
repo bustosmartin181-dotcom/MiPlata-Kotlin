@@ -29,7 +29,7 @@ import com.miplata.kotlin.ui.pesosCentavos
 
 @Composable
 fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAnotar: (List<Anotado>) -> Unit, alVolver: () -> Unit,
-                   sincro: Sincro? = null) {
+                   sincro: Sincro? = null, alVerPrecios: (() -> Unit)? = null) {
     val k = LocalColores.current
     val guia = v.guiaGastos.takeIf { v.moneda == e.moneda } ?: GuiaGastos.para(e.moneda)
     val elegido = nivelDe(v)
@@ -54,6 +54,8 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             Text(if (e.destino.isBlank()) "Primero elegí a dónde van." else "Para ${mon.nombre.lowercase()} todavía no tengo guía. Buscá precios con la IA o cargalos a mano abajo.",
                 fontSize = 13.sp, color = k.suave)
         }
+        if (alVerPrecios != null && com.miplata.kotlin.nucleo.PreciosDestino.sirvePara(e.destino, v.moneda))
+            BotonSuave("🔎 Precios de Viña al día (lo que publica la gente)") { alVerPrecios() }
         BotonSuave(if (e.estimando) "Buscando precios… (puede tardar)" else "🔎 Completar con precios de internet",
             habilitado = e.destino.isNotBlank(), cargando = e.estimando) { e.completarConIA() }
         e.avisoIA?.let { Text(it, fontSize = 12.5.sp, color = k.rojo) }

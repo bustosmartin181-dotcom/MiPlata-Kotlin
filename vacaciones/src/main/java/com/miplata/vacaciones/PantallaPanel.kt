@@ -142,7 +142,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             }
                 }
                 /* 🔎 precios de Viña al día (los junta el robot de GitHub) */
-                "precios" -> { if (com.miplata.kotlin.nucleo.PreciosDestino.sirvePara(e.destino)) TarjetaPrecios(v, precios, e.hoy) { ir(Parte.PRECIOS) } }
+                "precios" -> { if (com.miplata.kotlin.nucleo.PreciosDestino.sirvePara(e.destino, v.moneda)) TarjetaPrecios(v, precios, e.hoy) { ir(Parte.PRECIOS) } }
                 "camino" -> {
             if (dia == null) Caja(relleno = 12.dp, alTocar = { ir(Parte.CAMINO) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
