@@ -173,7 +173,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
                     alDondeCargar = { parte = Parte.DONDE })
-                Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver)
+                Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e)
                 Parte.DONDE -> PantallaDondeCargar(e, v, irACarga = { parte = Parte.CARGA }, alVolver = { parte = Parte.PLATA })
             }
         }

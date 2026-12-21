@@ -359,6 +359,17 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
         comida = poner(n.comida); salidas = poner(n.salidas)
     }
 
+    /** 🔎 Pone la comida por día con los precios de Viña al día (en la moneda de allá). Las salidas quedan como están. */
+    fun ponerComida(porDiaAlla: Double, v: Vacaciones) {
+        if (!alla && v.factorMoneda <= 1.0) gastosAlla = true
+        val enAlla = gastosAlla && moneda != "ARS"
+        comida = textoMonto(if (enAlla) porDiaAlla else Math.round(porDiaAlla * v.factorMoneda).toDouble())
+    }
+
+    /** La comida por día cargada, pasada a la moneda de allá (para saber si ya es la de los precios de Viña). */
+    fun comidaEnAlla(v: Vacaciones): Double =
+        if (gastosAlla && moneda != "ARS") aNumero(comida) else if (v.factorMoneda > 0) aNumero(comida) / v.factorMoneda else 0.0
+
     /** Pone los precios que buscó la IA (todo se puede cambiar a mano). Le pasa la fecha de hoy y el cambio real. */
     fun completarConIA() {
         estimando = true; avisoIA = null; notaIA = null
