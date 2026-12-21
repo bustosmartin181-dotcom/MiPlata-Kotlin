@@ -2,7 +2,7 @@
 Busca en TikTok (con el tiktok-scraper que corre en localhost:8000) y en la web (Tavily, sin clave)
 lo que la gente publicó este mes sobre precios en Viña. Guarda todo en crudo.json.
 No necesita ninguna clave."""
-import json, sys, time, urllib.request, urllib.parse, datetime
+import json, os, sys, time, urllib.error, urllib.request, urllib.parse, datetime
 
 TIKTOK = "http://localhost:8000"
 BUSQUEDAS_TIKTOK = [
@@ -16,9 +16,19 @@ BUSQUEDAS_WEB = [
     "precio pasaje micro Viña del Mar", "precio colectivo Viña del Mar", "argentinos en Viña del Mar precios comida",
 ]
 MAX_TRANSCRIPCIONES = 30
+# Con clave gratis de Tavily (1.000 búsquedas por mes, sin tarjeta) si está el secreto; si no, sin clave (se traba seguido)
+TAVILY = ({"Authorization": "Bearer " + os.environ["TAVILY_API_KEY"].strip()} if os.environ.get("TAVILY_API_KEY", "").strip()
+          else {"X-Tavily-Access-Mode": "keyless"})
 
 
 def pedir(url, datos=None, headers=None, timeout=60):
+    try:
+        return _pedir(url, datos, headers, timeout)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.read().decode(errors='replace')[:400]}")
+
+
+def _pedir(url, datos, headers, timeout):
     req = urllib.request.Request(url, data=json.dumps(datos).encode() if datos is not None else None,
                                  headers={"Content-Type": "application/json", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -56,7 +66,7 @@ def web():
     for q in BUSQUEDAS_WEB:
         try:
             r = pedir("https://api.tavily.com/search", {"query": q, "max_results": 8, "time_range": "month", "country": "chile"},
-                      headers={"X-Tavily-Access-Mode": "keyless"})
+                      headers=TAVILY)
             for x in r.get("results", []):
                 if x.get("url") in vistos: continue
                 vistos.add(x.get("url"))

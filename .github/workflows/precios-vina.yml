@@ -49,7 +49,11 @@ jobs:
 
       - name: Juntar lo publicado (TikTok + web)
         working-directory: robot-precios
-        run: python juntar.py
+        env:
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+        run: |
+          curl -s "http://localhost:8000/videos/details?video=7692114317151423775" | head -c 600; echo
+          python juntar.py
 
       - name: Traer los precios de ayer (para ver qué subió)
         working-directory: robot-precios
