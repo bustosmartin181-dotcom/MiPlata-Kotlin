@@ -1,4 +1,4 @@
-"""🤖 Robot de precios de Viña del Mar (paso 1: juntar).
+"""🤖 Robot de precios de Viña del Mar y alrededores (paso 1: juntar).
 Busca en TikTok (con el tiktok-scraper que corre en localhost:8000) y en la web (Tavily, sin clave)
 lo que la gente publicó este mes sobre precios en Viña. Guarda todo en crudo.json.
 No necesita ninguna clave."""
@@ -10,18 +10,40 @@ BUSQUEDAS_TIKTOK = [
     "menu del dia viña del mar", "supermercado chile precios argentinos", "completos viña del mar",
     "viña del mar argentinos precios 2026", "helado viña del mar precio", "almuerzo barato viña del mar",
 ]
-BUSQUEDAS_WEB = [
-    "precios Viña del Mar comida menú del día", "cuánto cuesta un completo en Viña del Mar",
-    "precio café Viña del Mar cafetería", "carta con precios restaurante Viña del Mar",
-    "menú ejecutivo precio Viña del Mar", "precio empanada de pino Viña del Mar", "helado precio Viña del Mar",
-    "precio pasaje micro Viña del Mar", "precio colectivo Viña del Mar", "argentinos en Viña del Mar precios comida",
+# Zonas para comparar dónde alojarse. Comida afuera y alojamiento se buscan en cada una;
+# el súper y la micro sirven para toda la zona (son cadenas o la misma red).
+ZONAS = ["Viña del Mar", "Concón", "Valparaíso"]   # Reñaca casi no traía nada: es parte de Viña
+POR_ZONA = [
+    "carta con precios restaurante {z}",
+    "precio menú del día almuerzo {z}",
+    "cabañas {z} precio por noche",
+    "arriendo diario departamento {z} temporada precio noche",
+]
+# Concón trae poco, así que lleva 4 búsquedas más (las 4 que tenía Reñaca)
+EXTRA_CONCON = ["empanadas Concón precio", "picadas Concón precios", "restaurant Concón playa precios", "cuánto cuesta comer en Concón"]
+BUSQUEDAS_WEB = [(q.format(z=z), z) for z in ZONAS for q in POR_ZONA] + [(q, "Concón") for q in EXTRA_CONCON] + [(q, None) for q in [
+    "precio pasaje micro Viña del Mar", "precio colectivo Viña del Mar Concón",
     "pan marraqueta precio kilo supermercado", "precio leche entera 1 litro supermercado Chile",
     "precio huevos 12 unidades supermercado Chile", "precio pechuga pollo kilo supermercado Chile",
     "precio carne molida kilo supermercado Chile", "precio palta hass kilo Chile", "precio tomate kilo feria Chile",
     "precio Coca-Cola 1,5 litros supermercado Chile", "precio fideos 400 g Chile", "precio café instantáneo Nescafé 170 g Chile",
     "precio mantequilla 250 g Chile", "precio agua mineral 1,5 litros Chile",
-]
-RE_PRECIO = re.compile(r"\$\s?\d|\d{1,3}\.\d{3}|\bluca|\bclp\b", re.I)
+]]
+
+
+def zona_de(texto, buscada=None):
+    """La zona que nombra el texto (si nombra una sola); si no, la de la búsqueda."""
+    t = (texto or "").lower().replace("ñ", "n").replace("ó", "o").replace("í", "i")
+    vistas = [z for z in ZONAS if z.lower().replace("ñ", "n").replace("ó", "o").replace("í", "i") in t
+              or (z == "Viña del Mar" and "renaca" in t)]
+    return vistas[0] if len(vistas) == 1 else buscada
+
+
+RE_PRECIO = re.compile(r"\$\s?\d|\d{1,3}\.\d{3}|\bluca|\bclp\b|\d\s?mil\b", re.I)
+
+
+def tiene_precio(f):
+    return bool(RE_PRECIO.search((f.get("texto") or "") + " " + (f.get("subtitulos") or "")))
 
 
 def con_precios(texto, maximo=4000):
@@ -39,7 +61,7 @@ def con_precios(texto, maximo=4000):
 MAX_TRANSCRIPCIONES = 30
 # La búsqueda de TikTok bloquea a GitHub; los hashtags andan por otro camino
 HASHTAGS = ["viñadelmar", "vinadelmar", "preciosenchile", "chileprecios", "argentinosenchile", "valparaiso",
-            "supermercadochile", "comidachilena", "reñaca", "viñadelmarchile"]
+            "supermercadochile", "comidachilena", "reñaca", "viñadelmarchile", "concon", "concón", "conconchile"]
 PALABRAS_PRECIO = ("precio", "$", "luca", "cuesta", "cuánto", "cuanto", "barato", "caro", "gast", "pesos", "súper", "super", "menú", "menu")
 # Con clave gratis de Tavily (1.000 búsquedas por mes, sin tarjeta) si está el secreto; si no, sin clave (se traba seguido)
 TAVILY = ({"Authorization": "Bearer " + os.environ["TAVILY_API_KEY"].strip()} if os.environ.get("TAVILY_API_KEY", "").strip()
@@ -88,7 +110,8 @@ def tiktok():
                 if not v.get("id") or v["id"] in videos or fecha < limite or not any(p in desc for p in PALABRAS_PRECIO):
                     continue
                 videos[v["id"]] = {"tipo": "tiktok", "url": v.get("link"), "fecha": fecha, "texto": v.get("description") or "",
-                                   "vistas": (v.get("stats") or {}).get("play_count"), "busqueda": "#" + h}
+                                   "vistas": (v.get("stats") or {}).get("play_count"), "busqueda": "#" + h,
+                                   "zona": zona_de(desc + " " + h)}
                 n += 1
             cursor = r.get("next_cursor")
             if not cursor: break
@@ -108,16 +131,21 @@ def tiktok():
 
 def web():
     res, errores, vistos = [], [], set()
-    for q in BUSQUEDAS_WEB:
+    for q, z in BUSQUEDAS_WEB:
         try:
-            r = pedir("https://api.tavily.com/search", {"query": q, "max_results": 8, "time_range": "month", "country": "chile", "include_raw_content": "text"},
-                      headers=TAVILY)
+            # Lo de cada zona (cartas, cabañas) cambia poco: se busca en el último año; el súper, en el último mes
+            r = pedir("https://api.tavily.com/search", {"query": q, "max_results": 8, "time_range": "year" if z else "month", "country": "chile",
+                                                        "include_raw_content": "text"}, headers=TAVILY)
+            antes = len(res)
             for x in r.get("results", []):
                 if x.get("url") in vistos: continue
                 vistos.add(x.get("url"))
-                res.append({"tipo": "web", "url": x.get("url"), "titulo": x.get("title"),
-                            "fecha": (x.get("published_date") or "")[:10], "texto": ((x.get("content") or "")[:800] + "\n" + con_precios(x.get("raw_content"))).strip(), "busqueda": q})
-            print(f"Web '{q}': {len(r.get('results', []))} resultados")
+                texto = ((x.get("content") or "")[:800] + "\n" + con_precios(x.get("raw_content"))).strip()
+                res.append({"tipo": "web", "zona": zona_de((x.get("title") or "") + " " + texto, z), "url": x.get("url"), "titulo": x.get("title"),
+                            "fecha": (x.get("published_date") or "")[:10], "texto": texto, "busqueda": q})
+            nuevos = res[antes:]
+            print(f"Web '{q}': {len(r.get('results', []))} resultados, {sum(tiene_precio(x) for x in nuevos)} con precios")
+            for x in nuevos: print(f"    {'$' if tiene_precio(x) else '-'} {x.get('zona') or ''} {x['url'][:90]}")
         except Exception as e:
             errores.append(f"Web '{q}': {e}"); print(errores[-1])
         time.sleep(2)
@@ -127,7 +155,9 @@ def web():
 if __name__ == "__main__":
     tt, e1 = tiktok() if "--sin-tiktok" not in sys.argv else ([], ["TikTok apagado"])
     wb, e2 = web()
-    salida = {"juntado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "fuentes": tt + wb, "errores": e1 + e2}
+    # A Gemini solo le pasa lo que tiene algún precio escrito o dicho (menos pedidos, menos "servidor ocupado")
+    salida = {"juntado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "fuentes": [f for f in tt + wb if tiene_precio(f)],
+              "errores": e1 + e2}
     json.dump(salida, open("crudo.json", "w"), ensure_ascii=False, indent=1)
     con_sub = sum(1 for x in tt if x.get("subtitulos"))
-    print(f"\nRESUMEN: {len(tt)} videos de TikTok ({con_sub} con subtítulos), {len(wb)} páginas web, {len(e1 + e2)} errores")
+    print(f"\nRESUMEN: {len(tt)} videos de TikTok ({con_sub} con subtítulos), {len(wb)} páginas web, {len(salida['fuentes'])} con precios, {len(e1 + e2)} errores")
