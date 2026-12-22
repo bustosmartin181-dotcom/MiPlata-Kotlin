@@ -158,7 +158,8 @@ fun TarjetaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alA
 
 /** Pantalla con cada precio, de dónde salió y cómo se arma tu día. */
 @Composable
-fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alVolver: () -> Unit, e: EstadoViaje? = null) {
+fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alVolver: () -> Unit, e: EstadoViaje? = null,
+                   alZonas: (() -> Unit)? = null) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     Cabecera("Precios de Viña", if (lista != null) "Actualizado ${cuando(lista.actualizado, hoy)}" else null, alVolver = alVolver)
@@ -193,6 +194,7 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmando = false; e.ponerComida(nueva, v) }) { Text("Usar", fontWeight = FontWeight.Bold) } },
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmando = false }) { Text("No") } })
         }
+        if (alZonas != null) BotonSuave("🏘️ ¿Dónde conviene alojarse? Comparar zonas", alTocar = alZonas)
         lista.masSubio?.let { s ->
             Caja(relleno = 12.dp) {
                 Fila("Lo que más subió: ${s.nombre}", "▲", "${clp(s.antes!!)} → ${clp(s.precio)}", colorMonto = k.rojo, linea = false)

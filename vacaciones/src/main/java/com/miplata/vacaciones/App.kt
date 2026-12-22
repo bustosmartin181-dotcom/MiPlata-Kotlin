@@ -134,11 +134,12 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
     /* 💾 se guarda solo con cada cambio */
     LaunchedEffect(v) { datos.guardarViaje(v) }
     var parte by rememberSaveable { mutableStateOf(Parte.PANEL) }
+    var zonasVuelve by remember { mutableStateOf(Parte.PRECIOS) }
     var abrirProxima by remember { mutableStateOf(false) }
     var anotados by remember(v.destino, v.fechaIda, datos.crudo) { mutableStateOf(datos.anotados(v.destino, v.fechaIda)) }
     /* 👫 Viajar de a dos: solo si el viaje está compartido */
     val sincro = datos.sincro?.takeIf { it.activo }
-    BackHandler(enabled = parte != Parte.PANEL) { parte = if (parte == Parte.DONDE) Parte.PLATA else Parte.PANEL }
+    BackHandler(enabled = parte != Parte.PANEL) { parte = when (parte) { Parte.DONDE -> Parte.PLATA; Parte.ZONAS -> zonasVuelve; else -> Parte.PANEL } }
     val elegirCaptura = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { e.leerCaptura(it) } }
     fun captura() = elegirCaptura.launch("image/*")
     val volver = { parte = Parte.PANEL }
@@ -157,7 +158,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                     lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios)
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
-                Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver)
+                Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS })
                 Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS })
                 Parte.CAMINO -> {
                     val prox = abrirProxima
@@ -173,7 +174,8 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
                     alDondeCargar = { parte = Parte.DONDE }, precios = precios)
-                Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e)
+                Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
+                Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })
                 Parte.DONDE -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = { parte = Parte.PLATA }, enLaRuta = false)
             }

@@ -12,8 +12,14 @@ object PreciosDestino {
     data class Item(val clave: String, val nombre: String, val grupo: String, val precio: Double, val min: Double, val max: Double,
                     val n: Int, val antes: Double?, val fuentes: List<Fuente>)
     data class Descartado(val clave: String, val clp: Double, val tipo: String, val fecha: String?, val motivo: String)
+    /** Una zona (Viña del Mar, Concón, Valparaíso, Reñaca): solo lo que se vio publicado EN esa zona
+        (comer afuera y alojamiento por noche). Nunca trae precios prestados de otra. */
+    data class Zona(val nombre: String, val items: List<Item>, val n: Int) {
+        fun precio(clave: String): Double? = items.firstOrNull { it.clave == clave }?.precio
+        fun item(clave: String): Item? = items.firstOrNull { it.clave == clave }
+    }
     data class Lista(val actualizado: String, val destino: String, val publicaciones: Int, val items: List<Item>,
-                     val descartados: List<Descartado>) {
+                     val descartados: List<Descartado>, val zonas: List<Zona> = emptyList()) {
         fun precio(clave: String): Double? = items.firstOrNull { it.clave == clave }?.precio
         /** La fuente más vieja de las que se usaron (yyyy-mm-dd), para decir "el más viejo es de hace N días". */
         val masVieja: String? get() = items.flatMap { it.fuentes }.mapNotNull { it.fecha }.minOrNull()
@@ -32,9 +38,7 @@ object PreciosDestino {
     private fun JsonObject.num(k: String) = this[k]?.jsonPrimitive?.doubleOrNull
 
     /** Lee el archivo del robot. Lo que no entiende lo saltea; si no sirve nada, devuelve null. */
-    fun leer(texto: String?): Lista? = runCatching {
-        val o = Json.parseToJsonElement(texto ?: return null).jsonObject
-        val items = o["items"]?.jsonArray.orEmpty().mapNotNull { e ->
+    private fun items(a: JsonArray?): List<Item> = a.orEmpty().mapNotNull { e ->
             val i = e as? JsonObject ?: return@mapNotNull null
             val precio = i.num("precio")?.takeIf { it > 0 } ?: return@mapNotNull null
             Item(i.txt("clave") ?: return@mapNotNull null, i.txt("nombre") ?: "", i.txt("grupo") ?: "", precio,
@@ -43,11 +47,18 @@ object PreciosDestino {
                     (f as? JsonObject)?.let { Fuente(it.num("clp") ?: 0.0, it.txt("tipo") ?: "web", it.txt("url"), it.txt("fecha"), it.txt("cita") ?: "") }
                 })
         }
+
+    fun leer(texto: String?): Lista? = runCatching {
+        val o = Json.parseToJsonElement(texto ?: return null).jsonObject
+        val items = items(o["items"]?.jsonArray)
         if (items.isEmpty()) return null
+        val zonas = o["zonas"]?.jsonArray.orEmpty().mapNotNull { z ->
+            (z as? JsonObject)?.let { Zona(it.txt("nombre") ?: return@mapNotNull null, items(it["items"]?.jsonArray), it.num("n")?.toInt() ?: 0) }
+        }
         Lista(o.txt("actualizado") ?: "", o.txt("destino") ?: "", o.num("publicaciones")?.toInt() ?: 0, items,
             o["descartados"]?.jsonArray.orEmpty().mapNotNull { d ->
                 (d as? JsonObject)?.let { Descartado(it.txt("clave") ?: "", it.num("clp") ?: 0.0, it.txt("tipo") ?: "web", it.txt("fecha"), it.txt("motivo") ?: "") }
-            })
+            }, zonas)
     }.getOrNull()
 
     /* Si el robot no encontró algo, se usa este valor de referencia (CLP, dic 2026) y se avisa que es estimado. */

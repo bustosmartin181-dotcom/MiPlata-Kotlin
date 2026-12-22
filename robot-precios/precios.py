@@ -33,7 +33,7 @@ ITEMS = [
 ]
 RANGO = {k: (lo, hi) for k, _, _, lo, hi in ITEMS}
 DIAS_MAX = 60
-ZONAS = ["Viña del Mar", "Concón", "Valparaíso"]   # Reñaca cuenta como Viña
+ZONAS = ["Viña del Mar", "Concón", "Valparaíso", "Reñaca"]
 POR_ZONA = {"afuera", "alojamiento"}   # lo que cambia según dónde te alojes
 # Primero los que más contestaron (los otros dan "servidor ocupado" seguido)
 MODELOS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.8-flash"]
@@ -83,7 +83,7 @@ Reglas:
 - Si el precio está en pesos argentinos o dólares, NO lo pongas. "lucas" = miles (3 lucas = 3000).
 - No inventes ni estimes: si no está claro, no lo pongas. Un precio por mención.
 - "cita" = las palabras exactas de donde lo sacaste (máximo 15 palabras).
-- "zona" = dónde está ese negocio o alojamiento según el texto: uno de {", ".join(ZONAS)} (Reñaca cuenta como Viña del Mar); si es otra ciudad o no se sabe, "otra".
+- "zona" = dónde está ese negocio o alojamiento según el texto: uno de {", ".join(ZONAS)}; si es otra ciudad o no se sabe, "otra".
 
 Respondé SOLO un JSON así: {{"precios": [{{"clave": "menu_dia", "clp": 9500, "fuente": 3, "zona": "Concón", "cita": "menú del día a 9.500"}}]}}
 
@@ -130,7 +130,6 @@ def armar(fuentes, sacados, anterior):
         if f.get("fecha"):
             try: edad = (hoy - datetime.date.fromisoformat(f["fecha"])).days
             except ValueError: pass
-        if p.get("zona") == "Reñaca": p["zona"] = "Viña del Mar"
         zona = p.get("zona") if p.get("zona") in ZONAS else (None if p.get("zona") == "otra" else f.get("zona"))
         motivo = "precio raro" if not (lo <= clp <= hi) else ("viejo" if edad is not None and edad > DIAS_MAX else None)
         reg = {"clp": round(clp), "tipo": f["tipo"], "url": f.get("url"), "fecha": f.get("fecha") or None, "cita": (p.get("cita") or "")[:120],
