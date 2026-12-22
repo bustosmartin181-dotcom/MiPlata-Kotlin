@@ -2,7 +2,7 @@
 Le pasa a Gemini (sin búsqueda: anda con la clave gratis) el texto juntado en crudo.json
 y le pide que saque solo precios claros en pesos chilenos. Después, acá se calcula el del medio
 de cada cosa, se descartan los raros y se arma precios-vina.json, que baja Mis vacaciones."""
-import json, os, re, statistics, sys, urllib.request, datetime
+import json, os, re, statistics, sys, time, urllib.request, datetime
 
 # clave, nombre que se ve, grupo, rango creíble en CLP (lo que queda afuera se descarta)
 ITEMS = [
@@ -37,26 +37,32 @@ ZONAS = ["Viña del Mar", "Concón", "Reñaca", "Valparaíso"]
 POR_ZONA = {"afuera", "alojamiento"}   # lo que cambia según dónde te alojes
 # Primero los que más contestaron (los otros dan "servidor ocupado" seguido)
 MODELOS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.8-flash"]
+LOTE = 35
 GUARDAR_DIAS = 30   # si un día no aparece un precio, se queda el último que se vio (hasta 30 días)
 
 
 def gemini(clave, texto):
+    """Prueba los modelos en orden; si todos están ocupados (503/429), espera y vuelve a probar (3 vueltas).
+    Si igual no contesta ninguno, devuelve None y ese lote se saltea (no se corta todo)."""
     cuerpo = {"contents": [{"role": "user", "parts": [{"text": texto}]}],
               "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json", "maxOutputTokens": 8192}}
-    ultimo = None
-    for m in MODELOS:
-        try:
-            req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
-                                         data=json.dumps(cuerpo).encode(),
-                                         headers={"Content-Type": "application/json", "x-goog-api-key": clave})
-            with urllib.request.urlopen(req, timeout=180) as r:
-                d = json.loads(r.read().decode())
-            partes = d["candidates"][0]["content"]["parts"]
-            print(f"Gemini contestó con {m}")
-            return "".join(p.get("text", "") for p in partes)
-        except Exception as e:
-            ultimo = e; print(f"{m}: {e}")
-    raise SystemExit(f"Ningún modelo de Gemini contestó: {ultimo}")
+    for vuelta in range(3):
+        for m in MODELOS:
+            try:
+                req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                                             data=json.dumps(cuerpo).encode(),
+                                             headers={"Content-Type": "application/json", "x-goog-api-key": clave})
+                with urllib.request.urlopen(req, timeout=180) as r:
+                    d = json.loads(r.read().decode())
+                partes = d["candidates"][0]["content"]["parts"]
+                print(f"Gemini contestó con {m}")
+                return "".join(p.get("text", "") for p in partes)
+            except Exception as e:
+                print(f"{m}: {e}")
+        print(f"Todos ocupados, espero {30 * (vuelta + 1)} s y pruebo de nuevo")
+        time.sleep(30 * (vuelta + 1))
+    print("::warning::Gemini no contestó para este lote: se saltea")
+    return None
 
 
 def instrucciones(fuentes):
@@ -150,9 +156,10 @@ if __name__ == "__main__":
     if not clave:
         print("::warning::Falta el secreto GEMINI_API_KEY: se juntó todo pero no se sacaron los precios"); sys.exit(0)
     sacados = []
-    for desde in range(0, len(fuentes), 25):   # de a 25 fuentes por pedido
-        lote = fuentes[desde:desde + 25]
+    for desde in range(0, len(fuentes), LOTE):   # de a LOTE fuentes por pedido
+        lote = fuentes[desde:desde + LOTE]
         texto = gemini(clave, instrucciones(lote))
+        if texto is None: continue
         try:
             ps = json.loads(re.sub(r"^```(json)?|```$", "", texto.strip())).get("precios", [])
         except Exception as e:
