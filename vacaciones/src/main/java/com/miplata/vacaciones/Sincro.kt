@@ -147,7 +147,7 @@ class Sincro private constructor(private val ctx: Context) {
             subirBolsillo(datos.bolsilloAJson(datos.bolsillo(v.destino, v.fechaIda)))
         }
         (datos.crudo[Vacaciones.CLAVE] as? JsonObject)?.let { mandarViajeYa(it.toString()) }
-        prefs.edit().remove("cambioSubido").apply()
+        prefs.edit().remove("cambioSubido").remove("resumenSubido").apply()
         subirCambio()
         escuchar()
         null
@@ -175,7 +175,7 @@ class Sincro private constructor(private val ctx: Context) {
         mano.removeCallbacks(mandarViaje); viajeEnEspera = null
         val uid = auth()?.currentUser?.uid
         if (uid != null) raiz()?.collection("gente")?.document(uid)?.delete()
-        prefs.edit().remove("codigo").remove("viajeAplicado").remove("viajeSubido").remove("cambioSubido").apply()
+        prefs.edit().remove("codigo").remove("viajeAplicado").remove("viajeSubido").remove("cambioSubido").remove("resumenSubido").apply()
         codigo = ""; gente = emptyList(); pendientesPor.clear()
     }
 
@@ -225,6 +225,16 @@ class Sincro private constructor(private val ctx: Context) {
 
     /** 💱 Las cotizaciones de este teléfono, para la pestaña Cambio de la página web (solo efectivo).
         Las manda el que arma el plan, al abrir la app y al volver a ella, si cambiaron. */
+    /** 💰 El resumen del presupuesto (los mismos números del panel), para que la página web lo muestre igual.
+        Lo arma PantallaPanel y lo manda solo el que arma el plan, si cambió. */
+    fun subirResumen(t: String) {
+        if (!activo || !armaElPlan) return
+        val r = raiz() ?: return
+        if (t == prefs.getString("resumenSubido", null)) return
+        r.collection("estado").document("resumen").set(mapOf("j" to t, "u" to FieldValue.serverTimestamp(), "q" to yo))
+        prefs.edit().putString("resumenSubido", t).apply()
+    }
+
     fun subirCambio() {
         if (!activo || !armaElPlan) return
         val r = raiz() ?: return
