@@ -68,6 +68,33 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     val (pIda, pVuelta) = PeajesRuta.cantidad(v.peajesDelCamino.orEmpty())
     val faltaColor = k.naranja
 
+    /* 👫 la página de Mariela muestra este mismo resumen (cambia solo si cambia la zona, el nivel, el alojamiento…) */
+    val nombreAlojR = LinkAlojamiento.partes(e.nombreAloj).first
+    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta) {
+        kotlinx.serialization.json.buildJsonObject {
+            put("destino", kotlinx.serialization.json.JsonPrimitive(e.destino))
+            put("total", kotlinx.serialization.json.JsonPrimitive(Math.round(v.total)))
+            put("fondo", kotlinx.serialization.json.JsonPrimitive(Math.round(fondo)))
+            put("aportes", kotlinx.serialization.json.JsonPrimitive(cantidadAportes))
+            put("auto", kotlinx.serialization.json.JsonPrimitive(e.enAuto))
+            put("viaje", kotlinx.serialization.json.JsonPrimitive(Math.round(if (e.enAuto) viajeT else aNumero(e.pasajes))))
+            put("km", kotlinx.serialization.json.JsonPrimitive(Math.round(e.kmIda * if (e.idaYVuelta) 2 else 1)))
+            put("peajes", kotlinx.serialization.json.JsonPrimitive(if (v.peajesDeLista) pIda + (if (e.idaYVuelta) pVuelta else 0) else 0))
+            put("aloj", kotlinx.serialization.json.JsonPrimitive(Math.round(alojT)))
+            put("alojNom", kotlinx.serialization.json.JsonPrimitive(nombreAlojR))
+            put("noches", kotlinx.serialization.json.JsonPrimitive(e.dias))
+            put("gastos", kotlinx.serialization.json.JsonPrimitive(Math.round(gastosT)))
+            put("nivel", kotlinx.serialization.json.JsonPrimitive(nivel?.let { "${it.icono} ${it.nombre}" } ?: ""))
+            put("dias", kotlinx.serialization.json.JsonPrimitive(v.diasViaje))
+            put("partes", kotlinx.serialization.json.JsonArray(runCatching { v.desglose() }.getOrDefault(emptyList()).map { pa ->
+                kotlinx.serialization.json.buildJsonObject {
+                    put("i", kotlinx.serialization.json.JsonPrimitive(pa.icono)); put("n", kotlinx.serialization.json.JsonPrimitive(pa.nombre))
+                    put("m", kotlinx.serialization.json.JsonPrimitive(Math.round(pa.pesos))); put("d", kotlinx.serialization.json.JsonPrimitive(pa.detalle))
+                } }))
+        }.toString()
+    }
+    LaunchedEffect(resumen, sincro) { runCatching { sincro?.subirResumen(resumen) } }
+
     /* 💵 Salí de casa con… (los sobres de la ida y la vuelta, en La plata) */
     val ctxSalir = androidx.compose.ui.platform.LocalContext.current
     val enAllaP = alojEnAllaGuardado(ctxSalir)

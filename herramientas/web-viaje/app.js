@@ -28,7 +28,7 @@ const mostrar = (c) => c.slice(0, 3) + "-" + c.slice(3);
 let codigo = normalizar(decodeURIComponent(location.hash.slice(1))) || normalizar(localStorage.getItem("codigo"));
 let yo = localStorage.getItem("yo") || "";
 let pestana = localStorage.getItem("pestana") || "lista";
-const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, mapa: null, tanque: null, pos: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
+const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, resumen: null, mapa: null, tanque: null, pos: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
 const abiertos = JSON.parse(localStorage.getItem("abiertos") || "{}");
 
 const TIPOS = [
@@ -90,6 +90,7 @@ function escuchar() {
   onSnapshot(collection(r, "lista"), { includeMetadataChanges: true }, leer("lista"), fallo);
   onSnapshot(collection(r, "gastos"), { includeMetadataChanges: true }, leer("gastos"), fallo);
   onSnapshot(doc(r, "estado", "viaje"), (d) => { E.viaje = parse(d.get("j")); pintar(); }, fallo);
+  onSnapshot(doc(r, "estado", "resumen"), (d) => { E.resumen = parse(d.get("j")); pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "cambio"), (d) => { E.cambio = parse(d.get("j")); if (pestana === "cambio" && document.activeElement?.id === "cn") pintarResultado(); else pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "mapa"), (d) => { E.mapa = leerMapa(parse(d.get("j"))); if (pestana === "nafta") pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "tanque"), (d) => { E.tanque = parse(d.get("j")); E.tanqueQuien = d.get("q") || ""; if (pestana === "nafta") pintarSiQuieto(); }, fallo);
@@ -223,7 +224,7 @@ function pintar() {
   if (pestana === "cambio" && document.activeElement && document.activeElement.id === "cn") return pintarResultado();
   if (!codigo) return pintarSinCodigo();
   if (!yo) return pintarNombre();
-  $("#app").innerHTML = cabecera() + cartel() +
+  $("#app").innerHTML = cabecera() + cartel() + presupuesto() +
     `<div class="tabs"><button class="${pestana === "lista" ? "on" : ""}" data-p="lista">🧳 ${E.mapa ? "Lista" : "Lista para salir"}</button><button class="${pestana === "gastos" ? "on" : ""}" data-p="gastos">🧾 Gastos</button><button class="${pestana === "cambio" ? "on" : ""}" data-p="cambio">💱 Cambio</button>${E.mapa ? `<button class="${pestana === "nafta" ? "on" : ""}" data-p="nafta">⛽ Nafta</button>` : ""}</div>` +
     (pestana === "lista" ? pintarLista() : pestana === "gastos" ? pintarGastos() : pestana === "nafta" ? pintarNafta() : pintarCambio()) +
     `<div class="pie">Viaje ${esc(mostrar(codigo))} · sos <b>${esc(yo)}</b> · <a href="#" id="cambiarNombre">cambiar</a></div>`;
@@ -556,6 +557,29 @@ function conectarResultado(f, c) {
   }));
 }
 
+/* ---------------- 💰 el presupuesto (los mismos números del panel de la app) ---------------- */
+let presAbierto = localStorage.getItem("presAbierto") !== "0";
+function presupuesto() {
+  const r = E.resumen; if (!r || !(r.total > 0)) return "";
+  const sobra = (r.fondo || 0) - r.total;
+  const pct = r.fondo > 0 ? Math.min(100, (100 * r.fondo) / r.total) : 0;
+  const quedan = r.fondo > 0 ? (sobra >= 0 ? `<span class="verde">Les sobran <b>${pesos(sobra)}</b></span>` : `<span class="rojo">Faltan juntar <b>${pesos(-sobra)}</b></span>`) : `<span class="suave">Todavía no cargaron el fondo</span>`;
+  let h = `<div class="card pres"><div class="gtit" id="presT"><span>💰 EL PRESUPUESTO DEL VIAJE</span><span class="suave">${presAbierto ? "▴" : "▾"}</span></div>
+    <div class="ptot"><div><small>Todo el viaje</small><b>${pesos(r.total)}</b></div><div class="der"><small>Fondo${r.aportes ? ` · ${r.aportes} aporte${r.aportes > 1 ? "s" : ""}` : ""}</small><b>${r.fondo > 0 ? pesos(r.fondo) : "—"}</b></div></div>
+    <div class="bar"><i style="width:${pct}%;${sobra < 0 ? "background:#e8487e" : ""}"></i></div><div class="pqueda">${quedan}${r.fondo > 0 && sobra >= 0 ? " al final del viaje" : ""}</div>`;
+  if (presAbierto) {
+    const mos = (ic, col, tit, m, sub) => `<div class="mos"><span class="mi" style="background:${col}22">${ic}</span><small>${tit}</small><b>${m > 0 ? pesos(m) : "—"}</b><em>${esc(sub)}</em></div>`;
+    h += `<div class="mosg">` +
+      (r.auto ? mos("🗺️", "#3B82F6", "La ruta", r.viaje, [r.km > 0 ? miles(r.km) + " km" : "", r.peajes > 0 ? r.peajes + " peajes" : ""].filter((x) => x).join(" · ")) : mos("✈️", "#3B82F6", "El viaje", r.viaje, "pasajes")) +
+      mos("🏠", "#F59E0B", "Alojamiento", r.aloj, [r.alojNom, r.noches ? r.noches + " noches" : ""].filter((x) => x).join(" · ")) +
+      mos("🧾", "#D946EF", "Gastos allá", r.gastos, [r.nivel, r.dias ? r.dias + " días" : ""].filter((x) => x).join(" · ")) +
+      `<div class="mos"><span class="mi" style="background:#10B98122">💰</span><small>Al final</small><b class="${sobra >= 0 ? "verde" : "rojo"}">${r.fondo > 0 ? (sobra >= 0 ? "+" : "−") + pesos(Math.abs(sobra)) : "—"}</b><em>${r.fondo > 0 ? (sobra >= 0 ? "les sobra" : "falta juntar") : "falta el fondo"}</em></div></div>
+      ${(r.partes || []).length ? `<div class="lab mt">EN QUÉ SE VA LA PLATA</div>` + r.partes.map((x) => `<div class="cot"><span>${esc(x.i)} ${esc(x.n)}<small class="pdet">${esc(x.d || "")}</small></span><b>${pesos(x.m)}</b></div>`).join("") + `<div class="cot ptotal"><span>Todo el viaje</span><b>${pesos(r.total)}</b></div>` : ""}
+      <p class="suave chico">Son los mismos números que ve ${esc(otroNombre())} en su app (en efectivo). Si cambia algo, se actualiza solo.</p>`;
+  }
+  return h + `</div>`;
+}
+
 /* ---------------- la hojita para anotar un gasto ---------------- */
 function hoja(g) {
   const nuevo = !g.id;
@@ -593,6 +617,7 @@ document.addEventListener("click", (e) => {
   let x;
   if ((x = el(".tabs button"))) { pestana = x.dataset.p; localStorage.setItem("pestana", pestana); pintar(); scrollTo(0, 0); }
   else if ((x = el(".it"))) tildar(x.dataset.id);
+  else if (el("#presT")) { presAbierto = !presAbierto; localStorage.setItem("presAbierto", presAbierto ? "1" : "0"); pintar(); }
   else if ((x = el(".gtit"))) { const g = grupos()[+x.dataset.g]; const comp = g.items.length && g.items.every((i) => i.h); abiertos[g.n] = !(abiertos[g.n] ?? !comp); localStorage.setItem("abiertos", JSON.stringify(abiertos)); pintar(); }
   else if ((x = el(".mas"))) { const g = grupos()[+x.dataset.g]; const t = prompt(`Agregar a ${g.n}:`); if (t) agregarItem(g, t); }
   else if ((x = el(".tipo[data-t]"))) hoja({ t: x.dataset.t });
