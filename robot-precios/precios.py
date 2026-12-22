@@ -138,7 +138,7 @@ def armar(fuentes, sacados, anterior):
     zonas = []
     for z in ZONAS:
         its = seguir(calcular(por_zona[z], viejas.get(z, {}), POR_ZONA), ayer.get(z, []))
-        zonas.append({"nombre": z, "items": its, "n": sum(i["n"] for i in its)})
+        zonas.append({"nombre": z, "items": its, "n": sum(i.get("n", 0) for i in its)})
     return items, zonas, descartados
 
 
