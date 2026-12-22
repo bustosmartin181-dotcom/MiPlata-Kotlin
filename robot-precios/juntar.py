@@ -12,30 +12,29 @@ BUSQUEDAS_TIKTOK = [
 ]
 # Zonas para comparar dónde alojarse. Comida afuera y alojamiento se buscan en cada una;
 # el súper y la micro sirven para toda la zona (son cadenas o la misma red).
-ZONAS = ["Viña del Mar", "Concón", "Valparaíso"]   # Reñaca casi no traía nada: es parte de Viña
+ZONAS = ["Viña del Mar", "Concón", "Valparaíso", "Reñaca"]
 POR_ZONA = [
     "carta con precios restaurante {z}",
     "precio menú del día almuerzo {z}",
     "cabañas {z} precio por noche",
     "arriendo diario departamento {z} temporada precio noche",
 ]
-# Concón trae poco, así que lleva 4 búsquedas más (las 4 que tenía Reñaca)
-EXTRA_CONCON = ["empanadas Concón precio", "picadas Concón precios", "restaurant Concón playa precios", "cuánto cuesta comer en Concón"]
+# Concón trae poco, así que lleva 3 búsquedas más
+EXTRA_CONCON = ["empanadas Concón precio", "picadas Concón precios", "cuánto cuesta comer en Concón"]
 BUSQUEDAS_WEB = [(q.format(z=z), z) for z in ZONAS for q in POR_ZONA] + [(q, "Concón") for q in EXTRA_CONCON] + [(q, None) for q in [
     "precio pasaje micro Viña del Mar", "precio colectivo Viña del Mar Concón",
     "pan marraqueta precio kilo supermercado", "precio leche entera 1 litro supermercado Chile",
-    "precio huevos 12 unidades supermercado Chile", "precio pechuga pollo kilo supermercado Chile",
+"precio pechuga pollo kilo supermercado Chile",
     "precio carne molida kilo supermercado Chile", "precio palta hass kilo Chile", "precio tomate kilo feria Chile",
     "precio Coca-Cola 1,5 litros supermercado Chile", "precio fideos 400 g Chile", "precio café instantáneo Nescafé 170 g Chile",
-    "precio mantequilla 250 g Chile", "precio agua mineral 1,5 litros Chile",
+"precio agua mineral 1,5 litros Chile",
 ]]
 
 
 def zona_de(texto, buscada=None):
     """La zona que nombra el texto (si nombra una sola); si no, la de la búsqueda."""
     t = (texto or "").lower().replace("ñ", "n").replace("ó", "o").replace("í", "i")
-    vistas = [z for z in ZONAS if z.lower().replace("ñ", "n").replace("ó", "o").replace("í", "i") in t
-              or (z == "Viña del Mar" and "renaca" in t)]
+    vistas = [z for z in ZONAS if z.lower().replace("ñ", "n").replace("ó", "o").replace("í", "i") in t]
     return vistas[0] if len(vistas) == 1 else buscada
 
 

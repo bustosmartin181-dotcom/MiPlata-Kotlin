@@ -34,7 +34,7 @@ import com.miplata.kotlin.ui.textoMonto
    Arriba la tarjeta del lugar; abajo el precio: en efectivo (dólares a llevar y pesos para comprarlos) o, sin Solo efectivo, con tarjeta / con dólares. */
 
 @Composable
-fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, alVolver: () -> Unit) {
+fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, alVolver: () -> Unit, alZonas: (() -> Unit)? = null) {
     val k = LocalColores.current
     val abrir = LocalUriHandler.current
     val portapapeles = LocalClipboardManager.current
@@ -137,6 +137,8 @@ fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, al
                     when (o.mascotas) { true -> " · 🐶 sí"; false -> " · sin mascotas"; null -> "" } + " · tocá para usarla") { e.usarOpcion(o) }
             }
         }
+        if (alZonas != null && com.miplata.kotlin.nucleo.PreciosDestino.sirvePara(e.destino, v.moneda))
+            BotonSuave("🏘️ ¿Dónde conviene? Viña, Concón, Valparaíso o Reñaca", alTocar = alZonas)
         if (e.linkAloj.isNotBlank()) Text("Quitar este alojamiento", fontSize = 13.sp, color = k.rojo, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clickable { e.quitarAlojamiento() }.padding(vertical = 6.dp))
         BotonFuerte("✓ Listo", alTocar = alVolver)
