@@ -12,14 +12,16 @@ BUSQUEDAS_TIKTOK = [
 ]
 # Zonas para comparar dónde alojarse. Comida afuera y alojamiento se buscan en cada una;
 # el súper y la micro sirven para toda la zona (son cadenas o la misma red).
-ZONAS = ["Viña del Mar", "Concón", "Reñaca", "Valparaíso"]
+ZONAS = ["Viña del Mar", "Concón", "Valparaíso"]   # Reñaca casi no traía nada: es parte de Viña
 POR_ZONA = [
     "carta con precios restaurante {z}",
     "precio menú del día almuerzo {z}",
     "cabañas {z} precio por noche",
     "arriendo diario departamento {z} temporada precio noche",
 ]
-BUSQUEDAS_WEB = [(q.format(z=z), z) for z in ZONAS for q in POR_ZONA] + [(q, None) for q in [
+# Concón trae poco, así que lleva 4 búsquedas más (las 4 que tenía Reñaca)
+EXTRA_CONCON = ["empanadas Concón precio", "picadas Concón precios", "restaurant Concón playa precios", "cuánto cuesta comer en Concón"]
+BUSQUEDAS_WEB = [(q.format(z=z), z) for z in ZONAS for q in POR_ZONA] + [(q, "Concón") for q in EXTRA_CONCON] + [(q, None) for q in [
     "precio pasaje micro Viña del Mar", "precio colectivo Viña del Mar Concón",
     "pan marraqueta precio kilo supermercado", "precio leche entera 1 litro supermercado Chile",
     "precio huevos 12 unidades supermercado Chile", "precio pechuga pollo kilo supermercado Chile",
@@ -32,7 +34,8 @@ BUSQUEDAS_WEB = [(q.format(z=z), z) for z in ZONAS for q in POR_ZONA] + [(q, Non
 def zona_de(texto, buscada=None):
     """La zona que nombra el texto (si nombra una sola); si no, la de la búsqueda."""
     t = (texto or "").lower().replace("ñ", "n").replace("ó", "o").replace("í", "i")
-    vistas = [z for z in ZONAS if z.lower().replace("ñ", "n").replace("ó", "o").replace("í", "i") in t]
+    vistas = [z for z in ZONAS if z.lower().replace("ñ", "n").replace("ó", "o").replace("í", "i") in t
+              or (z == "Viña del Mar" and "renaca" in t)]
     return vistas[0] if len(vistas) == 1 else buscada
 
 
@@ -58,7 +61,7 @@ def con_precios(texto, maximo=4000):
 MAX_TRANSCRIPCIONES = 30
 # La búsqueda de TikTok bloquea a GitHub; los hashtags andan por otro camino
 HASHTAGS = ["viñadelmar", "vinadelmar", "preciosenchile", "chileprecios", "argentinosenchile", "valparaiso",
-            "supermercadochile", "comidachilena", "reñaca", "viñadelmarchile", "concon", "concón"]
+            "supermercadochile", "comidachilena", "reñaca", "viñadelmarchile", "concon", "concón", "conconchile"]
 PALABRAS_PRECIO = ("precio", "$", "luca", "cuesta", "cuánto", "cuanto", "barato", "caro", "gast", "pesos", "súper", "super", "menú", "menu")
 # Con clave gratis de Tavily (1.000 búsquedas por mes, sin tarjeta) si está el secreto; si no, sin clave (se traba seguido)
 TAVILY = ({"Authorization": "Bearer " + os.environ["TAVILY_API_KEY"].strip()} if os.environ.get("TAVILY_API_KEY", "").strip()
