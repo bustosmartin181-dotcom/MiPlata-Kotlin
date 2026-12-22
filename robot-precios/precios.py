@@ -35,7 +35,9 @@ RANGO = {k: (lo, hi) for k, _, _, lo, hi in ITEMS}
 DIAS_MAX = 60
 ZONAS = ["Viña del Mar", "Concón", "Reñaca", "Valparaíso"]
 POR_ZONA = {"afuera", "alojamiento"}   # lo que cambia según dónde te alojes
-MODELOS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"]
+# Primero los que más contestaron (los otros dan "servidor ocupado" seguido)
+MODELOS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.8-flash"]
+GUARDAR_DIAS = 30   # si un día no aparece un precio, se queda el último que se vio (hasta 30 días)
 
 
 def gemini(clave, texto):
@@ -94,8 +96,17 @@ def calcular(por_item, viejos, grupos=None):
         vals = sorted(r["clp"] for r in buenos)
         precio = int(round(statistics.median(vals) / 10) * 10)
         items.append({"clave": k, "nombre": nombre, "grupo": grupo, "precio": precio, "min": vals[0], "max": vals[-1],
-                      "n": len(vals), "antes": viejos.get(k), "fuentes": sorted(buenos, key=lambda r: r["fecha"] or "", reverse=True)[:5]})
+                      "n": len(vals), "antes": viejos.get(k), "visto": datetime.date.today().isoformat(), "fuentes": sorted(buenos, key=lambda r: r["fecha"] or "", reverse=True)[:5]})
     return items
+
+
+def seguir(hoy, ayer):
+    """Suma los de ayer que hoy no aparecieron, si se vieron hace menos de GUARDAR_DIAS."""
+    claves = {i["clave"] for i in hoy}
+    limite = (datetime.date.today() - datetime.timedelta(days=GUARDAR_DIAS)).isoformat()
+    viejos = [i for i in ayer if i.get("clave") not in claves and (i.get("visto") or "") >= limite]
+    orden = [k for k, *_ in ITEMS]
+    return sorted(hoy + viejos, key=lambda i: orden.index(i["clave"]) if i["clave"] in orden else 99)
 
 
 def armar(fuentes, sacados, anterior):
@@ -121,11 +132,12 @@ def armar(fuentes, sacados, anterior):
         if k != "alojamiento_noche": por_item.setdefault(k, []).append(reg)
         if zona: por_zona[zona].setdefault(k, []).append(reg)
     viejos = {x["clave"]: x["precio"] for x in (anterior or {}).get("items", [])}
-    items = [i for i in calcular(por_item, viejos) if i["grupo"] != "alojamiento"]
-    viejas = {z["nombre"]: {x["clave"]: x["precio"] for x in z.get("items", [])} for z in (anterior or {}).get("zonas", [])}
+    items = seguir([i for i in calcular(por_item, viejos) if i["grupo"] != "alojamiento"], (anterior or {}).get("items", []))
+    ayer = {z["nombre"]: z.get("items", []) for z in (anterior or {}).get("zonas", [])}
+    viejas = {n: {x["clave"]: x["precio"] for x in its} for n, its in ayer.items()}
     zonas = []
     for z in ZONAS:
-        its = calcular(por_zona[z], viejas.get(z, {}), POR_ZONA)
+        its = seguir(calcular(por_zona[z], viejas.get(z, {}), POR_ZONA), ayer.get(z, []))
         zonas.append({"nombre": z, "items": its, "n": sum(i["n"] for i in its)})
     return items, zonas, descartados
 

@@ -14,10 +14,10 @@ BUSQUEDAS_TIKTOK = [
 # el súper y la micro sirven para toda la zona (son cadenas o la misma red).
 ZONAS = ["Viña del Mar", "Concón", "Reñaca", "Valparaíso"]
 POR_ZONA = [
-    "precios comida restaurante {z} carta",
-    "menú del día almuerzo precio {z}",
-    "café helado empanada completo precio {z}",
-    "arriendo departamento cabaña por noche {z} enero precio",
+    "carta con precios restaurante {z}",
+    "precio menú del día almuerzo {z}",
+    "cabañas {z} precio por noche",
+    "arriendo diario departamento {z} temporada precio noche",
 ]
 BUSQUEDAS_WEB = [(q.format(z=z), z) for z in ZONAS for q in POR_ZONA] + [(q, None) for q in [
     "precio pasaje micro Viña del Mar", "precio colectivo Viña del Mar Concón",
@@ -36,7 +36,11 @@ def zona_de(texto, buscada=None):
     return vistas[0] if len(vistas) == 1 else buscada
 
 
-RE_PRECIO = re.compile(r"\$\s?\d|\d{1,3}\.\d{3}|\bluca|\bclp\b", re.I)
+RE_PRECIO = re.compile(r"\$\s?\d|\d{1,3}\.\d{3}|\bluca|\bclp\b|\d\s?mil\b", re.I)
+
+
+def tiene_precio(f):
+    return bool(RE_PRECIO.search((f.get("texto") or "") + " " + (f.get("subtitulos") or "")))
 
 
 def con_precios(texto, maximo=4000):
@@ -126,15 +130,19 @@ def web():
     res, errores, vistos = [], [], set()
     for q, z in BUSQUEDAS_WEB:
         try:
-            r = pedir("https://api.tavily.com/search", {"query": q, "max_results": 8, "time_range": "month", "country": "chile", "include_raw_content": "text"},
-                      headers=TAVILY)
+            # Lo de cada zona (cartas, cabañas) cambia poco: se busca en el último año; el súper, en el último mes
+            r = pedir("https://api.tavily.com/search", {"query": q, "max_results": 8, "time_range": "year" if z else "month", "country": "chile",
+                                                        "include_raw_content": "text"}, headers=TAVILY)
+            antes = len(res)
             for x in r.get("results", []):
                 if x.get("url") in vistos: continue
                 vistos.add(x.get("url"))
                 texto = ((x.get("content") or "")[:800] + "\n" + con_precios(x.get("raw_content"))).strip()
                 res.append({"tipo": "web", "zona": zona_de((x.get("title") or "") + " " + texto, z), "url": x.get("url"), "titulo": x.get("title"),
                             "fecha": (x.get("published_date") or "")[:10], "texto": texto, "busqueda": q})
-            print(f"Web '{q}': {len(r.get('results', []))} resultados")
+            nuevos = res[antes:]
+            print(f"Web '{q}': {len(r.get('results', []))} resultados, {sum(tiene_precio(x) for x in nuevos)} con precios")
+            for x in nuevos: print(f"    {'$' if tiene_precio(x) else '-'} {x.get('zona') or ''} {x['url'][:90]}")
         except Exception as e:
             errores.append(f"Web '{q}': {e}"); print(errores[-1])
         time.sleep(2)
@@ -144,7 +152,9 @@ def web():
 if __name__ == "__main__":
     tt, e1 = tiktok() if "--sin-tiktok" not in sys.argv else ([], ["TikTok apagado"])
     wb, e2 = web()
-    salida = {"juntado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "fuentes": tt + wb, "errores": e1 + e2}
+    # A Gemini solo le pasa lo que tiene algún precio escrito o dicho (menos pedidos, menos "servidor ocupado")
+    salida = {"juntado": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "fuentes": [f for f in tt + wb if tiene_precio(f)],
+              "errores": e1 + e2}
     json.dump(salida, open("crudo.json", "w"), ensure_ascii=False, indent=1)
     con_sub = sum(1 for x in tt if x.get("subtitulos"))
-    print(f"\nRESUMEN: {len(tt)} videos de TikTok ({con_sub} con subtítulos), {len(wb)} páginas web, {len(e1 + e2)} errores")
+    print(f"\nRESUMEN: {len(tt)} videos de TikTok ({con_sub} con subtítulos), {len(wb)} páginas web, {len(salida['fuentes'])} con precios, {len(e1 + e2)} errores")
