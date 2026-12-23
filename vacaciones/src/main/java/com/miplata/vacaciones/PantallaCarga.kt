@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -503,12 +504,13 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
     if (grande) s.mapa?.let { mg -> MapaGrande(mg, s.km, s.pos, s.ida, s.consejo?.estacion, { e -> precioCorto(s, e) },
         alTocar = { elegida = it; grande = false }, alCerrar = { grande = false }) }
 
-    if (cargueAbierto) DialogoCargue(s, cargue ?: s.consejo?.estacion, v, alCerrar = { cargueAbierto = false }) { est, litros, lleno, monto, moneda ->
+    if (cargueAbierto) DialogoCargue(s, cargue ?: s.consejo?.estacion, v, alCerrar = { cargueAbierto = false }) { est, litros, lleno, monto, moneda, mariela, vence ->
         val odo = Seguimiento.odo(ctx)
         Tanqueo.sumarCarga(ctx, v, DondeCargo.Carga(odo, litros, lleno))
         Tanqueo.guardarRef(ctx, v, odo, if (lleno) s.tanque else min(s.tanque, (s.litros ?: 0.0) + litros))
         if (monto > 0) alAnotar(Anotado("Nafta" + (est?.let { " · ${it.titulo}" } ?: ""), monto, moneda,
-            aPesosDe(ctx, v).de(monto, moneda), e.hoy, tipo = "nafta", litros = litros))
+            if (mariela) pesosConTarjeta(v, monto, moneda) else aPesosDe(ctx, v).de(monto, moneda), e.hoy, tipo = "nafta", litros = litros,
+            mariela = mariela, vence = if (mariela) vence else ""))
         cargueAbierto = false; reloj++
     }
 }
@@ -574,7 +576,7 @@ private fun Cuadro(arriba: String, grande: String, abajo: String, modifier: Modi
 /** ✓ Ya cargué: cuántos litros, si llenaste, y cuánto pagaste (se anota también en los gastos del viaje). */
 @Composable
 private fun DialogoCargue(s: Situacion, est: Estacion?, v: Vacaciones, alCerrar: () -> Unit,
-                          alGuardar: (Estacion?, Double, Boolean, Double, String) -> Unit) {
+                          alGuardar: (Estacion?, Double, Boolean, Double, String, Boolean, String) -> Unit) {
     val k = LocalColores.current
     val sugeridos = s.consejo?.takeIf { it.estacion == est }?.litros ?: 0.0
     var litros by remember { mutableStateOf(if (sugeridos > 0) textoMonto(sugeridos) else "") }
@@ -582,11 +584,14 @@ private fun DialogoCargue(s: Situacion, est: Estacion?, v: Vacaciones, alCerrar:
     val monedaEst = if (est?.pais == "CL") s.moneda else if (est?.pais == "AR") "ARS" else if (s.km != null && s.mapa != null && s.mapa.kmFrontera > 0 && s.km > s.mapa.kmFrontera) s.moneda else "ARS"
     var moneda by remember { mutableStateOf(monedaEst) }
     var monto by remember { mutableStateOf("") }
+    /* 💳 si en La plata elegiste que el primer tanque va con la tarjeta de Mariela, cerca de casa ya viene marcado */
+    var mariela by remember { mutableStateOf(v.pagaMariela && s.ida && (s.km ?: 0.0) < 40) }
+    var vence by remember { mutableStateOf(com.miplata.kotlin.nucleo.LeDebo.venceDe(com.miplata.kotlin.nucleo.Fechas.hoy())) }
     val l = aNumero(litros)
     val precio = est?.let { s.precioLocal(it) } ?: 0.0
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
         title = { Text("⛽ Ya cargué" + (est?.let { " en ${it.lugar.ifBlank { it.nombre }}" } ?: ""), fontWeight = FontWeight.Bold) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             com.miplata.kotlin.ui.CampoMonto(litros, { litros = it }, "Litros que cargaste", prefijo = "L")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("¿Llenaste el tanque?", Modifier.weight(1f), color = k.texto)
@@ -599,8 +604,9 @@ private fun DialogoCargue(s: Situacion, est: Estacion?, v: Vacaciones, alCerrar:
             com.miplata.kotlin.ui.CampoMonto(monto, { monto = it }, "Pagaste (para anotarlo en los gastos)", prefijo = if (moneda == "ARS") "$" else moneda)
             if (aNumero(monto) <= 0 && l > 0 && precio > 0) Text("Según el precio guardado serían unos " +
                 (if (moneda == "ARS") dinero(l * precio) else montoMoneda(l * precio, moneda)) + ".", fontSize = 12.sp, color = k.suave)
+            QuienPago(mariela, { mariela = it }, vence, { vence = it }, if (moneda == "ARS") aNumero(monto) else pesosConTarjeta(v, aNumero(monto), moneda), moneda)
         } },
-        confirmButton = { TextButton(enabled = l > 0, onClick = { alGuardar(est, l, lleno, aNumero(monto), moneda) }) { Text("Guardar", fontWeight = FontWeight.Bold) } },
+        confirmButton = { TextButton(enabled = l > 0, onClick = { alGuardar(est, l, lleno, aNumero(monto), moneda, mariela, vence) }) { Text("Guardar", fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
 }
 

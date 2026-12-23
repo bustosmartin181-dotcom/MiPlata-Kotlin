@@ -52,7 +52,9 @@ data class Anotado(val n: String, val monto: Double, val moneda: String, val pes
                    /** La parada del plan que cumple ("usp-ida"…), si es una. Monto 0 = "no hizo falta". */
                    val parada: String = "",
                    /** Para compartir el viaje: [id] se pone solo al guardar; [quien] = quién lo anotó. */
-                   val id: String = "", val quien: String = "") {
+                   val id: String = "", val quien: String = "",
+                   /** 💳 Lo pagó Mariela con su tarjeta: no sale de la plata del viaje, se le devuelve el día [vence]. */
+                   val mariela: Boolean = false, val vence: String = "") {
     val tipoReal: String get() = tipo.ifEmpty { com.miplata.kotlin.nucleo.EnElCamino.adivinar(n) }
 
     fun aJson(): JsonObject = JsonObject(mapOf("n" to JsonPrimitive(n), "m" to JsonPrimitive(monto),
@@ -61,16 +63,22 @@ data class Anotado(val n: String, val monto: Double, val moneda: String, val pes
         (if (litros > 0) mapOf("l" to JsonPrimitive(litros)) else emptyMap()) +
         (if (parada.isNotEmpty()) mapOf("pa" to JsonPrimitive(parada)) else emptyMap()) +
         (if (id.isNotEmpty()) mapOf("id" to JsonPrimitive(id)) else emptyMap()) +
-        (if (quien.isNotEmpty()) mapOf("q" to JsonPrimitive(quien)) else emptyMap()))
+        (if (quien.isNotEmpty()) mapOf("q" to JsonPrimitive(quien)) else emptyMap()) +
+        (if (mariela) mapOf("tm" to JsonPrimitive(true)) else emptyMap()) +
+        (if (mariela && vence.isNotEmpty()) mapOf("ve" to JsonPrimitive(vence)) else emptyMap()))
 
     companion object {
         fun desde(a: JsonObject): Anotado {
             fun t(c: String) = (a[c] as? JsonPrimitive)?.contentOrNull ?: ""
             fun n(c: String) = (a[c] as? JsonPrimitive)?.doubleOrNull ?: 0.0
-            return Anotado(t("n"), n("m"), t("mo").ifEmpty { "ARS" }, n("p"), t("f"), t("t"), n("l"), t("pa"), t("id"), t("q"))
+            return Anotado(t("n"), n("m"), t("mo").ifEmpty { "ARS" }, n("p"), t("f"), t("t"), n("l"), t("pa"), t("id"), t("q"),
+                (a["tm"] as? JsonPrimitive)?.booleanOrNull == true, t("ve"))
         }
     }
 }
+
+/** Los que salieron de la plata del viaje (sin los de la tarjeta de Mariela). */
+fun List<Anotado>.delBolsillo(): List<Anotado> = filter { !it.mariela }
 
 /** Los gastos con id (los que no tienen reciben uno, en orden) y con el nombre de quien anotó los nuevos. */
 fun conIdsYQuien(viejos: List<Anotado>, nuevos: List<Anotado>, yo: String): List<Anotado> {
@@ -138,10 +146,22 @@ class Datos(ctx: Context) {
     fun guardarAnotados(destino: String, fechaIda: String, lista: List<Anotado>) {
         val viejos = anotados(destino, fechaIda)
         val s = sincro?.takeIf { it.activo }
-        val nuevos = if (s != null) conIdsYQuien(viejos, lista, s.yo) else lista
+        val nuevos = if (s != null) conIdsYQuien(viejos, lista, s.yo) else {
+            /* 💳 lo de la tarjeta de Mariela siempre lleva id: así Mis cosas sabe cuál es cuál */
+            val ids = com.miplata.kotlin.nucleo.ViajeCompartido.idsEnOrden(lista.size)
+            lista.mapIndexed { i, a -> if (a.mariela && a.id.isEmpty()) a.copy(id = ids[i]) else a }
+        }
         ponerAnotados(destino, fechaIda, nuevos)
         s?.subirGastos(viejos, nuevos)
     }
+    /** 🤝 Lo que hay que devolverle a Mariela, por viaje, para pasárselo a Mis cosas. */
+    fun deudasPorViaje(): Map<String, List<com.miplata.kotlin.nucleo.DeudaMia>> =
+        (crudo["gastado"] as? JsonObject).orEmpty().mapValues { (viaje, l) ->
+            (l as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let { Anotado.desde(it) } }
+                .filter { it.mariela && it.monto > 0 && it.id.isNotEmpty() }
+                .map { a -> com.miplata.kotlin.nucleo.DeudaMia(a.id, viaje, a.n, Math.round(a.pesos).toDouble(), a.fecha,
+                    a.vence.ifEmpty { com.miplata.kotlin.nucleo.LeDebo.venceDe(a.fecha) }) }
+        }
     /** Solo guarda en el teléfono (lo que llega del otro teléfono, o al preparar para compartir). */
     fun ponerAnotados(destino: String, fechaIda: String, lista: List<Anotado>) = cambiar { o ->
         val todos = (o["gastado"] as? JsonObject) ?: JsonObject(emptyMap())

@@ -99,6 +99,10 @@ data class Vacaciones(
     val tarifas: Map<String, Double> = emptyMap(),
     /** La guía Cuidando / Normal / Dándose gustos corregida para este viaje (en [guiaMoneda]). Vacía = la de la app. */
     val guia: List<GuiaGastos.Nivel> = emptyList(), val guiaMoneda: String = "",
+    /** true = el primer tanque (cerca de casa) lo paga Mariela con su tarjeta: no sale de la plata del viaje. */
+    val tanqueMariela: Boolean = false,
+    /** El % de imprevistos que se sacó con la ✕ (para poder volver a ponerlo). Solo cuenta con [imprevistos] en 0. */
+    val impQuitados: Int = 0,
 ) {
     /** La guía de gastos de este viaje: la corregida, o la de la app para esa moneda. */
     val guiaGastos: List<GuiaGastos.Nivel> get() = guia.takeIf { it.isNotEmpty() && guiaMoneda == moneda } ?: GuiaGastos.para(moneda)
@@ -173,7 +177,11 @@ data class Vacaciones(
     /** El litro de allá en pesos (con el 30% si va con tarjeta). 0 = falta el precio o el cambio.
         Con plan de carga se paga con la moneda de allá comprada en efectivo: sin el 30%. */
     val litroAfueraEnPesos: Double get() = (viaje?.precioAfuera ?: 0.0) * (if (planCarga != null) cambio else factorDe(moneda))
-    val naftaAca: Double get() = Math.round(litrosAca * (viaje?.precioLitro ?: 0.0)).toDouble()
+    /** Lo que sale el primer tanque, cerca de casa (0 = no se sabe: hace falta el plan de carga). */
+    val primerTanque: Double get() = if (planCarga == null) 0.0 else EnElCamino.paradas(this).firstOrNull { it.id == EnElCamino.SALIDA }?.monto ?: 0.0
+    val pagaMariela: Boolean get() = tanqueMariela && primerTanque > 0
+    /** La nafta de acá que sale de la plata del viaje (sin el primer tanque, si va con la tarjeta de Mariela). */
+    val naftaAca: Double get() = (Math.round(litrosAca * (viaje?.precioLitro ?: 0.0)).toDouble() - (if (pagaMariela) primerTanque else 0.0)).coerceAtLeast(0.0)
     /** La bencina de allá en pesos. Si falta su precio o el cambio, se calcula con el litro de acá (para no dejarla en cero). */
     val naftaAfuera: Double get() = Math.round(litrosAfuera * (litroAfueraEnPesos.takeIf { it > 0 } ?: viaje?.precioLitro ?: 0.0)).toDouble()
     /** La lista de peajes del camino, si la app la tiene (si no, null y se usan los cargados a mano). */
@@ -233,7 +241,8 @@ data class Vacaciones(
                     val plan = planCarga
                     if (plan != null) {
                         sumar("⛽", "Nafta en Argentina", naftaAca to naftaAca,
-                            "${miles(litrosAca)} L × ${plata(vj.precioLitro, "ARS")}: salís lleno, llenás en ${plan.ultimaEstacion} a la ida y a la vuelta")
+                            "${miles(litrosAca)} L × ${plata(vj.precioLitro, "ARS")}: salís lleno, llenás en ${plan.ultimaEstacion} a la ida y a la vuelta" +
+                                (if (pagaMariela) ". Menos ${plata(primerTanque, "ARS")} del primer tanque: tarjeta de Mariela" else ""))
                         if (plan.litrosAlla > 0) sumar("⛽", "Bencina allá", naftaAfuera to sin.naftaAfuera,
                             "${miles(litrosAfuera)} L que cargás allá × ${plata(vj.precioAfuera, moneda)}, en efectivo")
                     } else {
@@ -298,6 +307,7 @@ data class Vacaciones(
         "mon" to JsonPrimitive(moneda), "cambio" to num(cambio), "dolar" to num(dolar), "tarj" to JsonPrimitive(conTarjeta),
         "aLink" to JsonPrimitive(linkAloj), "aNom" to JsonPrimitive(nombreAloj), "aLat" to num(alojLat), "aLon" to num(alojLon),
         "aBus" to JsonPrimitive(alojBuscado),
+        "tqMa" to JsonPrimitive(tanqueMariela), "impQ" to JsonPrimitive(impQuitados),
         "tp" to JsonObject(tarifas.mapValues { num(it.value) }),
         "gu" to JsonObject(mapOf("m" to JsonPrimitive(guiaMoneda), "n" to JsonArray(guia.map { n -> JsonObject(mapOf(
             "i" to JsonPrimitive(n.icono), "n" to JsonPrimitive(n.nombre), "c" to num(n.comida), "s" to num(n.salidas), "d" to JsonPrimitive(n.detalle))) }))),
@@ -426,6 +436,7 @@ data class Vacaciones(
                 tarifas = (v["tp"] as? JsonObject)?.mapNotNull { (k, x) -> (x as? JsonPrimitive)?.doubleOrNull?.takeIf { it >= 0 }?.let { k to it } }?.toMap().orEmpty(),
                 guia = (v["gu"] as? JsonObject)?.lista("n")?.map { GuiaGastos.Nivel(it["i"].texto() ?: "", it["n"].texto() ?: "", it["c"].num(), it["s"].num(), it["d"].texto() ?: "") }.orEmpty(),
                 guiaMoneda = ((v["gu"] as? JsonObject)?.get("m")).texto() ?: "",
+                tanqueMariela = v["tqMa"].verdadero(), impQuitados = v["impQ"].num().toInt().coerceIn(0, 100),
             )
         }
     }

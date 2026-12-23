@@ -77,6 +77,24 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
         listo = true
     }
 
+    /* 🤝 Lo que pagó Mariela con su tarjeta pasa solo a Mis cosas (al abrir y con cada cambio). Lo manda un solo teléfono: el que arma el plan. */
+    LaunchedEffect(listo, datos.crudo["gastado"]) {
+        if (!listo || datos.sincro?.let { it.activo && !it.armaElPlan } == true) return@LaunchedEffect
+        val p = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
+        val deudas = datos.deudasPorViaje()
+        val firma = JsonObject(deudas.filterValues { it.isNotEmpty() }.mapValues { com.miplata.kotlin.nucleo.LeDebo.aJson(it.value) }).toString()
+        val antes = p.getString("deudas_mandadas", "{}")
+        if (firma == "{}" && antes == "{}") return@LaunchedEffect
+        kotlinx.coroutines.delay(700)
+        val r = withContext(Dispatchers.IO) { PuenteMiPlata.mandarDeudas(ctx, deudas) }
+        if (r == PuenteMiPlata.Envio.LISTO) p.edit().putString("deudas_mandadas", firma).apply()
+        if (firma != antes) when (r) {
+            PuenteMiPlata.Envio.LISTO -> avisar(if (firma == "{}") "✓ Ya no figura la deuda con Mariela en Mis cosas" else "🤝 Actualizado en Mis cosas: lo que le debés a Mariela")
+            PuenteMiPlata.Envio.VIEJA -> avisar("Actualizá Mis cosas y volvé a abrir Mis vacaciones: así te recuerda lo que le debés a Mariela")
+            PuenteMiPlata.Envio.NO_ESTA -> avisar("No encontré Mis cosas en este teléfono: la deuda con Mariela queda anotada solo acá")
+        }
+    }
+
     Scaffold(containerColor = k.fondo, snackbarHost = { SnackbarHost(aviso) }, contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = { BarraDeAbajo(pestana) { pestana = it } }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
@@ -137,6 +155,19 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
     var zonasVuelve by remember { mutableStateOf(Parte.PRECIOS) }
     var abrirProxima by remember { mutableStateOf(false) }
     var anotados by remember(v.destino, v.fechaIda, datos.crudo) { mutableStateOf(datos.anotados(v.destino, v.fechaIda)) }
+    /* 💳 el primer tanque ya anotado manda: si lo pagó Mariela con su tarjeta (o no), el plan queda igual */
+    LaunchedEffect(anotados) {
+        anotados.firstOrNull { it.parada == com.miplata.kotlin.nucleo.EnElCamino.SALIDA && it.monto > 0 }?.let { e.tanqueMariela = it.mariela }
+    }
+    fun elegirTanque(mariela: Boolean) {
+        e.tanqueMariela = mariela
+        if (anotados.any { it.parada == com.miplata.kotlin.nucleo.EnElCamino.SALIDA && it.monto > 0 && it.mariela != mariela }) {
+            datos.guardarAnotados(v.destino, v.fechaIda, anotados.map { a ->
+                if (a.parada != com.miplata.kotlin.nucleo.EnElCamino.SALIDA || a.monto <= 0) a
+                else a.copy(mariela = mariela, vence = if (mariela) com.miplata.kotlin.nucleo.LeDebo.venceDe(a.fecha) else "") })
+            anotados = datos.anotados(v.destino, v.fechaIda)
+        }
+    }
     /* 👫 Viajar de a dos: solo si el viaje está compartido */
     val sincro = datos.sincro?.takeIf { it.activo }
     BackHandler(enabled = parte != Parte.PANEL) { parte = when (parte) { Parte.DONDE -> Parte.PLATA; Parte.ZONAS -> zonasVuelve; else -> Parte.PANEL } }
@@ -159,7 +190,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS })
-                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS })
+                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS }, fondo = datos.fondo.total)
                 Parte.CAMINO -> {
                     val prox = abrirProxima
                     LaunchedEffect(Unit) { abrirProxima = false }
@@ -172,8 +203,8 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                 Parte.CARGA -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = volver)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
-                Parte.PLATA -> PantallaPlata(v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
-                    alDondeCargar = { parte = Parte.DONDE }, precios = precios)
+                Parte.PLATA -> PantallaPlata(e, v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
+                    alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque)
                 Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
                 Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })
                 Parte.DONDE -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },

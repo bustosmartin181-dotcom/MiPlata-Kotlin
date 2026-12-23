@@ -5,6 +5,8 @@ import kotlin.math.min
 /* 🚗 En el camino: durante el viaje, lo que dice el plan (paradas para cargar nafta, peajes) contra lo que pasó de verdad.
    Todo sale de lo que ya está guardado en el viaje: anda sin internet. */
 object EnElCamino {
+    /** La parada del primer tanque, cerca de casa. */
+    const val SALIDA = "salida"
 
     /** Los tipos de gasto que se anotan en el camino. [clave] es lo que se guarda. */
     enum class Tipo(val clave: String, val icono: String, val nombre: String) {
@@ -40,7 +42,7 @@ object EnElCamino {
             val llano = (vj.kmAr - min(PlanCarga.KM_ULTIMA_AR, vj.kmAr)) / vj.kmPorLitro
             val uspVuelta = (plan.desdeUltima - plan.litrosAlla).coerceAtLeast(0.0)
             val salida = (plan.litrosAca - llano - (if (vj.idaYVuelta) uspVuelta else 0.0)).coerceAtLeast(0.0)
-            r += Parada("salida", Tipo.NAFTA, "Salir con el tanque lleno", "en $desde, lo que le falte", Math.round(salida * pl).toDouble(), "ARS", salida)
+            r += Parada(SALIDA, Tipo.NAFTA, "Salir con el tanque lleno", "en $desde, lo que le falte", Math.round(salida * pl).toDouble(), "ARS", salida)
             r += Parada("usp-ida", Tipo.NAFTA, "Llenar en $usp", "es la última estación antes de la frontera", Math.round(llano * pl).toDouble(), "ARS", llano)
             lista.filter { it.vaDeIda }.forEachIndexed { i, p -> r += peaje(p, i, false) }
             if (plan.litrosAlla > 0) r += Parada("alla", Tipo.NAFTA, "Cargar bencina allá", "antes de volver, en efectivo",
@@ -52,7 +54,7 @@ object EnElCamino {
             }
         } else {
             val litros = v.litrosAca
-            r += Parada("salida", Tipo.NAFTA, "Salir con el tanque lleno", "en $desde", Math.round(litros * pl).toDouble(), "ARS", litros)
+            r += Parada(SALIDA, Tipo.NAFTA, "Salir con el tanque lleno", "en $desde", Math.round(litros * pl).toDouble(), "ARS", litros)
             lista.filter { it.vaDeIda }.forEachIndexed { i, p -> r += peaje(p, i, false) }
             if (vj.idaYVuelta) lista.filter { it.vaDeVuelta }.reversed().forEachIndexed { i, p -> r += peaje(p, i, true) }
         }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -127,6 +128,7 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
                 Fila("${t.icono} ${a.n}", if (a.monto > 0) montoMoneda(a.monto, a.moneda) else "no hizo falta",
                     listOfNotNull(Fechas.diaYMes(a.fecha), a.litros.takeIf { it > 0 }?.let { "${litrosTxt(it)} L" },
                         if (a.moneda != "ARS" && a.monto > 0) "≈ ${dinero(a.pesos)}" else null,
+                        if (a.mariela) "💳 $TARJETA_MARIELA" else null,
                         /* 👫 si viajan de a dos: si ya le llegó al otro */
                         sincro?.let { s -> if (a.id in s.pendientes) "⏳ esperando señal" else "✓ compartido" }).joinToString(" · "),
                     linea = i > 0, izquierda = caritaDe(a.quien, sincro)) { editando = Edicion(t, paradas.firstOrNull { it.id == a.parada }, i) }
@@ -152,7 +154,9 @@ private fun sugerido(v: Vacaciones, ctx: android.content.Context): Map<String, D
     return buildMap {
         put("ARS", Math.ceil(e.pesos / 1000.0) * 1000.0)
         if (v.moneda != "ARS") put(v.moneda, e.alla)
-        e.dolares?.let { put("USD", Math.ceil(it / 10.0) * 10.0) }
+        val banco = dolarBanco(ctx, v)
+        val libres = if (banco > 0) Math.floor(com.miplata.kotlin.nucleo.PlataLibre.calcular(v, 0.0).libre / banco) else 0.0
+        e.dolares?.let { put("USD", Math.ceil((it + libres) / 10.0) * 10.0) }
     }
 }
 
@@ -224,7 +228,7 @@ private fun FilaParada(p: Parada, hecha: Anotado?, esProxima: Boolean, aPesos: A
                     hecha == null -> planTxt(p, aPesos)
                     hecha.monto <= 0 -> "no hizo falta"
                     else -> listOfNotNull(Fechas.diaYMes(hecha.fecha), hecha.litros.takeIf { it > 0 }?.let { "${litrosTxt(it)} L" },
-                        "plan ${montoMoneda(p.monto, p.moneda)}".takeIf { p.monto > 0 }).joinToString(" · ")
+                        "plan ${montoMoneda(p.monto, p.moneda)}".takeIf { p.monto > 0 }, if (hecha.mariela) "💳 $TARJETA_MARIELA" else null).joinToString(" · ")
                 }, fontSize = 12.sp, color = k.suave, lineHeight = 15.sp)
             }
             Spacer(Modifier.width(8.dp))
@@ -246,13 +250,13 @@ private fun TarjetaBolsillo(v: Vacaciones, monedas: List<String>, b: Bolsillo, a
     val k = LocalColores.current
     Caja {
         Etiqueta("👛 Plata en el bolsillo", ayuda = "Es el efectivo que les tendría que quedar de cada moneda:\n\n" +
-            "con lo que salieron (lo cargás en \"Con cuánto salimos\")\n+ lo que recibieron al cambiar plata\n− lo que dieron al cambiar\n− todo lo que anotaron en esa moneda.\n\n" +
+            "con lo que salieron (lo cargás en \"Con cuánto salimos\")\n+ lo que recibieron al cambiar plata\n− lo que dieron al cambiar\n− todo lo que anotaron en esa moneda (menos lo de la tarjeta de Mariela).\n\n" +
             "Si no coincide con lo que tienen en la billetera, seguramente falta anotar algún gasto.")
         if (b.inicio.isEmpty()) {
             Text("Cargá con cuánta plata en efectivo salen de cada moneda y te voy diciendo cuánto les queda.", fontSize = 13.sp, color = k.suave)
             BotonFuerte("💵 Con cuánto salimos") { alSalgo() }
         } else {
-            val queda = EnElCamino.bolsillo(b.inicio, anotados.filter { it.monto > 0 }.map { it.moneda to it.monto }, b.cambios)
+            val queda = EnElCamino.bolsillo(b.inicio, anotados.delBolsillo().filter { it.monto > 0 }.map { it.moneda to it.monto }, b.cambios)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 monedas.filter { (queda[it] ?: 0.0) != 0.0 || it in b.inicio }.forEach { m ->
                     val n = queda[m] ?: 0.0
@@ -279,15 +283,17 @@ private fun TarjetaBolsillo(v: Vacaciones, monedas: List<String>, b: Bolsillo, a
 @Composable
 private fun PlanContraReal(v: Vacaciones, anotados: List<Anotado>) {
     val k = LocalColores.current
-    val reales = anotados.filter { it.monto > 0 }.map { it.tipoReal to it.pesos }
+    val reales = anotados.delBolsillo().filter { it.monto > 0 }.map { it.tipoReal to it.pesos }
     val rubros = remember(v, anotados) { EnElCamino.comparar(v, reales) }
     if (rubros.isEmpty()) return
+    val conMariela = anotados.filter { it.mariela }.sumOf { it.pesos }
     val totalPlan = v.copy(conTarjeta = false).total
     val gastado = reales.sumOf { it.second }
     Caja {
         Etiqueta("📊 Plan vs. real", ayuda = "El plan es lo que calculó la app pagando todo en efectivo.\n\n" +
             "Lo real es lo que fuiste anotando, pasado a pesos: los pesos chilenos al precio de la casa de cambio de acá y los dólares al oficial.\n\n" +
-            "El súper se cuenta junto con la comida. El total del plan incluye los imprevistos.")
+            "El súper se cuenta junto con la comida. Lo que paga Mariela con su tarjeta no se cuenta acá." +
+            (if (v.imprevistos > 0) " El total del plan incluye los imprevistos." else ""))
         rubros.forEachIndexed { i, r ->
             Column(Modifier.padding(vertical = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -315,6 +321,7 @@ private fun PlanContraReal(v: Vacaciones, anotados: List<Anotado>) {
             }
             Text(dinero(gastado), fontWeight = FontWeight.Black, fontSize = 22.sp, color = if (gastado > totalPlan) k.rojo else k.bien)
         }
+        if (conMariela > 0) Fila("💳 Con la tarjeta de Mariela", dinero(conMariela), "aparte: se lo devolvés cuando llega el resumen", linea = false)
     }
 }
 
@@ -332,18 +339,22 @@ private fun DialogoReal(ed: Edicion, a: Anotado?, v: Vacaciones, monedas: List<S
     var mon by remember { mutableStateOf(a?.moneda ?: p?.moneda ?: if (tipo == Tipo.NAFTA) "ARS" else v.moneda) }
     var camara by remember { mutableStateOf(false) }
     val monto = aNumero(m)
-    val pesos = aPesos.de(monto, mon)
+    var mariela by remember { mutableStateOf(a?.mariela ?: (p?.id == EnElCamino.SALIDA && v.tanqueMariela)) }
+    var vence by remember { mutableStateOf(a?.vence?.ifEmpty { null } ?: com.miplata.kotlin.nucleo.LeDebo.venceDe(a?.fecha ?: hoy)) }
+    fun enPesos(x: Double) = if (mariela) pesosConTarjeta(v, x, mon) else aPesos.de(x, mon)
+    val pesos = enPesos(monto)
     val esNafta = tipoElegido == Tipo.NAFTA
 
     fun guardar(montoFinal: Double) {
         val nombre = n.trim().ifBlank { p?.titulo ?: tipoElegido.nombre }
-        alGuardar(Anotado(nombre, montoFinal, mon, aPesos.de(montoFinal, mon), a?.fecha ?: hoy, tipoElegido.clave,
-            if (esNafta) aNumero(litros) else 0.0, p?.id ?: a?.parada ?: "", a?.id ?: "", a?.quien ?: ""))
+        alGuardar(Anotado(nombre, montoFinal, mon, enPesos(montoFinal), a?.fecha ?: hoy, tipoElegido.clave,
+            if (esNafta) aNumero(litros) else 0.0, p?.id ?: a?.parada ?: "", a?.id ?: "", a?.quien ?: "",
+            mariela && montoFinal > 0, if (mariela && montoFinal > 0) vence else ""))
     }
 
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
         title = { Text("${tipoElegido.icono} ${p?.titulo ?: if (a != null) "Lo anotado" else tipoElegido.nombre}", fontWeight = FontWeight.Bold) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (p != null && p.monto > 0) Text("📋 " + planTxt(p, aPesos).replaceFirstChar { it.uppercase() }, fontSize = 13.5.sp, color = k.texto,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(k.campo).padding(10.dp))
             if (p == null && a != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScrollSeguro()) {
@@ -360,8 +371,9 @@ private fun DialogoReal(ed: Edicion, a: Anotado?, v: Vacaciones, monedas: List<S
                 if (mon != "ARS") Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(k.campo).clickable { camara = true },
                     contentAlignment = Alignment.Center) { Text("📷", fontSize = 22.sp) }
             }
-            if (mon != "ARS" && monto > 0) Text(if (pesos > 0) "≈ ${dinero(pesos)} en efectivo" else "Falta la cotización: lo anoto sin pasarlo a pesos.",
+            if (mon != "ARS" && monto > 0) Text(if (pesos > 0) "≈ ${dinero(pesos)} " + (if (mariela) "con la tarjeta (+30%)" else "en efectivo") else "Falta la cotización: lo anoto sin pasarlo a pesos.",
                 fontSize = 12.5.sp, color = k.suave)
+            QuienPago(mariela, { mariela = it }, vence, { vence = it }, pesos, mon)
             /* cómo te fue contra el plan */
             if (p != null && p.monto > 0 && monto > 0) {
                 val plan = aPesos.de(p.monto, p.moneda)

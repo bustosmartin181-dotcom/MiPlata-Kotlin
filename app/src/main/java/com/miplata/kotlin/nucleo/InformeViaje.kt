@@ -88,7 +88,7 @@ object InformeViaje {
             val plan = v.planCarga
             if (plan != null) {
                 appendLine("🇦🇷 Salís con el tanque lleno (${litros(plan.tanque)} L) y llenás en ${plan.ultimaEstacion} a la ida y a la vuelta: " +
-                    "${litros(v.litrosAca)} L × ${pesos(vj.precioLitro)} = ${pesos(v.naftaAca)}")
+                    "${litros(v.litrosAca)} L × ${pesos(vj.precioLitro)}" + (if (v.pagaMariela) " − ${pesos(v.primerTanque)} del primer tanque (tarjeta de Mariela)" else "") + " = ${pesos(v.naftaAca)}")
                 appendLine("$bandera Desde ${plan.ultimaEstacion}, ir, pasear (~${miles(plan.kmPaseo)} km) y volver gasta unos ${litros(plan.desdeUltima)} L.")
                 if (plan.alcanza) appendLine("✅ Con el tanque lleno en ${plan.ultimaEstacion} alcanza: no hace falta cargar allá.")
                 else appendLine("⛽ Cargá ${litros(plan.litrosAlla)} L allá antes de volver (en Los Andes): " +

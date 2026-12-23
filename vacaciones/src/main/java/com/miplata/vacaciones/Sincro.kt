@@ -324,7 +324,7 @@ class Sincro private constructor(private val ctx: Context) {
         val aPesos by lazy { aPesosDe(ctx, v) }
         val lista = registros(s).map { (id, o) -> Anotado.desde(o).copy(id = id) }.sortedBy { it.id }
             /* lo anotado en la página web sin cotización: se pasa a pesos acá, con las cotizaciones de este teléfono */
-            .map { a -> if (a.pesos <= 0 && a.monto > 0 && a.moneda != "ARS") a.copy(pesos = aPesos.de(a.monto, a.moneda)) else a }
+            .map { a -> if (a.pesos <= 0 && a.monto > 0 && a.moneda != "ARS") a.copy(pesos = if (a.mariela) pesosConTarjeta(v, a.monto, a.moneda) else aPesos.de(a.monto, a.moneda)) else a }
         if (lista != datos.anotados(v.destino, v.fechaIda)) { datos.ponerAnotados(v.destino, v.fechaIda, lista); huboCambio() }
     }
 

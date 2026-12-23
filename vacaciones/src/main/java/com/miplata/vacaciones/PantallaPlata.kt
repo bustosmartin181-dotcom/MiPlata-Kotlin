@@ -39,8 +39,9 @@ import com.miplata.kotlin.ui.textoMonto
 private val COLORES_APORTE = listOf(Color(0xFFFF7A59), Color(0xFFA66BFF), Color(0xFF3B82F6), Color(0xFF10B981), Color(0xFFF59E0B))
 
 @Composable
-fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, alCambiar: (Fondo) -> Unit, alVolver: () -> Unit,
-                  alDondeCargar: (() -> Unit)? = null, precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null) {
+fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, alCambiar: (Fondo) -> Unit, alVolver: () -> Unit,
+                  alDondeCargar: (() -> Unit)? = null, precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null,
+                  alTanque: (Boolean) -> Unit = { e.tanqueMariela = it }) {
     val k = LocalColores.current
     var detalle by remember { mutableStateOf<Vacaciones.Parte?>(null) }   // 🔍 la ventanita de Comida o Salidas
     var editando by remember { mutableStateOf<Int?>(null) }   // índice del aporte; -1 = uno nuevo
@@ -49,16 +50,19 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
     Cabecera("La plata", "¿alcanza para todo?", alVolver)
     val ctxS = androidx.compose.ui.platform.LocalContext.current
     var alojEnAlla by remember { mutableStateOf(alojEnAllaGuardado(ctxS)) }
-    val salir = remember(v, alojEnAlla) {
-        SalirCon.calcular(v, alojEnAlla, porDolarAlla(ctxS, v.moneda, cotizacionesGuardadas(ctxS)), pesosAca(ctxS, v.moneda)) }
+    var banco by remember { mutableStateOf(dolarBanco(ctxS, v)) }
+    val libre = remember(v, fondo.total) { com.miplata.kotlin.nucleo.PlataLibre.calcular(v, fondo.total) }
+    val salir = remember(v, alojEnAlla, libre, banco) {
+        SalirCon.calcular(v, alojEnAlla, porDolarAlla(ctxS, v.moneda, cotizacionesGuardadas(ctxS)), pesosAca(ctxS, v.moneda))?.conLibre(libre.libre, banco) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TarjetaDisponible(libre, v, corta = false)
+        TarjetaPrimerTanque(v, e.tanqueMariela, alTanque)
         if (salir != null && salir.allaTotal + (salir.alojDolares ?: 0.0) > 0) {
-            var banco by remember { mutableStateOf(dolarBanco(ctxS, v)) }
             SalirConCaja(salir, Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }, banco,
-                Ruta.corto(v.destino).substringBefore(',').ifBlank { "destino" })
+                Ruta.corto(v.destino).substringBefore(',').ifBlank { "destino" }, conImprevistos = v.imprevistos > 0)
             AlojamientoEnQue(salir, v) { alojEnAlla = it; guardarAlojEnAlla(ctxS, it) }
             if (!salir.alojEnAlla && salir.dolaresTotal > 0.5) DolarDelBanco(banco) { banco = it; guardarDolarBanco(ctxS, it) }
-            TambienLlevas(salir)
+            TambienLlevas(salir, v.imprevistos > 0)
         }
         Caja(fondo = Brush.linearGradient(listOf((if (sobra >= 0) k.bien else k.naranja).copy(alpha = if (k.oscuro) 0.22f else 0.16f), k.tarjeta, k.tarjeta))) {
             Etiqueta("Fondo del viaje")
@@ -122,8 +126,10 @@ fun PantallaPlata(v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, 
                 Fila("${p.icono} ${p.nombre}" + (if (tocar != null) "  ›" else ""), ar(p.pesos),
                     if (esNafta && tocar != null) "📍 tocá para ver dónde cargar" + textoDetalle.takeIf { it.isNotBlank() && it.length < 50 }?.let { " · $it" }.orEmpty()
                     else if (conDetalle) textoDetalle.takeIf { it.length < 90 }.orEmpty().let { if (it.isBlank()) "🔍 tocá para ver en qué" else "$it\n🔍 tocá para ver en qué" }
-                    else textoDetalle.takeIf { it.length < 80 }, montoAbajo = alla(p.pesos), alTocar = tocar)
+                    else textoDetalle.takeIf { it.length < 80 }, montoAbajo = alla(p.pesos),
+                    alQuitar = if (p.icono == "🧯") ({ e.sacarImprevistos() }) else null, alTocar = tocar)
             }
+            VolverImprevistos(e)
             detalle?.let { d ->
                 if (d.nombre == "Comida") DetalleComida(v, d.pesos, precios) { detalle = null }
                 else DetalleSalidas(v, d.pesos, precios) { detalle = null }
@@ -205,10 +211,10 @@ fun guardarDolarBanco(ctx: android.content.Context, n: Double) =
 /** La tarjeta grande. Con el alojamiento en dólares: arriba los dólares del banco y abajo los de allá solo para la ruta.
     Con el alojamiento en la moneda de allá: cuánta comprar acá y los dos sobres (como antes). */
 @Composable
-fun SalirConCaja(s: SalirCon.Resultado, desde: String, banco: Double = 0.0, destino: String = "destino") {
+fun SalirConCaja(s: SalirCon.Resultado, desde: String, banco: Double = 0.0, destino: String = "destino", conImprevistos: Boolean = true) {
     val blanco = Color.White
     val mo = Divisas.moneda(s.alla)
-    if (!s.alojEnAlla && s.dolaresTotal > 0.5) { SalirConDolares(s, desde, banco, destino); return }
+    if (!s.alojEnAlla && s.dolaresTotal > 0.5) { SalirConDolares(s, desde, banco, destino, conImprevistos); return }
     Caja(fondo = ATARDECER, relleno = 16.dp) {
         Text("💵 SALÍ DE ${desde.uppercase()} CON", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = blanco.copy(alpha = 0.9f))
         Text(montoMoneda(s.allaTotal, s.alla), fontSize = 30.sp, fontWeight = FontWeight.Black, color = blanco)
@@ -227,7 +233,7 @@ fun SalirConCaja(s: SalirCon.Resultado, desde: String, banco: Double = 0.0, dest
 }
 
 @Composable
-private fun SalirConDolares(s: SalirCon.Resultado, desde: String, banco: Double, destino: String) {
+private fun SalirConDolares(s: SalirCon.Resultado, desde: String, banco: Double, destino: String, conImprevistos: Boolean) {
     val blanco = Color.White
     @Composable fun Bloque(contenido: @Composable ColumnScope.() -> Unit) =
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(blanco.copy(alpha = 0.18f)).padding(horizontal = 14.dp, vertical = 12.dp),
@@ -243,7 +249,8 @@ private fun SalirConDolares(s: SalirCon.Resultado, desde: String, banco: Double,
             if (banco > 0) Text("comprados en tu banco a ${dinero(banco)} → ${dinero(Math.ceil(s.dolaresTotal) * banco)}",
                 fontSize = 13.sp, color = blanco, fontWeight = FontWeight.SemiBold)
             Text(listOfNotNull(s.alojDolares?.let { "alojamiento ${dolaresTxt(it)}" },
-                s.dolaresResto?.takeIf { it > 0.5 }?.let { "comida, salidas e imprevistos ${dolaresTxt(it)}" }).joinToString(" + ") +
+                s.dolaresResto?.takeIf { it > 0.5 }?.let { (if (conImprevistos) "comida, salidas e imprevistos " else "comida y salidas ") + dolaresTxt(it) },
+                s.dolaresLibres.takeIf { it >= 1 }?.let { "libre ${dolaresTxt(it)}" }).joinToString(" + ") +
                 " · los cambiás en $destino", fontSize = 12.5.sp, color = blanco.copy(alpha = 0.95f), lineHeight = 16.sp)
         }
         if (s.allaTotal > 0) Bloque {
@@ -342,11 +349,12 @@ private fun AlojamientoEnQue(s: SalirCon.Resultado, v: Vacaciones, alCambiar: (B
 
 /** Lo demás que llevás: dólares para comer y pasear, y los pesos de cada tramo. */
 @Composable
-private fun TambienLlevas(s: SalirCon.Resultado) {
+private fun TambienLlevas(s: SalirCon.Resultado, conImprevistos: Boolean) {
     Caja {
         Etiqueta("También llevás")
         val filas = buildList {
-            if (s.alojEnAlla) s.dolaresResto?.takeIf { it > 0.5 }?.let { add(Triple("🇺🇸 Dólares para lo demás", "comida, salidas e imprevistos · los cambiás allá", dolaresTxt(it))) }
+            if (s.alojEnAlla) s.dolaresResto?.takeIf { it > 0.5 }?.let { add(Triple("🇺🇸 Dólares para lo demás", if (conImprevistos) "comida, salidas e imprevistos · los cambiás allá" else "comida y salidas · los cambiás allá", dolaresTxt(it))) }
+            if (s.alojEnAlla && s.dolaresLibres >= 1) add(Triple("🎉 Dólares libres", "para gastar allá en lo que quieran", dolaresTxt(s.dolaresLibres)))
             if (s.pesosIda > 0) add(Triple("🇦🇷 Pesos para la ida", "nafta y peajes de Argentina", dinero(s.pesosIda)))
             if (s.idaYVuelta && s.pesosVuelta > 0) add(Triple("🇦🇷 Pesos para la vuelta", "llenar en Uspallata y reponer al llegar", dinero(s.pesosVuelta)))
         }

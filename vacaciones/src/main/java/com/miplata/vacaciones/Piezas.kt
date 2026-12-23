@@ -92,7 +92,9 @@ fun VentanaAyuda(titulo: String, texto: String, alCerrar: () -> Unit) {
 fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Color = LocalColores.current.texto,
          grande: Boolean = false, linea: Boolean = true, izquierda: (@Composable () -> Unit)? = null,
          /** Un renglón chiquito debajo del monto (ej. lo mismo en pesos chilenos). */
-         montoAbajo: String? = null, alTocar: (() -> Unit)? = null) {
+         montoAbajo: String? = null,
+         /** Con esto, el renglón lleva una ✕ al final para sacarlo. */
+         alQuitar: (() -> Unit)? = null, alTocar: (() -> Unit)? = null) {
     val k = LocalColores.current
     Column {
         Row(Modifier.fillMaxWidth().then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier).padding(vertical = 7.dp),
@@ -107,6 +109,11 @@ fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Col
             else Column(horizontalAlignment = Alignment.End) {
                 Text(monto, fontSize = if (grande) 18.sp else 15.5.sp, fontWeight = FontWeight.Bold, color = colorMonto)
                 Text(montoAbajo, fontSize = if (grande) 13.5.sp else 12.5.sp, color = k.suave, fontWeight = FontWeight.SemiBold)
+            }
+            if (alQuitar != null) {
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(k.campo).clickable(onClick = alQuitar),
+                    contentAlignment = Alignment.Center) { Text("✕", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = k.suave) }
             }
         }
         if (linea) Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
@@ -221,7 +228,7 @@ fun Mosaico(icono: String, colorIcono: Color, titulo: String, monto: String, det
 
 /** Una opción para elegir entre varias (la guía de gastos, Claro/Oscuro/Auto…). */
 @Composable
-fun Opcion(icono: String, nombre: String, detalle: String?, elegida: Boolean, modifier: Modifier = Modifier, alTocar: () -> Unit) {
+fun Opcion(icono: String, nombre: String, detalle: String?, elegida: Boolean, modifier: Modifier = Modifier, renglones: Int = 1, alTocar: () -> Unit) {
     val k = LocalColores.current
     val forma = RoundedCornerShape(16.dp)
     Column(modifier.clip(forma)
@@ -230,7 +237,7 @@ fun Opcion(icono: String, nombre: String, detalle: String?, elegida: Boolean, mo
         .clickable(onClick = alTocar).padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (icono.isNotBlank()) Text(icono, fontSize = 22.sp)
-        Text(nombre, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = k.texto, maxLines = 1)
+        Text(nombre, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = k.texto, maxLines = renglones, textAlign = TextAlign.Center)
         detalle?.let { Text(it, fontSize = 11.5.sp, color = k.suave, textAlign = TextAlign.Center, lineHeight = 14.sp) }
     }
 }
