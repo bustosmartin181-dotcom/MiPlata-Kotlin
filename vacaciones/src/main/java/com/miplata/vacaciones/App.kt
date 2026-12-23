@@ -168,6 +168,26 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
             anotados = datos.anotados(v.destino, v.fechaIda)
         }
     }
+    /* ✅ el alojamiento está pagado si está anotado su pago (Mariela también lo ve en Gastos) */
+    LaunchedEffect(anotados) { e.alojPagado = anotados.any { it.esAlojamiento && it.monto > 0 } }
+    fun pagarAlojamiento(pagado: Boolean) {
+        val sin = anotados.filter { !it.esAlojamiento }
+        val mon = e.alojMon
+        val precio = com.miplata.kotlin.nucleo.LoQueQueda.precioDeCompra(mon, datos.bolsillo(v.destino, v.fechaIda).cambios, 0.0).takeIf { it > 0 }
+            ?: if (mon == "USD") dolarBanco(ctx, v) else v.copy(conTarjeta = false).factorDe(mon)
+        datos.guardarAnotados(v.destino, v.fechaIda, if (!pagado) sin else sin + Anotado("Alojamiento", v.alojTotal, mon,
+            v.alojTotal * precio, e.hoy, com.miplata.kotlin.nucleo.EnElCamino.Tipo.OTRO.clave, parada = com.miplata.kotlin.nucleo.EnElCamino.ALOJAMIENTO))
+        anotados = datos.anotados(v.destino, v.fechaIda)
+        avisar(if (pagado) "✓ Alojamiento pagado: ya no lo cuento en la plata para llevar" else "El alojamiento vuelve a contar en la plata para llevar")
+    }
+    /* 📅 si cambian la fecha de salida, lo anotado y el bolsillo van con el viaje (salvo que otro viaje guardado use la fecha vieja) */
+    var fechaDeLoAnotado by remember { mutableStateOf(v.destino to v.fechaIda) }
+    LaunchedEffect(v.destino, v.fechaIda) {
+        val (destinoAntes, fechaAntes) = fechaDeLoAnotado
+        if (destinoAntes == v.destino && fechaAntes != v.fechaIda && e.otrosViajes.none { it.destino == v.destino && it.fechaIda == fechaAntes })
+            datos.mudarFecha(v.destino, fechaAntes, v.fechaIda)
+        fechaDeLoAnotado = v.destino to v.fechaIda
+    }
     /* 👫 Viajar de a dos: solo si el viaje está compartido */
     val sincro = datos.sincro?.takeIf { it.activo }
     BackHandler(enabled = parte != Parte.PANEL) { parte = when (parte) { Parte.DONDE -> Parte.PLATA; Parte.ZONAS -> zonasVuelve; else -> Parte.PANEL } }
@@ -189,7 +209,8 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                     lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = datos.bolsillo(v.destino, v.fechaIda).conFondo(datos.fondo.total))
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
-                Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS })
+                Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS },
+                    pagado = anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }, alPagar = ::pagarAlojamiento)
                 Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS }, fondo = datos.fondo.total)
                 Parte.CAMINO -> {
                     val prox = abrirProxima

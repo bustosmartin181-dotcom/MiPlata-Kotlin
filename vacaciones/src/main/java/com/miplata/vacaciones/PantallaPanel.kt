@@ -80,7 +80,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     val ctxQ = androidx.compose.ui.platform.LocalContext.current
     val queda = remember(bolsillo, anotados, v.moneda) {
         val c = cuentasEfectivo(ctxQ, v.moneda.ifBlank { "ARS" })
-        com.miplata.kotlin.nucleo.LoQueQueda.calcular(bolsillo.inicio, anotados.delBolsillo().filter { it.monto > 0 }.map { it.moneda to it.monto }, bolsillo.cambios,
+        com.miplata.kotlin.nucleo.LoQueQueda.calcular(bolsillo.inicio, anotados.salioDe(bolsillo), bolsillo.cambios,
             c.dolar, if (v.moneda != "USD" && v.moneda != "ARS" && c.pesosAca > 0) mapOf(v.moneda to c.pesosAca) else emptyMap())
     }
     /* 👫 la página de Mariela muestra este mismo resumen (cambia solo si cambia la zona, el nivel, el alojamiento…) */
@@ -111,7 +111,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                     put("s", P(pj.sentido.name)); put("sp", P(pj.sinPrecio)) } }))
             v.planCarga?.let { pl -> put("plan", kotlinx.serialization.json.buildJsonObject { put("aca", P(Math.round(pl.litrosAca))); put("alla", P(Math.round(pl.litrosAlla)))
                 put("ultima", P(pl.ultimaEstacion)); put("tanque", P(pl.tanque)) }) }
-            put("alojLink", P(e.linkAloj)); put("alojLat", P(v.alojLat)); put("alojLon", P(v.alojLon))
+            put("alojPag", P(v.alojPagado)); put("alojDir", P(v.alojDir)); put("alojLink", P(e.linkAloj)); put("alojLat", P(v.alojLat)); put("alojLon", P(v.alojLon))
             v.rubros.firstOrNull { it.n.trim().startsWith("Alojamiento", true) }?.let { r ->
                 put("alojNoche", P(r.monto)); put("alojMon", P(r.moneda.ifEmpty { if (r.extranjera) v.moneda else "ARS" })) }
             put("mon", P(v.moneda))
@@ -168,9 +168,9 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                         "pasajes en avión", Modifier.weight(1f).fillMaxHeight(), colorMonto = if (aNumero(e.pasajes) > 0) k.texto else faltaColor) { ir(Parte.RUTA) }
                     val nombreAloj = LinkAlojamiento.partes(e.nombreAloj).first.ifBlank { if (e.linkAloj.isNotBlank()) "En ${LinkAlojamiento.sitio(e.linkAloj).nombre}" else "" }
                     Mosaico("🏠", Color(0xFFF59E0B), "Alojamiento", if (alojT > 0) dinero(alojT) else "Falta",
-                        listOf(nombreAloj.ifBlank { "Pegá el link o una captura" }, "${e.dias} n").joinToString(" · "),
+                        listOfNotNull("✓ pagado".takeIf { v.alojPagado }, nombreAloj.ifBlank { if (v.alojPagado) null else "Pegá el link o una captura" }, "${e.dias} n").joinToString(" · "),
                         Modifier.weight(1f).fillMaxHeight(), colorMonto = if (alojT > 0) k.texto else faltaColor,
-                        listo = e.linkAloj.isNotBlank() && alojT > 0) { ir(Parte.ALOJAMIENTO) }
+                        listo = (e.linkAloj.isNotBlank() || v.alojPagado) && alojT > 0) { ir(Parte.ALOJAMIENTO) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
                     Mosaico("🧾", Color(0xFFD946EF), "Gastos allá", if (gastosT > 0) dinero(gastosT) else "Elegí",

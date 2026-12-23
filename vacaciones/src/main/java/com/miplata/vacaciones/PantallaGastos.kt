@@ -98,7 +98,8 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
                     izquierda = caritaDe(a.quien, sincro)) { anotando = i }
             }
             if (anotados.isNotEmpty()) {
-                val gastado = anotados.delBolsillo().sumOf { it.pesos }
+                val gastado = anotados.delBolsillo().filter { !it.esAlojamiento }.sumOf { it.pesos }
+                anotados.firstOrNull { it.esAlojamiento }?.let { Fila("🏡 Alojamiento pagado", dinero(it.pesos), "va aparte: no cuenta en los gastos de allá") }
                 val conMariela = anotados.filter { it.mariela }.sumOf { it.pesos }
                 if (conMariela > 0) Fila("💳 Con la tarjeta de Mariela", dinero(conMariela), "no sale de la plata del viaje: se lo devolvés después")
                 val previsto = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) } + libre.libre

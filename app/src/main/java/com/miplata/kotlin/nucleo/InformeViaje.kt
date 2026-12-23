@@ -21,7 +21,8 @@ object InformeViaje {
         val partes = v.desglose()
         /* con plan de carga, la bencina y los peajes se pagan en efectivo (pesos y la moneda de allá comprada acá): no van en dólares */
         val enEfectivo = if (v.planCarga != null) setOf("Bencina allá", "Peajes") else emptySet()
-        val aca = partes.filter { it.nombre == "Nafta en Argentina" || it.nombre == "Nafta" || it.nombre == "Noches en el camino" || it.nombre in enEfectivo }
+        val aca = partes.filter { it.nombre == "Nafta en Argentina" || it.nombre == "Nafta" || it.nombre == "Noches en el camino" || it.nombre in enEfectivo ||
+            (v.alojPagado && it.nombre == "Alojamiento") }
             .sumOf { it.sinTarjeta }
         return (v.copy(conTarjeta = false).total - aca).coerceAtLeast(0.0) / v.dolar
     }
@@ -75,6 +76,8 @@ object InformeViaje {
             val nom = LinkAlojamiento.limpiarNombre(v.nombreAloj)
             appendLine("🏡 *Alojamiento*" + (if (nom.isNotBlank()) ": $nom" else ""))
             appendLine("${moneda(a.monto, mon)} la noche × ${v.dias} = ${pesos(v.totalRubro(a))}${dol(sin.totalRubro(a))}")
+            if (v.alojPagado) appendLine("✅ Ya está pagado: no hay que llevar esa plata")
+            if (v.alojDir.isNotBlank()) appendLine("📍 ${v.alojDir}")
             if (v.linkAloj.isNotBlank()) appendLine(v.linkAloj)
             appendLine()
         }

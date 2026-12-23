@@ -104,6 +104,8 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     var impQuitados by mutableIntStateOf(g.impQuitados)
     /** 💳 El primer tanque lo paga Mariela con su tarjeta: esa plata queda para gastar allá. */
     var tanqueMariela by mutableStateOf(g.tanqueMariela)
+    /** ✅ El alojamiento ya está pagado (manda lo anotado: ver MiViaje). */
+    var alojPagado by mutableStateOf(g.alojPagado)
     val otros = mutableStateListOf(*g.rubros.filter { r -> r.viaje == null && listOf("Alojamiento", "Comida", "Salidas").none { r.n.trim().startsWith(it, true) } }
         .map { Otro(it.n, textoMonto(it.monto), it.porDia) }.toTypedArray())
     var estimando by mutableStateOf(false)
@@ -123,6 +125,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     /* 🏡 el alojamiento elegido */
     var linkAloj by mutableStateOf(g.linkAloj)
     var nombreAloj by mutableStateOf(g.nombreAloj)
+    var alojDir by mutableStateOf(g.alojDir)
     var alojLat by mutableStateOf(g.alojLat)
     var alojLon by mutableStateOf(g.alojLon)
     var alojBuscado by mutableStateOf(g.alojBuscado)
@@ -156,7 +159,8 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
                 ?: cot?.pesos(moneda)?.takeIf { it > 0 } ?: g.cambio.takeIf { moneda == g.moneda } ?: 0.0,
             dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta && !efectivo,
             linkAloj = linkAloj, nombreAloj = nombreAloj, alojLat = alojLat, alojLon = alojLon, alojBuscado = alojBuscado, tarifas = g.tarifas, guia = g.guia, guiaMoneda = g.guiaMoneda,
-            tanqueMariela = tanqueMariela, impQuitados = if (imp > 0) 0 else impQuitados)
+            tanqueMariela = tanqueMariela, impQuitados = if (imp > 0) 0 else impQuitados,
+            alojPagado = alojPagado, alojDir = alojDir.trim())
     }
 
     /** Cuánto te dan por dólar allá (para decir cuántos dólares llevar). */
@@ -336,7 +340,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
         ubicarAlojamiento()
     }
 
-    fun quitarAlojamiento() { linkAloj = ""; nombreAloj = ""; alojLat = 0.0; alojLon = 0.0; alojBuscado = false; resumenLectura = null }
+    fun quitarAlojamiento() { linkAloj = ""; nombreAloj = ""; alojDir = ""; alojLat = 0.0; alojLon = 0.0; alojBuscado = false; resumenLectura = null }
 
     /** 🤖 Las 6 opciones más baratas según la IA. */
     fun buscarAlojamientos(fechaVuelta: String) {
