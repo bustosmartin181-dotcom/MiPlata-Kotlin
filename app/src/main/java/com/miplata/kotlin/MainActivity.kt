@@ -251,6 +251,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         runCatching { AvisoReserva.programarRecordatorio(ctx) }
         runCatching { com.miplata.kotlin.aviso.AvisoCobro.programar(ctx) }
         runCatching { com.miplata.kotlin.aviso.AvisoTaller.programar(ctx) }
+        runCatching { com.miplata.kotlin.aviso.AvisoDeuda.programar(ctx) }
         com.miplata.kotlin.widget.Widget.actualizar(ctx)
         /* la copia automática ya la escribe el Almacén cada vez que guarda un cambio */
     }

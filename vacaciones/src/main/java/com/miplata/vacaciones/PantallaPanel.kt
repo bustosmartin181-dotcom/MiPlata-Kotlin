@@ -72,18 +72,20 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     /* 💵 Salí de casa con… (los sobres de la ida y la vuelta, en La plata) */
     val ctxSalir = androidx.compose.ui.platform.LocalContext.current
     val enAllaP = alojEnAllaGuardado(ctxSalir)
-    val salir = remember(v, enAllaP) { com.miplata.kotlin.nucleo.SalirCon.calcular(v, enAllaP,
-        com.miplata.kotlin.ui.porDolarAlla(ctxSalir, v.moneda, com.miplata.kotlin.ui.cotizacionesGuardadas(ctxSalir)), pesosAca(ctxSalir, v.moneda)) }
+    val libre = remember(v, fondo) { com.miplata.kotlin.nucleo.PlataLibre.calcular(v, fondo) }
+    val bancoP = dolarBanco(ctxSalir, v)
+    val salir = remember(v, enAllaP, libre, bancoP) { com.miplata.kotlin.nucleo.SalirCon.calcular(v, enAllaP,
+        com.miplata.kotlin.ui.porDolarAlla(ctxSalir, v.moneda, com.miplata.kotlin.ui.cotizacionesGuardadas(ctxSalir)), pesosAca(ctxSalir, v.moneda))?.conLibre(libre.libre, bancoP) }
     /* 👛 lo que les va quedando: pesos + dólares (y los de allá) pasados a pesos al precio que los compraron */
     val ctxQ = androidx.compose.ui.platform.LocalContext.current
     val queda = remember(bolsillo, anotados, v.moneda) {
         val c = cuentasEfectivo(ctxQ, v.moneda.ifBlank { "ARS" })
-        com.miplata.kotlin.nucleo.LoQueQueda.calcular(bolsillo.inicio, anotados.filter { it.monto > 0 }.map { it.moneda to it.monto }, bolsillo.cambios,
+        com.miplata.kotlin.nucleo.LoQueQueda.calcular(bolsillo.inicio, anotados.delBolsillo().filter { it.monto > 0 }.map { it.moneda to it.monto }, bolsillo.cambios,
             c.dolar, if (v.moneda != "USD" && v.moneda != "ARS" && c.pesosAca > 0) mapOf(v.moneda to c.pesosAca) else emptyMap())
     }
     /* 👫 la página de Mariela muestra este mismo resumen (cambia solo si cambia la zona, el nivel, el alojamiento…) */
     val nombreAlojR = LinkAlojamiento.partes(e.nombreAloj).first
-    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, salir, e.linkAloj, queda) {
+    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, salir, e.linkAloj, queda, libre) {
         kotlinx.serialization.json.buildJsonObject {
             put("destino", kotlinx.serialization.json.JsonPrimitive(e.destino))
             put("total", kotlinx.serialization.json.JsonPrimitive(Math.round(v.total)))
@@ -118,7 +120,14 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 put("alla", P(sc.alla)); put("allaIda", P(Math.round(sc.allaIda))); put("allaVuelta", P(Math.round(sc.allaVuelta)))
                 put("pesosComprar", P(Math.round(sc.pesosParaComprar))); put("dolares", P(Math.round(sc.dolaresTotal)))
                 put("pesosIda", P(Math.round(sc.pesosIda))); put("pesosVuelta", P(Math.round(sc.pesosVuelta)))
+                put("libres", P(Math.round(sc.dolaresLibres))); put("imp", P(v.imprevistos > 0))
                 put("peajesIda", P(sc.peajesIda)); put("peajesVuelta", P(sc.peajesVuelta)) }) }
+            /* 🏖️ la plata para gastar allá */
+            put("disp", kotlinx.serialization.json.buildJsonObject {
+                put("total", P(Math.round(libre.disponible))); put("porDia", P(Math.round(libre.porDia)))
+                put("comida", P(Math.round(libre.comida))); put("salidas", P(Math.round(libre.salidas))); put("otros", P(Math.round(libre.otros)))
+                put("libre", P(Math.round(libre.libre))); put("impr", P(Math.round(libre.imprevistos))); put("tanque", P(Math.round(libre.tanque)))
+                put("falta", P(Math.round(libre.falta))); put("alla", P(if (v.fuera && v.moneda != "ARS" && v.cambio > 0) Math.round(libre.disponible / v.cambio) else 0)) })
             put("queda", kotlinx.serialization.json.buildJsonObject {
                 put("total", P(Math.round(queda.totalPesos)))
                 put("m", kotlinx.serialization.json.JsonArray(queda.monedas.map { q -> kotlinx.serialization.json.buildJsonObject {
@@ -139,7 +148,8 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         orden.forEach { bloque ->
             when (bloque) {
-                "fondo" -> { FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) }
+                "fondo" -> { TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
+                    FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) }
                     if (fondo > 0) TarjetaQueda(queda, bolsillo.cambios.isNotEmpty()) { ir(Parte.CAMINO) } }
                 /* 🗺️ el mapita con el autito y ⛽ ¿Dónde cargo? (solo viajes en auto) */
                 "mapa" -> { if (e.enAuto) TarjetaMapita(v, e.hoy, sincro) { ir(Parte.CARGA) } }

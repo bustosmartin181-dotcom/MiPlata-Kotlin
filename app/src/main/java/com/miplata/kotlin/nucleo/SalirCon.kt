@@ -18,10 +18,15 @@ object SalirCon {
                          val alojamiento: Double, val alojMoneda: String, val alojDolares: Double?, val alojAlla: Double?, val alojEnAlla: Boolean,
                          val dolaresResto: Double?, val pesosIda: Double, val pesosVuelta: Double, val idaYVuelta: Boolean,
                          /** pesos que cobra una casa de cambio de acá por 1 unidad de allá (0 = no se sabe). */
-                         val porUnidadAca: Double = 0.0) {
+                         val porUnidadAca: Double = 0.0,
+                         /** 🎉 dólares de más para gastar allá, con la plata que se liberó (ver [PlataLibre]). */
+                         val dolaresLibres: Double = 0.0) {
         val allaTotal: Double get() = allaIda + allaVuelta
         /** 🇺🇸 Los dólares para llevar: el alojamiento (si se paga en dólares) + comida, salidas e imprevistos. */
-        val dolaresTotal: Double get() = (if (alojEnAlla) 0.0 else alojDolares ?: 0.0) + (dolaresResto ?: 0.0)
+        val dolaresTotal: Double get() = (if (alojEnAlla) 0.0 else alojDolares ?: 0.0) + (dolaresResto ?: 0.0) + dolaresLibres
+        /** Suma la plata libre, en dólares enteros al precio del banco. */
+        fun conLibre(pesos: Double, pesosPorDolarBanco: Double) =
+            if (pesos <= 0 || pesosPorDolarBanco <= 0) this else copy(dolaresLibres = Math.floor(pesos / pesosPorDolarBanco))
         /** Cuánto se ahorra pagando el alojamiento con dólares del banco (cambiados allá) en vez de comprar los de allá acá.
             null = no aplica (se paga con los de allá, o faltan cotizaciones). Puede ser negativo (sale más caro). */
         fun ahorroConDolares(pesosPorDolarBanco: Double): Double? {

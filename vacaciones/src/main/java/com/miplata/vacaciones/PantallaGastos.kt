@@ -3,6 +3,7 @@ package com.miplata.vacaciones
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,11 +30,12 @@ import com.miplata.kotlin.ui.pesosCentavos
 
 @Composable
 fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAnotar: (List<Anotado>) -> Unit, alVolver: () -> Unit,
-                   sincro: Sincro? = null, alVerPrecios: (() -> Unit)? = null) {
+                   sincro: Sincro? = null, alVerPrecios: (() -> Unit)? = null, fondo: Double = 0.0) {
     val k = LocalColores.current
     val guia = v.guiaGastos.takeIf { v.moneda == e.moneda } ?: GuiaGastos.para(e.moneda)
     val elegido = nivelDe(v)
     val mon = Divisas.moneda(e.moneda)
+    val libre = remember(v, fondo) { com.miplata.kotlin.nucleo.PlataLibre.calcular(v, fondo) }
     var anotando by remember { mutableStateOf<Int?>(null) }   // índice; -1 = uno nuevo
 
     Cabecera("Gastos allá", "${v.diasViaje} días · 2 personas", alVolver)
@@ -74,7 +76,8 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
                 Fila("🧾 ${o.n.ifBlank { "Otro gasto" }}", dinero(e.enPesos(v, aNumero(o.m) * if (o.d) e.dias else 1)),
                     "${montoMoneda(aNumero(o.m), sim)}" + if (o.d) " por día" else " una vez")
             }
-            if (v.montoImprevistos > 0) Fila("🧯 Imprevistos (${e.imp}%)", dinero(v.montoImprevistos), "de todo el viaje, por las dudas")
+            if (v.montoImprevistos > 0) Fila("🧯 Imprevistos (${e.imp}%)", dinero(v.montoImprevistos), "de todo el viaje · ✕ y pasa a plata libre", alQuitar = { e.sacarImprevistos() })
+            VolverImprevistos(e)
             val total = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) }
             Fila("Total allá", dinero(total), when {
                 !e.alla -> "en pesos"
@@ -83,17 +86,22 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             }, grande = true, linea = false)
         }
 
+        TarjetaDisponible(libre, v, corta = false)
+
         /* ---- ✍️ lo que ya gastaron ---- */
         Caja {
             Etiqueta("Lo que ya gastaron")
             if (anotados.isEmpty()) Text("Cuando estén allá, anotá lo que van gastando y fijate cuánto les queda.", fontSize = 13.sp, color = k.suave)
             anotados.forEachIndexed { i, a ->
-                Fila("${Fechas.diaYMes(a.fecha)} · ${a.n}", dinero(a.pesos), if (a.moneda != "ARS") montoMoneda(a.monto, a.moneda) else null,
+                Fila("${Fechas.diaYMes(a.fecha)} · ${a.n}", dinero(a.pesos),
+                    listOfNotNull(if (a.moneda != "ARS") montoMoneda(a.monto, a.moneda) else null, if (a.mariela) "💳 $TARJETA_MARIELA" else null).joinToString(" · "),
                     izquierda = caritaDe(a.quien, sincro)) { anotando = i }
             }
             if (anotados.isNotEmpty()) {
-                val gastado = anotados.sumOf { it.pesos }
-                val previsto = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) }
+                val gastado = anotados.delBolsillo().sumOf { it.pesos }
+                val conMariela = anotados.filter { it.mariela }.sumOf { it.pesos }
+                if (conMariela > 0) Fila("💳 Con la tarjeta de Mariela", dinero(conMariela), "no sale de la plata del viaje: se lo devolvés después")
+                val previsto = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) } + libre.libre
                 Fila("Llevan gastado", dinero(gastado), if (previsto > 0) "de ${dinero(previsto)} previstos · quedan ${dinero(previsto - gastado)}" else null,
                     colorMonto = if (gastado <= previsto) k.bien else k.rojo, grande = true, linea = false)
             }
@@ -121,7 +129,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             BotonPunteado("＋ Agregar otro gasto") { e.otros.add(Otro("", "", false)) }
             Text("Imprevistos (por las dudas)", fontSize = 13.sp, color = k.suave)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0, 5, 10, 15, 20).forEach { p -> Opcion("", "$p%", null, e.imp == p, Modifier.weight(1f)) { e.imp = p } }
+                listOf(0, 5, 10, 15, 20).forEach { p -> Opcion("", "$p%", null, e.imp == p, Modifier.weight(1f)) { e.ponerImprevistos(p) } }
             }
             if (e.moneda != "ARS" && !e.efectivo) {
                 Text("¿Cómo pagan allá?", fontSize = 13.sp, color = k.suave)
@@ -156,22 +164,25 @@ private fun DialogoAnotar(a: Anotado?, monedaViaje: String, v: Vacaciones, hoy: 
     var m by remember { mutableStateOf(a?.monto?.let { com.miplata.kotlin.ui.textoMonto(it) } ?: "") }
     var mon by remember { mutableStateOf(a?.moneda ?: if (monedaViaje != "ARS") monedaViaje else "ARS") }
     val monedas = listOf(monedaViaje, "ARS", "USD").distinct()
-    val factor = if (mon == "ARS") 1.0 else v.factorDe(mon)
+    var mariela by remember { mutableStateOf(a?.mariela == true) }
+    var vence by remember { mutableStateOf(a?.vence?.ifEmpty { null } ?: com.miplata.kotlin.nucleo.LeDebo.venceDe(a?.fecha ?: hoy)) }
+    val factor = if (mon == "ARS") 1.0 else if (mariela) pesosConTarjeta(v, 1.0, mon) else v.factorDe(mon)
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
         title = { Text(if (a == null) "✍️ Anotar un gasto" else "✍️ El gasto", fontWeight = FontWeight.Bold) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(n, { n = it }, Modifier.fillMaxWidth(), label = { Text("¿En qué? (ej: Jumbo, cena)") }, singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 monedas.forEach { c -> val d = Divisas.moneda(c)
                     Opcion(d.bandera, c, null, mon == c, Modifier.weight(1f)) { mon = c } }
             }
             CampoMonto(m, { m = it }, "Cuánto", prefijo = Divisas.moneda(mon).simbolo)
-            if (mon != "ARS") Text(if (factor > 0) "≈ ${dinero(aNumero(m) * factor)}" + if (v.conTarjeta) " con la tarjeta (+30%)" else " en efectivo"
+            if (mon != "ARS") Text(if (factor > 0) "≈ ${dinero(aNumero(m) * factor)}" + if (v.conTarjeta || mariela) " con la tarjeta (+30%)" else " en efectivo"
                 else "Falta la cotización: lo anoto, pero sin pasarlo a pesos.", fontSize = 12.5.sp, color = k.suave)
+            QuienPago(mariela, { mariela = it }, vence, { vence = it }, aNumero(m) * factor, mon)
         } },
         confirmButton = { TextButton(onClick = {
             if (aNumero(m) > 0) alGuardar(Anotado(n.trim().ifBlank { "Gasto" }, aNumero(m), mon, aNumero(m) * factor, a?.fecha ?: hoy,
-                a?.tipo ?: "", a?.litros ?: 0.0, a?.parada ?: "", a?.id ?: "", a?.quien ?: ""))
+                a?.tipo ?: "", a?.litros ?: 0.0, a?.parada ?: "", a?.id ?: "", a?.quien ?: "", mariela, if (mariela) vence else ""))
         }) { Text("Guardar") } },
         dismissButton = { Row {
             alQuitar?.let { TextButton(onClick = it) { Text("Quitar", color = k.rojo) } }

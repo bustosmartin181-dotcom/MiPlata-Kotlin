@@ -105,6 +105,7 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             hay = { id -> when (id) {
                 "aguinaldo" -> Aguinaldo.seMuestra(S.crudo, Fechas.hoy())
                 "anterior" -> resumenAnterior != null
+                "ledebo" -> LeDebo.pendientes(S.crudo).isNotEmpty()
                 else -> true } }) { id ->
             when (id) {
                 "resumen" -> {
@@ -121,6 +122,13 @@ fun PantallaPlan(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
                     Text("Tocá para cambiar fechas o saldo previo", fontSize = 12.sp, color = k.suave)
                 }
                 }
+                "ledebo" -> TarjetaLeDebo(S,
+                    alDevolver = { medio, monto -> almacen.devolverDeudas(medio, monto); alCambiar()
+                        aviso("🤝 Listo, ya se lo devolviste" + when (medio) { null -> " (sin tocar tus cuentas)"
+                            com.miplata.kotlin.datos.MEDIO_EFECTIVO -> " · bajaron ${dinero(monto)} de tu Efectivo"
+                            else -> " · bajaron ${dinero(monto)} de Mercado Pago" }) },
+                    alCorregir = { id, monto, vence -> almacen.corregirDeuda(id, monto, vence); alCambiar(); aviso("Guardado") },
+                    alQuitar = { id -> almacen.quitarDeudas(listOf(id)); alCambiar(); aviso("Quitado: ya no figura como deuda") })
                 "ingresos" -> {
                 Tarjeta(Modifier.clickable { hoja = HojaPlan.Ingresos }) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Titulo("Ingresos"); Spacer(Modifier.weight(1f)); Text("Editar", color = k.verde, fontWeight = FontWeight.SemiBold) }

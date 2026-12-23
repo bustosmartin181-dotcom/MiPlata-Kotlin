@@ -27,11 +27,17 @@ import androidx.compose.ui.unit.sp
    y se vuelven a agregar. Los chiquitos van de a dos por fila. La app recuerda cómo los dejaste. */
 /** Qué bloques tiene una pantalla, cuáles son chiquitos (van de a dos), sus nombres y cuáles no se pueden ocultar. */
 class ConfigBloques(val clave: String, val todos: List<String>, val nombres: Map<String, String>,
-                    val chicos: Set<String> = emptySet(), val fijos: Set<String> = emptySet()) {
+                    val chicos: Set<String> = emptySet(), val fijos: Set<String> = emptySet(),
+                    /** Los que, si son nuevos para vos, aparecen en su lugar de fábrica y no al final. */
+                    val enSuLugar: Set<String> = emptySet()) {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("bloques_$clave", Context.MODE_PRIVATE)
     fun orden(ctx: Context): List<String> {
         val guardado = prefs(ctx).getString("orden", null)?.split(",")?.filter { it in todos } ?: emptyList()
-        return guardado + todos.filter { it !in guardado }          // los bloques nuevos aparecen al final
+        val r = (guardado + todos.filter { it !in guardado && it !in enSuLugar }).toMutableList()   // los bloques nuevos aparecen al final
+        todos.forEachIndexed { i, id ->
+            if (id !in r) r.add(todos.take(i).lastOrNull { it in r }?.let { r.indexOf(it) + 1 } ?: 0, id)
+        }
+        return r
     }
     fun ocultos(ctx: Context): Set<String> = prefs(ctx).getString("ocultos", "")!!.split(",").filter { it in todos }.toSet()
     fun guardar(ctx: Context, orden: List<String>, ocultos: Set<String>) =
@@ -47,10 +53,10 @@ object Bloques {
             "frase" to "Frase del día"),
         chicos = setOf("saldo", "dias", "cuentas"), fijos = setOf("hoy"))
     val PLAN = ConfigBloques("plan",
-        listOf("resumen", "ingresos", "pagar", "planes", "sueldo", "aguinaldo", "vacaciones", "cuotas", "metas", "proximos", "cobraste", "anterior"),
-        mapOf("resumen" to "Resumen del período", "ingresos" to "Ingresos", "pagar" to "Pagar al cobrar", "planes" to "Mis planes", "sueldo" to "Mi sueldo", "aguinaldo" to "Mi aguinaldo", "vacaciones" to "Vacaciones",
+        listOf("resumen", "ledebo", "ingresos", "pagar", "planes", "sueldo", "aguinaldo", "vacaciones", "cuotas", "metas", "proximos", "cobraste", "anterior"),
+        mapOf("resumen" to "Resumen del período", "ledebo" to "Le debo a Mariela", "ingresos" to "Ingresos", "pagar" to "Pagar al cobrar", "planes" to "Mis planes", "sueldo" to "Mi sueldo", "aguinaldo" to "Mi aguinaldo", "vacaciones" to "Vacaciones",
             "cuotas" to "Cuotas", "metas" to "Metas de ahorro", "proximos" to "Para el próximo período", "cobraste" to "¿Cobraste?", "anterior" to "Período anterior"),
-        fijos = setOf("resumen"))
+        fijos = setOf("resumen"), enSuLugar = setOf("ledebo"))
     val DIAS = ConfigBloques("dias", listOf("objetivo", "lista"),
         mapOf("objetivo" to "Mi objetivo por día", "lista" to "Días del período"), fijos = setOf("lista"))
 }

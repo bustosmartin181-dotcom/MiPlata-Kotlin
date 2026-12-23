@@ -56,7 +56,10 @@ object RutaPorTramo {
                 val paso = Paso("⛽", titulo,
                     when (p.id) { "alla" -> "antes de subir la cordillera, en efectivo"; "usp-ida" -> "última estación antes de la frontera"; else -> p.detalle },
                     p.monto, p.moneda, if (alla) v.naftaAfuera else p.monto, p.litros)
-                if (p.id == "salida" && vj.idaYVuelta) {
+                if (p.id == EnElCamino.SALIDA && v.pagaMariela) {
+                    /* 💳 lo paga Mariela con su tarjeta: no es plata del viaje */
+                    ida += Paso("⛽", "Salís con el tanque lleno", "en $desde · tarjeta de Mariela", 0.0, "ARS", 0.0, vj.tanque, lleno = true)
+                } else if (p.id == "salida" && vj.idaYVuelta) {
                     /* salís con el tanque lleno (eso ya lo tenés): lo que usás de ese tanque lo reponés al volver a casa */
                     ida += Paso("⛽", "Salís con el tanque lleno", "en $desde · ${Math.round(vj.tanque)} L de tanque", 0.0, "ARS", 0.0, vj.tanque, lleno = true)
                     alFinal = Paso("⛽", "Al llegar, reponés lo que usaste", "del tanque lleno con el que saliste", p.monto, "ARS", p.monto, p.litros)

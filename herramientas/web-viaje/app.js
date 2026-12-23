@@ -139,8 +139,18 @@ function aPesos(m, mo) {
   if (mo === "USD") return v.dolar > 0 ? m * v.dolar : 0;
   return v.cambio > 0 ? m * v.cambio : 0; // 0 = la app lo pasa a pesos con su cotización
 }
+/* 💳 Lo que va con la tarjeta de Mariela: en pesos, lo de afuera es un estimado (oficial + 30%) hasta que llegue el resumen. */
+const conTarjeta = (m, mo) => aPesos(m, mo) * (mo === "ARS" ? 1 : 1.3);
+/** Cuándo se lo devuelven: el 30 de ese mes (en febrero, el último día); si ya pasó, el del mes que viene. */
+function venceDe(f) {
+  const [a, m, d] = f.split("-").map(Number); const treinta = (a, m) => Math.min(30, new Date(a, m, 0).getDate());
+  const otro = d > treinta(a, m), a2 = otro && m === 12 ? a + 1 : a, m2 = otro ? (m % 12) + 1 : m;
+  return `${a2}-${String(m2).padStart(2, "0")}-${String(treinta(a2, m2)).padStart(2, "0")}`;
+}
 function guardarGasto(g) {
-  const o = { n: g.n, m: g.m, mo: g.mo, p: Math.round(aPesos(g.m, g.mo)), f: g.f || hoy() };
+  const f = g.f || hoy();
+  const o = { n: g.n, m: g.m, mo: g.mo, p: Math.round(g.tm ? conTarjeta(g.m, g.mo) : aPesos(g.m, g.mo)), f };
+  if (g.tm) { o.tm = true; o.ve = g.ve || venceDe(f); }
   if (g.t) o.t = g.t;
   if (g.l > 0) o.l = g.l;
   if (g.pa) o.pa = g.pa;
@@ -206,16 +216,18 @@ function pintarLista() {
 function pintarGastos() {
   const lista = gastos();
   let h = `<div class="card"><div class="lab">ANOTAR UN GASTO</div><div class="tipos">${TIPOS.map(([c, i, n]) => `<button class="tipo" data-t="${c}"><b>${i}</b>${n}</button>`).join("")}</div></div>`;
-  if (lista.length) {
-    const porMoneda = {}; monedas().forEach((m) => lista.some((g) => (g.mo || "ARS") === m) && (porMoneda[m] = 0)); lista.forEach((g) => (porMoneda[g.mo || "ARS"] = (porMoneda[g.mo || "ARS"] || 0) + (g.m || 0)));
+  const suyos = lista.filter((g) => g.tm && g.m > 0), delViaje = lista.filter((g) => !g.tm);
+  if (delViaje.length) {
+    const porMoneda = {}; monedas().forEach((m) => delViaje.some((g) => (g.mo || "ARS") === m) && (porMoneda[m] = 0)); delViaje.forEach((g) => (porMoneda[g.mo || "ARS"] = (porMoneda[g.mo || "ARS"] || 0) + (g.m || 0)));
     h += `<div class="card"><div class="lab">LLEVAN GASTADO</div><div class="bols">${Object.entries(porMoneda).map(([mo, m]) => `<div>${mo === "ARS" ? "Pesos" : mo === "USD" ? "Dólares" : mo}<b>${monto(m, mo)}</b></div>`).join("")}</div></div>`;
   }
+  if (suyos.length) h += `<div class="card">${fila2("💳 Con la tarjeta de Mariela", "no sale de la plata del viaje: se devuelve cuando llega el resumen", pesos(suyos.reduce((a, g) => a + (g.p || conTarjeta(g.m, g.mo || "ARS")), 0)), "ptotal")}</div>`;
   h += `<div class="card"><div class="lab">LO ANOTADO</div>`;
   if (!lista.length) h += `<div class="vacio chico">${E.listo.gastos ? "Todavía no anotaron nada. Tocá un botón de arriba." : "Cargando…"}</div>`;
   lista.forEach((g) => {
     const t = tipoDe(g.t || adivinar(g.n));
     const pend = E.pend.gastos.has(g.id);
-    h += `<div class="ren" data-id="${esc(g.id)}">${carita(g.q || "")}<div class="tx">${t[1]} ${esc(g.n)}<small>${esc(diaYMes(g.f))}${g.l > 0 ? ` · ${g.l} L` : ""}${pend ? " · ⏳ esperando señal" : E.sinSenal ? "" : " · ✓ compartido"}</small></div><b>${g.m > 0 ? monto(g.m, g.mo || "ARS") : "no hizo falta"}</b></div>`;
+    h += `<div class="ren" data-id="${esc(g.id)}">${carita(g.q || "")}<div class="tx">${t[1]} ${esc(g.n)}<small>${esc(diaYMes(g.f))}${g.l > 0 ? ` · ${g.l} L` : ""}${g.tm ? " · 💳 Tarjeta de Mariela" : ""}${pend ? " · ⏳ esperando señal" : E.sinSenal ? "" : " · ✓ compartido"}</small></div><b>${g.m > 0 ? monto(g.m, g.mo || "ARS") : "no hizo falta"}</b></div>`;
   });
   return h + `</div>`;
 }
@@ -566,7 +578,7 @@ function presupuesto() {
   const quedan = r.fondo > 0 ? (sobra >= 0 ? `<span class="verde">Les sobran <b>${pesos(sobra)}</b></span>` : `<span class="rojo">Faltan juntar <b>${pesos(-sobra)}</b></span>`) : `<span class="suave">Todavía no cargaron el fondo</span>`;
   let h = `<div class="card pres"><div class="gtit" id="presT"><span>💰 EL PRESUPUESTO DEL VIAJE</span><span class="suave">${presAbierto ? "▴" : "▾"}</span></div>
     <div class="ptot"><div><small>Todo el viaje</small><b>${pesos(r.total)}</b></div><div class="der"><small>Fondo${r.aportes ? ` · ${r.aportes} aporte${r.aportes > 1 ? "s" : ""}` : ""}</small><b>${r.fondo > 0 ? pesos(r.fondo) : "—"}</b></div></div>
-    <div class="bar"><i style="width:${pct}%;${sobra < 0 ? "background:#e8487e" : ""}"></i></div><div class="pqueda">${quedan}${r.fondo > 0 && sobra >= 0 ? " al final del viaje" : ""}</div>${bolsa(r)}`;
+    <div class="bar"><i style="width:${pct}%;${sobra < 0 ? "background:#e8487e" : ""}"></i></div><div class="pqueda">${quedan}${r.fondo > 0 && sobra >= 0 ? " al final del viaje" : ""}</div>${disponible(r)}${bolsa(r)}`;
   if (presAbierto) {
     const mos = (ic, col, tit, m, sub, sec) => `<div class="mos" data-sec="${sec}"><span class="mi" style="background:${col}22">${ic}</span><small>${tit}</small><b>${m > 0 ? pesos(m) : "—"}</b><em>${esc(sub)}</em><span class="ver">Ver ›</span></div>`;
     h += `<div class="mosg">` +
@@ -578,6 +590,17 @@ function presupuesto() {
       <p class="suave chico">Son los mismos números que ve ${esc(otroNombre())} en su app (en efectivo). Si cambia algo, se actualiza solo.</p>`;
   }
   return h + `</div>`;
+}
+
+/** 🏖️ La plata para gastar allá: comida, salidas y lo que quedó libre (sin imprevistos, o el tanque con la tarjeta). */
+function disponible(r, detalle) {
+  const d = r.disp; if (!d || !(d.total > 0)) return "";
+  const allaTxt = d.alla > 0 ? `≈ ${enMon(d.alla, r.mon)} · ` : "";
+  const porque = [d.impr > 0 ? `imprevistos ${pesos(d.impr)}` : "", d.tanque > 0 ? `primer tanque ${pesos(d.tanque)}` : ""].filter((x) => x).join(" + ");
+  return `<div class="disp"${detalle ? "" : ` data-sec="plata"`}><small>🏖️ Plata para gastar allá</small><b>${pesos(d.total)}</b><em>${allaTxt}unos ${pesos(d.porDia)} por día para los dos</em>${!detalle && d.libre > 0 ? `<em>Incluye ${pesos(d.libre)} de plata libre</em>` : ""}
+    ${d.falta > 0 ? `<em class="rojo">⚠️ Al fondo todavía le faltan ${pesos(d.falta)} para cubrir todo el viaje</em>` : ""}</div>` +
+    (detalle ? (d.comida > 0 ? fila2("🍽️ Comida y súper", "", pesos(d.comida)) : "") + (d.salidas > 0 ? fila2("🎡 Salidas", "", pesos(d.salidas)) : "") + (d.otros > 0 ? fila2("🧾 Otros gastos", "", pesos(d.otros)) : "") +
+      (porque ? fila2("🎉 Plata libre", porque, `<span class="verde">${pesos(d.libre)}</span>`) : "") + `<p class="suave chico">El alojamiento, la nafta y los peajes van aparte: no están contados acá.</p>` : "");
 }
 
 /** 👛 Lo que les va quedando: pesos sin cambiar + dólares (y los de allá) pasados a pesos al precio que los compraron. */
@@ -625,6 +648,7 @@ function seccion(sec) {
   } else if (sec === "plata") {
     tit = "💰 La plata";
     const sobra = (r.fondo || 0) - r.total;
+    if (r.disp && r.disp.total > 0) h += `<div class="card">${disponible(r, true)}</div>`;
     h += `<div class="card"><div class="lab">EL FONDO DEL VIAJE</div>${(r.aportesL || []).map((a) => fila2(`💵 ${esc(a.n)}`, "", pesos(a.m))).join("")}${fila2("Juntaron", "", pesos(r.fondo || 0), "ptotal")}
       ${fila2("Sale todo el viaje", "", pesos(r.total))}${fila2(sobra >= 0 ? "Les sobra" : "Falta juntar", "", `<span class="${sobra >= 0 ? "verde" : "rojo"}">${pesos(Math.abs(sobra))}</span>`, "ptotal")}</div>`;
     const q = r.queda;
@@ -638,7 +662,7 @@ function seccion(sec) {
     }
     const sc = r.salir;
     if (sc) h += `<div class="card"><div class="lab">💵 SALIR DE CASA CON…</div>
-      ${sc.dolares > 0 ? fila2("🇺🇸 Dólares", "para el alojamiento, comida, salidas e imprevistos: se cambian allá", dolares(sc.dolares)) : ""}
+      ${sc.dolares > 0 ? fila2("🇺🇸 Dólares", `para el alojamiento, comida${sc.imp === false ? " y salidas" : ", salidas e imprevistos"}${sc.libres > 0 ? `, más ${dolares(sc.libres)} libres` : ""}: se cambian allá`, dolares(sc.dolares)) : ""}
       ${sc.allaIda + sc.allaVuelta > 0 ? fila2(`${pais(sc.alla)[2]} ${esc(sc.alla)} para la ruta`, `ida ${enMon(sc.allaIda, sc.alla)} · vuelta ${enMon(sc.allaVuelta, sc.alla)} (peajes${sc.peajesIda ? ` ${sc.peajesIda}+${sc.peajesVuelta}` : ""} y bencina)`, enMon(sc.allaIda + sc.allaVuelta, sc.alla)) : ""}
       ${sc.pesosComprar > 0 ? fila2("🏦 Pesos para comprarlos acá", "en una casa de cambio de Mendoza", pesos(sc.pesosComprar)) : ""}
       ${sc.pesosIda + sc.pesosVuelta > 0 ? fila2("🇦🇷 Pesos para el camino en Argentina", "nafta y peajes de acá", pesos(sc.pesosIda + sc.pesosVuelta)) : ""}</div>`;
@@ -658,6 +682,7 @@ function hoja(g) {
   const nuevo = !g.id;
   const t = tipoDe(g.t || adivinar(g.n || ""));
   const mons = monedas();
+  let tm = !!g.tm;
   let mo = g.mo || (t[0] === "nafta" ? "ARS" : mons[1] || "ARS");
   const fondo = document.createElement("div"); fondo.className = "fondo";
   fondo.innerHTML = `<div class="hoja"><div class="htit">${t[1]} ${nuevo ? t[2] : "Lo anotado"}</div>
@@ -665,12 +690,15 @@ function hoja(g) {
     <input id="hm" class="grande" inputmode="decimal" placeholder="0" value="${g.m ? esc(String(g.m).replace(".", ",")) : ""}">
     <div class="mons">${mons.map((m) => `<button data-m="${m}" class="${m === mo ? "on" : ""}">${m === "ARS" ? "Pesos" : m === "USD" ? "Dólares" : m}</button>`).join("")}</div>
     ${t[0] === "nafta" ? `<input id="hl" inputmode="decimal" placeholder="Litros (opcional)" value="${g.l > 0 ? esc(String(g.l).replace(".", ",")) : ""}">` : ""}
+    <div class="hpago"><small>¿Con qué se pagó?</small><div class="pago"><button data-tm="0" class="${tm ? "" : "on"}">👛 Plata del viaje</button><button data-tm="1" class="${tm ? "on" : ""}">💳 Tarjeta de Mariela</button></div>
+    <label id="hvl" ${tm ? "" : "hidden"}>Se devuelve el <input id="hv" type="date" value="${esc(g.ve || venceDe(g.f || hoy()))}"></label></div>
     <button class="fuerte" id="hg">Guardar</button>
     <div class="hfila">${nuevo ? "" : `<button class="rojo" id="hb">Borrar</button>`}<button class="suave" id="hc">Cancelar</button></div></div>`;
   document.body.appendChild(fondo);
   const cerrar = () => fondo.remove();
   fondo.addEventListener("click", (e) => { if (e.target === fondo) cerrar(); });
   fondo.querySelectorAll(".mons button").forEach((b) => b.addEventListener("click", () => { mo = b.dataset.m; fondo.querySelectorAll(".mons button").forEach((x) => x.classList.toggle("on", x === b)); }));
+  fondo.querySelectorAll(".pago button").forEach((b) => b.addEventListener("click", () => { tm = b.dataset.tm === "1"; fondo.querySelectorAll(".pago button").forEach((x) => x.classList.toggle("on", x === b)); fondo.querySelector("#hvl").hidden = !tm; }));
   fondo.querySelector("#hc").addEventListener("click", cerrar);
   fondo.querySelector("#hb")?.addEventListener("click", () => { if (confirm("¿Borrar este gasto?")) { borrarGasto(g.id); cerrar(); aviso("Borrado"); } });
   fondo.querySelector("#hg").addEventListener("click", () => {
@@ -678,7 +706,7 @@ function hoja(g) {
     if (m <= 0) { fondo.querySelector("#hm").focus(); return; }
     const n = fondo.querySelector("#hn").value.trim() || t[2];
     const l = fondo.querySelector("#hl") ? num(fondo.querySelector("#hl").value) : 0;
-    guardarGasto({ ...g, id: g.id || nuevoId(), n, m, mo, t: t[0], l });
+    guardarGasto({ ...g, id: g.id || nuevoId(), n, m, mo, t: t[0], l, tm, ve: tm ? fondo.querySelector("#hv").value : "" });
     cerrar(); aviso(E.sinSenal ? "✓ Anotado · se manda cuando haya señal" : "✓ Anotado");
   });
   setTimeout(() => fondo.querySelector(nuevo ? "#hm" : "#hn").focus(), 60);
@@ -690,7 +718,7 @@ document.addEventListener("click", (e) => {
   let x;
   if ((x = el(".tabs button"))) { pestana = x.dataset.p; localStorage.setItem("pestana", pestana); pintar(); scrollTo(0, 0); }
   else if ((x = el(".it"))) tildar(x.dataset.id);
-  else if ((x = el(".mos[data-sec], .bolsa[data-sec]"))) seccion(x.dataset.sec);
+  else if ((x = el(".mos[data-sec], .bolsa[data-sec], .disp[data-sec]"))) seccion(x.dataset.sec);
   else if (el("#presT")) { presAbierto = !presAbierto; localStorage.setItem("presAbierto", presAbierto ? "1" : "0"); pintar(); }
   else if ((x = el(".gtit"))) { const g = grupos()[+x.dataset.g]; const comp = g.items.length && g.items.every((i) => i.h); abiertos[g.n] = !(abiertos[g.n] ?? !comp); localStorage.setItem("abiertos", JSON.stringify(abiertos)); pintar(); }
   else if ((x = el(".mas"))) { const g = grupos()[+x.dataset.g]; const t = prompt(`Agregar a ${g.n}:`); if (t) agregarItem(g, t); }

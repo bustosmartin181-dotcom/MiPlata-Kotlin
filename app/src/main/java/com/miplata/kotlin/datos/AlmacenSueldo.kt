@@ -107,7 +107,9 @@ internal object AccionesSueldo {
                     o[com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE] as? JsonObject)
             }.getOrNull()
             val r = com.miplata.kotlin.nucleo.Periodo.iniciar(o, hoy, previo, inicio, fin); terminadas = r.terminadas
-            if (resumen != null) JsonObject(r.estado + (com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE to resumen.aJson())) else r.estado
+            /* 🤝 lo que hay que devolverle a Mariela en este período entra en "Pagar al cobrar" */
+            com.miplata.kotlin.nucleo.LeDebo.acomodar(
+                if (resumen != null) JsonObject(r.estado + (com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE to resumen.aJson())) else r.estado, hoy)
         }
         return terminadas
     } }

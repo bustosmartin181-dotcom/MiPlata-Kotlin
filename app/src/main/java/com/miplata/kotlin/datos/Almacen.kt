@@ -303,6 +303,12 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     fun quitarItem(k: Int) = AccionesGastosFijos.quitarItem(this, k)
 
+    /* ---------- 🤝 Le debo a Mariela (lo manda Mis vacaciones) ---------- */
+    fun recibirDeudas(viaje: String, llegan: List<com.miplata.kotlin.nucleo.DeudaMia>): Boolean = AccionesGastosFijos.recibirDeudas(this, viaje, llegan)
+    fun devolverDeudas(medio: String?, monto: Double) = AccionesGastosFijos.devolverDeudas(this, medio, monto)
+    fun corregirDeuda(id: String, monto: Double, vence: String) = cambiarTodo { com.miplata.kotlin.nucleo.LeDebo.corregir(it, id, monto, vence) }
+    fun quitarDeudas(ids: Collection<String>) = cambiarTodo { com.miplata.kotlin.nucleo.LeDebo.quitar(it, ids) }
+
     /* ---------- Vacaciones y Mi aguinaldo (ventanitas dentro de Mi plata) ---------- */
 
     /** Guarda la simulación tal cual: no toca ningún número. */

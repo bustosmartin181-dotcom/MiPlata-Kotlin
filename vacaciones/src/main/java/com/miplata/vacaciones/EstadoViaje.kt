@@ -100,6 +100,10 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     var comida by mutableStateOf(textoMonto(montoDe("Comida")))
     var salidas by mutableStateOf(textoMonto(montoDe("Salidas")))
     var imp by mutableIntStateOf(g.imprevistos)
+    /** El % que se sacó con la ✕ (0 = no se sacó nada, o se eligió otro a mano). */
+    var impQuitados by mutableIntStateOf(g.impQuitados)
+    /** 💳 El primer tanque lo paga Mariela con su tarjeta: esa plata queda para gastar allá. */
+    var tanqueMariela by mutableStateOf(g.tanqueMariela)
     val otros = mutableStateListOf(*g.rubros.filter { r -> r.viaje == null && listOf("Alojamiento", "Comida", "Salidas").none { r.n.trim().startsWith(it, true) } }
         .map { Otro(it.n, textoMonto(it.monto), it.porDia) }.toTypedArray())
     var estimando by mutableStateOf(false)
@@ -151,7 +155,8 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
             moneda = moneda, cambio = (if (efectivo) pesosEfectivo(ctx, moneda, cot).takeIf { it > 0 } else null)
                 ?: cot?.pesos(moneda)?.takeIf { it > 0 } ?: g.cambio.takeIf { moneda == g.moneda } ?: 0.0,
             dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta && !efectivo,
-            linkAloj = linkAloj, nombreAloj = nombreAloj, alojLat = alojLat, alojLon = alojLon, alojBuscado = alojBuscado, tarifas = g.tarifas, guia = g.guia, guiaMoneda = g.guiaMoneda)
+            linkAloj = linkAloj, nombreAloj = nombreAloj, alojLat = alojLat, alojLon = alojLon, alojBuscado = alojBuscado, tarifas = g.tarifas, guia = g.guia, guiaMoneda = g.guiaMoneda,
+            tanqueMariela = tanqueMariela, impQuitados = if (imp > 0) 0 else impQuitados)
     }
 
     /** Cuánto te dan por dólar allá (para decir cuántos dólares llevar). */
@@ -349,6 +354,12 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     }
 
     /* ---------------- 🧾 los gastos ---------------- */
+
+    /** ✕ Saca los imprevistos: esa plata pasa a ser libre para gastar allá. Se acuerda del % para poder volver atrás. */
+    fun sacarImprevistos() { if (imp > 0) { impQuitados = imp; imp = 0 } }
+    fun volverImprevistos() { if (impQuitados > 0) { imp = impQuitados; impQuitados = 0 } }
+    /** Elegir el % a mano: 0% es lo mismo que la ✕. */
+    fun ponerImprevistos(p: Int) { if (p == 0) sacarImprevistos() else { imp = p; impQuitados = 0 } }
 
     /** Toca un nivel de la guía (Cuidando, Normal, Dándose gustos): completa comida y salidas por día. */
     fun ponerNivel(n: GuiaGastos.Nivel, v: Vacaciones) {

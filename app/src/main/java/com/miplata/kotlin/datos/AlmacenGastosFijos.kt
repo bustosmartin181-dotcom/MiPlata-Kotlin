@@ -19,6 +19,7 @@ internal object AccionesGastosFijos {
         items[indice] = JsonObject(m)
         this["items"] = JsonArray(items)
         moverPago(this, mover)
+        com.miplata.kotlin.nucleo.LeDebo.marcar(JsonObject(this), o, pagado)[com.miplata.kotlin.nucleo.LeDebo.CLAVE]?.let { this[com.miplata.kotlin.nucleo.LeDebo.CLAVE] = it }
     } }
 
     fun cambiarItem(a: Almacen, k: Int, campos: Map<String, JsonElement?>) = with(a) { cambiarTodo { o ->
@@ -109,12 +110,33 @@ internal object AccionesGastosFijos {
     fun quitarItem(a: Almacen, k: Int) = with(a) { cambiarTodo { o ->
         val items = (o["items"] as? JsonArray)?.toMutableList() ?: return@cambiarTodo o
         val vac = (items.getOrNull(k) as? JsonObject)?.get("vac")?.num()?.toLong()
+        val deudas = com.miplata.kotlin.nucleo.LeDebo.idsDelItem(items.getOrNull(k))
         if (k in items.indices) items.removeAt(k)
         var o2 = JsonObject(o + ("items" to JsonArray(items)))
         if (vac != null && o[com.miplata.kotlin.nucleo.Aguinaldo.CLAVE] != null) {   // borraste el gasto: la plata vuelve a su parte del aguinaldo
             val a = com.miplata.kotlin.nucleo.Aguinaldo.desde(o)
             o2 = JsonObject(o2 + (com.miplata.kotlin.nucleo.Aguinaldo.CLAVE to a.copy(usos = a.usos.filter { it.vac != vac }).aJson()))
         }
+        /* 🤝 borraste "Devolverle a Mariela": esa deuda se quita (si no, volvería a aparecer sola) */
+        if (deudas.isNotEmpty()) o2 = com.miplata.kotlin.nucleo.LeDebo.quitar(o2, deudas)
         sincronizarAparte(o2)
+    } }
+
+    /* ---------- 🤝 Le debo a Mariela ---------- */
+
+    /** Lo que manda Mis vacaciones. true = algo cambió. */
+    fun recibirDeudas(a: Almacen, viaje: String, llegan: List<com.miplata.kotlin.nucleo.DeudaMia>): Boolean = with(a) {
+        val o = crudo ?: return false
+        if (com.miplata.kotlin.nucleo.LeDebo.recibir(o, viaje, llegan) == o) return false
+        cambiarTodo { com.miplata.kotlin.nucleo.LeDebo.recibir(it, viaje, llegan) }
+        true
+    }
+
+    /** "Ya se lo devolví": queda pagado en "Pagar al cobrar" todo lo pendiente (aunque venciera más adelante). */
+    fun devolverDeudas(a: Almacen, medio: String?, monto: Double) { with(a) {
+        cambiarTodo { com.miplata.kotlin.nucleo.LeDebo.acomodar(it, todo = true) }
+        val i = (crudo?.get("items") as? JsonArray).orEmpty().indexOfFirst {
+            com.miplata.kotlin.nucleo.LeDebo.idsDelItem(it).isNotEmpty() && !(it as JsonObject)["p"].verdadero() }
+        if (i >= 0) marcarPagado(a, i, true, medio, monto)
     } }
 }
