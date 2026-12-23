@@ -85,6 +85,8 @@ fun conIdsYQuien(viejos: List<Anotado>, nuevos: List<Anotado>, yo: String): List
 
 /** La plata en efectivo con la que salen (por moneda) y lo que cambiaron en el camino. */
 data class Bolsillo(val inicio: Map<String, Double> = emptyMap(), val cambios: List<com.miplata.kotlin.nucleo.EnElCamino.Cambio> = emptyList())
+/** 👛 Si todavía no cargaron "Con cuánto salimos", arrancan con la plata del fondo, en pesos (los dólares se compran con esa plata). */
+fun Bolsillo.conFondo(fondo: Double): Bolsillo = if (inicio.isEmpty() && fondo > 0) copy(inicio = mapOf("ARS" to fondo)) else this
 
 class Datos(ctx: Context) {
     private val archivo = File(ctx.filesDir, "viajes.json")

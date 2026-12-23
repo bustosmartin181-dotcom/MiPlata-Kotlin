@@ -155,7 +155,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                     alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") },
                     alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") },
                     anotados = anotados, alAnotarProxima = { abrirProxima = true; parte = Parte.CAMINO },
-                    lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios)
+                    lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = datos.bolsillo(v.destino, v.fechaIda).conFondo(datos.fondo.total))
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS })
@@ -164,7 +164,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                     val prox = abrirProxima
                     LaunchedEffect(Unit) { abrirProxima = false }
                     PantallaCamino(v, e.hoy, anotados, alGuardar = { l -> datos.guardarAnotados(v.destino, v.fechaIda, l); anotados = datos.anotados(v.destino, v.fechaIda) },
-                        bolsillo = datos.bolsillo(v.destino, v.fechaIda), alGuardarBolsillo = { datos.guardarBolsillo(v.destino, v.fechaIda, it) },
+                        bolsillo = datos.bolsillo(v.destino, v.fechaIda).conFondo(datos.fondo.total), alGuardarBolsillo = { datos.guardarBolsillo(v.destino, v.fechaIda, it) },
                         alVolver = volver, abrirProxima = prox, sincro = sincro)
                 }
                 Parte.LISTA -> PantallaLista(datos.lista(v.fuera, e.enAuto, v.moneda), v.diasHasta(e.hoy),

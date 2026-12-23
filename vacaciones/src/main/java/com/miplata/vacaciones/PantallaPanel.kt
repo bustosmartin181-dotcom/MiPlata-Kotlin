@@ -42,7 +42,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                   alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit, alImportar: (Vacaciones) -> Unit = {},
                   anotados: List<Anotado> = emptyList(), alAnotarProxima: () -> Unit = {},
                   lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null,
-                  precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null) {
+                  precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null, aportes: List<Aporte> = emptyList(), bolsillo: Bolsillo = Bolsillo()) {
     val k = LocalColores.current
     var ordenando by remember { mutableStateOf(false) }
 
@@ -68,9 +68,22 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     val (pIda, pVuelta) = PeajesRuta.cantidad(v.peajesDelCamino.orEmpty())
     val faltaColor = k.naranja
 
+
+    /* 💵 Salí de casa con… (los sobres de la ida y la vuelta, en La plata) */
+    val ctxSalir = androidx.compose.ui.platform.LocalContext.current
+    val enAllaP = alojEnAllaGuardado(ctxSalir)
+    val salir = remember(v, enAllaP) { com.miplata.kotlin.nucleo.SalirCon.calcular(v, enAllaP,
+        com.miplata.kotlin.ui.porDolarAlla(ctxSalir, v.moneda, com.miplata.kotlin.ui.cotizacionesGuardadas(ctxSalir)), pesosAca(ctxSalir, v.moneda)) }
+    /* 👛 lo que les va quedando: pesos + dólares (y los de allá) pasados a pesos al precio que los compraron */
+    val ctxQ = androidx.compose.ui.platform.LocalContext.current
+    val queda = remember(bolsillo, anotados, v.moneda) {
+        val c = cuentasEfectivo(ctxQ, v.moneda.ifBlank { "ARS" })
+        com.miplata.kotlin.nucleo.LoQueQueda.calcular(bolsillo.inicio, anotados.filter { it.monto > 0 }.map { it.moneda to it.monto }, bolsillo.cambios,
+            c.dolar, if (v.moneda != "USD" && v.moneda != "ARS" && c.pesosAca > 0) mapOf(v.moneda to c.pesosAca) else emptyMap())
+    }
     /* 👫 la página de Mariela muestra este mismo resumen (cambia solo si cambia la zona, el nivel, el alojamiento…) */
     val nombreAlojR = LinkAlojamiento.partes(e.nombreAloj).first
-    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta) {
+    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, salir, e.linkAloj, queda) {
         kotlinx.serialization.json.buildJsonObject {
             put("destino", kotlinx.serialization.json.JsonPrimitive(e.destino))
             put("total", kotlinx.serialization.json.JsonPrimitive(Math.round(v.total)))
@@ -86,6 +99,32 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             put("gastos", kotlinx.serialization.json.JsonPrimitive(Math.round(gastosT)))
             put("nivel", kotlinx.serialization.json.JsonPrimitive(nivel?.let { "${it.icono} ${it.nombre}" } ?: ""))
             put("dias", kotlinx.serialization.json.JsonPrimitive(v.diasViaje))
+            /* 🔎 para entrar a cada sección desde la página (solo para mirar) */
+            fun P(x: Any?): kotlinx.serialization.json.JsonElement = when (x) {
+                null -> kotlinx.serialization.json.JsonNull; is Number -> kotlinx.serialization.json.JsonPrimitive(x)
+                is Boolean -> kotlinx.serialization.json.JsonPrimitive(x); else -> kotlinx.serialization.json.JsonPrimitive(x.toString()) }
+            put("desde", P(v.desde)); put("horas", P(v.horasIda)); put("idaYVuelta", P(e.idaYVuelta))
+            put("peajesL", kotlinx.serialization.json.JsonArray(v.peajesDelCamino.orEmpty().filter { e.idaYVuelta || it.vaDeIda }.map { pj ->
+                kotlinx.serialization.json.buildJsonObject { put("n", P(pj.nombre)); put("d", P(pj.donde)); put("m", P(pj.monto)); put("mo", P(pj.moneda))
+                    put("s", P(pj.sentido.name)); put("sp", P(pj.sinPrecio)) } }))
+            v.planCarga?.let { pl -> put("plan", kotlinx.serialization.json.buildJsonObject { put("aca", P(Math.round(pl.litrosAca))); put("alla", P(Math.round(pl.litrosAlla)))
+                put("ultima", P(pl.ultimaEstacion)); put("tanque", P(pl.tanque)) }) }
+            put("alojLink", P(e.linkAloj)); put("alojLat", P(v.alojLat)); put("alojLon", P(v.alojLon))
+            v.rubros.firstOrNull { it.n.trim().startsWith("Alojamiento", true) }?.let { r ->
+                put("alojNoche", P(r.monto)); put("alojMon", P(r.moneda.ifEmpty { if (r.extranjera) v.moneda else "ARS" })) }
+            put("mon", P(v.moneda))
+            put("aportesL", kotlinx.serialization.json.JsonArray(aportes.map { ap -> kotlinx.serialization.json.buildJsonObject { put("n", P(ap.n)); put("m", P(Math.round(ap.monto))) } }))
+            salir?.let { sc -> put("salir", kotlinx.serialization.json.buildJsonObject {
+                put("alla", P(sc.alla)); put("allaIda", P(Math.round(sc.allaIda))); put("allaVuelta", P(Math.round(sc.allaVuelta)))
+                put("pesosComprar", P(Math.round(sc.pesosParaComprar))); put("dolares", P(Math.round(sc.dolaresTotal)))
+                put("pesosIda", P(Math.round(sc.pesosIda))); put("pesosVuelta", P(Math.round(sc.pesosVuelta)))
+                put("peajesIda", P(sc.peajesIda)); put("peajesVuelta", P(sc.peajesVuelta)) }) }
+            put("queda", kotlinx.serialization.json.buildJsonObject {
+                put("total", P(Math.round(queda.totalPesos)))
+                put("m", kotlinx.serialization.json.JsonArray(queda.monedas.map { q -> kotlinx.serialization.json.buildJsonObject {
+                    put("c", P(q.codigo)); put("q", P(q.queda)); put("p", P(Math.round(q.enPesos))); put("a", P(q.aPrecioDe))
+                    put("compraron", P(q.compraron)); put("pagaron", P(Math.round(q.pagaron))) } }))
+                put("cargado", P(bolsillo.inicio.isNotEmpty() || bolsillo.cambios.isNotEmpty())) })
             put("partes", kotlinx.serialization.json.JsonArray(runCatching { v.desglose() }.getOrDefault(emptyList()).map { pa ->
                 kotlinx.serialization.json.buildJsonObject {
                     put("i", kotlinx.serialization.json.JsonPrimitive(pa.icono)); put("n", kotlinx.serialization.json.JsonPrimitive(pa.nombre))
@@ -94,19 +133,14 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
         }.toString()
     }
     LaunchedEffect(resumen, sincro) { runCatching { sincro?.subirResumen(resumen) } }
-
-    /* 💵 Salí de casa con… (los sobres de la ida y la vuelta, en La plata) */
-    val ctxSalir = androidx.compose.ui.platform.LocalContext.current
-    val enAllaP = alojEnAllaGuardado(ctxSalir)
-    val salir = remember(v, enAllaP) { com.miplata.kotlin.nucleo.SalirCon.calcular(v, enAllaP,
-        com.miplata.kotlin.ui.porDolarAlla(ctxSalir, v.moneda, com.miplata.kotlin.ui.cotizacionesGuardadas(ctxSalir)), pesosAca(ctxSalir, v.moneda)) }
     val ctxOrden = androidx.compose.ui.platform.LocalContext.current
     var orden by remember { mutableStateOf(ordenPanel(ctxOrden)) }
     Spacer(Modifier.height(12.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         orden.forEach { bloque ->
             when (bloque) {
-                "fondo" -> { FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) } }
+                "fondo" -> { FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) }
+                    if (fondo > 0) TarjetaQueda(queda, bolsillo.cambios.isNotEmpty()) { ir(Parte.CAMINO) } }
                 /* 🗺️ el mapita con el autito y ⛽ ¿Dónde cargo? (solo viajes en auto) */
                 "mapa" -> { if (e.enAuto) TarjetaMapita(v, e.hoy, sincro) { ir(Parte.CARGA) } }
                 "mosaicos" -> {
@@ -251,6 +285,31 @@ private fun FondoCorto(total: Double, fondo: Double, aportes: Int, alTocar: () -
             Text(if (sobra >= 0) "Te sobran " else "Faltan ", fontSize = 12.5.sp, color = k.suave)
             Text(dinero(Math.abs(sobra)), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (sobra >= 0) k.bien else k.rojo, modifier = Modifier.weight(1f))
             Text("$aportes aporte${if (aportes != 1) "s" else ""}", fontSize = 12.5.sp, color = k.suave)
+        }
+    }
+}
+
+/** 👛 Lo que les queda: los pesos sin cambiar, los dólares (y los de allá) con su valor en pesos, y el total. */
+@Composable
+private fun TarjetaQueda(q: com.miplata.kotlin.nucleo.LoQueQueda.Resultado, hayCambios: Boolean, alTocar: () -> Unit) {
+    val k = LocalColores.current
+    Caja(relleno = 12.dp, alTocar = alTocar) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("👛 Les queda ", fontSize = 14.sp, color = k.suave)
+            Text(dinero(q.totalPesos), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = if (q.totalPesos < 0) k.rojo else k.texto, modifier = Modifier.weight(1f))
+            Text("en total ›", fontSize = 12.5.sp, color = k.suave)
+        }
+        if (!hayCambios) Text("¿Compraron dólares? Tocá y anotalo en \"💱 Cambié plata\": no es un gasto, es la misma plata en dólares.",
+            fontSize = 12.5.sp, color = k.suave)
+        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            q.monedas.filter { it.queda != 0.0 || it.codigo == "ARS" }.forEach { m ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(k.campo).padding(vertical = 8.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(com.miplata.kotlin.ui.montoMoneda(m.queda, m.codigo), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
+                        color = if (m.queda < 0) k.rojo else k.texto, maxLines = 1)
+                    Text(if (m.codigo == "ARS") "pesos sin cambiar" else "= " + dinero(m.enPesos), fontSize = 12.sp, color = k.suave, maxLines = 1)
+                }
+            }
         }
     }
 }

@@ -566,18 +566,91 @@ function presupuesto() {
   const quedan = r.fondo > 0 ? (sobra >= 0 ? `<span class="verde">Les sobran <b>${pesos(sobra)}</b></span>` : `<span class="rojo">Faltan juntar <b>${pesos(-sobra)}</b></span>`) : `<span class="suave">Todavía no cargaron el fondo</span>`;
   let h = `<div class="card pres"><div class="gtit" id="presT"><span>💰 EL PRESUPUESTO DEL VIAJE</span><span class="suave">${presAbierto ? "▴" : "▾"}</span></div>
     <div class="ptot"><div><small>Todo el viaje</small><b>${pesos(r.total)}</b></div><div class="der"><small>Fondo${r.aportes ? ` · ${r.aportes} aporte${r.aportes > 1 ? "s" : ""}` : ""}</small><b>${r.fondo > 0 ? pesos(r.fondo) : "—"}</b></div></div>
-    <div class="bar"><i style="width:${pct}%;${sobra < 0 ? "background:#e8487e" : ""}"></i></div><div class="pqueda">${quedan}${r.fondo > 0 && sobra >= 0 ? " al final del viaje" : ""}</div>`;
+    <div class="bar"><i style="width:${pct}%;${sobra < 0 ? "background:#e8487e" : ""}"></i></div><div class="pqueda">${quedan}${r.fondo > 0 && sobra >= 0 ? " al final del viaje" : ""}</div>${bolsa(r)}`;
   if (presAbierto) {
-    const mos = (ic, col, tit, m, sub) => `<div class="mos"><span class="mi" style="background:${col}22">${ic}</span><small>${tit}</small><b>${m > 0 ? pesos(m) : "—"}</b><em>${esc(sub)}</em></div>`;
+    const mos = (ic, col, tit, m, sub, sec) => `<div class="mos" data-sec="${sec}"><span class="mi" style="background:${col}22">${ic}</span><small>${tit}</small><b>${m > 0 ? pesos(m) : "—"}</b><em>${esc(sub)}</em><span class="ver">Ver ›</span></div>`;
     h += `<div class="mosg">` +
-      (r.auto ? mos("🗺️", "#3B82F6", "La ruta", r.viaje, [r.km > 0 ? miles(r.km) + " km" : "", r.peajes > 0 ? r.peajes + " peajes" : ""].filter((x) => x).join(" · ")) : mos("✈️", "#3B82F6", "El viaje", r.viaje, "pasajes")) +
-      mos("🏠", "#F59E0B", "Alojamiento", r.aloj, [r.alojNom, r.noches ? r.noches + " noches" : ""].filter((x) => x).join(" · ")) +
-      mos("🧾", "#D946EF", "Gastos allá", r.gastos, [r.nivel, r.dias ? r.dias + " días" : ""].filter((x) => x).join(" · ")) +
-      `<div class="mos"><span class="mi" style="background:#10B98122">💰</span><small>Al final</small><b class="${sobra >= 0 ? "verde" : "rojo"}">${r.fondo > 0 ? (sobra >= 0 ? "+" : "−") + pesos(Math.abs(sobra)) : "—"}</b><em>${r.fondo > 0 ? (sobra >= 0 ? "les sobra" : "falta juntar") : "falta el fondo"}</em></div></div>
+      (r.auto ? mos("🗺️", "#3B82F6", "La ruta", r.viaje, [r.km > 0 ? miles(r.km) + " km" : "", r.peajes > 0 ? r.peajes + " peajes" : ""].filter((x) => x).join(" · "), "ruta") : mos("✈️", "#3B82F6", "El viaje", r.viaje, "pasajes", "ruta")) +
+      mos("🏠", "#F59E0B", "Alojamiento", r.aloj, [r.alojNom, r.noches ? r.noches + " noches" : ""].filter((x) => x).join(" · "), "aloj") +
+      mos("🧾", "#D946EF", "Gastos allá", r.gastos, [r.nivel, r.dias ? r.dias + " días" : ""].filter((x) => x).join(" · "), "gastos") +
+      `<div class="mos" data-sec="plata"><span class="mi" style="background:#10B98122">💰</span><small>La plata</small><b class="${sobra >= 0 ? "verde" : "rojo"}">${r.fondo > 0 ? (sobra >= 0 ? "+" : "−") + pesos(Math.abs(sobra)) : "—"}</b><em>${r.fondo > 0 ? (sobra >= 0 ? "les sobra" : "falta juntar") : "falta el fondo"}</em><span class="ver">Ver ›</span></div></div>
       ${(r.partes || []).length ? `<div class="lab mt">EN QUÉ SE VA LA PLATA</div>` + r.partes.map((x) => `<div class="cot"><span>${esc(x.i)} ${esc(x.n)}<small class="pdet">${esc(x.d || "")}</small></span><b>${pesos(x.m)}</b></div>`).join("") + `<div class="cot ptotal"><span>Todo el viaje</span><b>${pesos(r.total)}</b></div>` : ""}
       <p class="suave chico">Son los mismos números que ve ${esc(otroNombre())} en su app (en efectivo). Si cambia algo, se actualiza solo.</p>`;
   }
   return h + `</div>`;
+}
+
+/** 👛 Lo que les va quedando: pesos sin cambiar + dólares (y los de allá) pasados a pesos al precio que los compraron. */
+function bolsa(r, grande) {
+  const q = r.queda; if (!q || !q.cargado || !(q.m || []).length) return "";
+  const ms = q.m.filter((m) => m.q !== 0 || m.c === "ARS");
+  return `<div class="bolsa${grande ? " grande" : ""}" data-sec="plata"><div class="btit"><span>👛 Les queda</span><b>${pesos(q.total)}</b></div><div class="bols">${ms.map((m) => `<div><b>${plata(m.q, m.c)}</b>${m.c === "ARS" ? "pesos sin cambiar" : "= " + pesos(m.p)}</div>`).join("")}</div></div>`;
+}
+
+/* ---------------- 🔎 las secciones (igual que en la app, solo para mirar) ---------------- */
+const plata = (n, mo) => (!mo || mo === "ARS" ? pesos(n) : mo === "USD" ? dolares(n) : enMon(n, mo));
+const fila2 = (izq, sub, der, cls) => `<div class="cot${cls ? " " + cls : ""}"><span>${izq}${sub ? `<small class="pdet">${sub}</small>` : ""}</span><b>${der}</b></div>`;
+const esDe = (x, ...pal) => pal.some((p) => (x.n || "").toLowerCase().startsWith(p));
+function seccion(sec) {
+  const r = E.resumen; if (!r) return;
+  const partes = r.partes || [];
+  let tit = "", h = "";
+  if (sec === "ruta") {
+    tit = r.auto ? "🗺️ La ruta" : "✈️ El viaje";
+    const hs = r.horas > 0 ? `${Math.floor(r.horas)} h ${String(Math.round((r.horas % 1) * 60)).padStart(2, "0")} min de manejo` : "";
+    h += `<div class="card"><div class="ptot"><div><small>${esc(r.desde || "Salida")} → ${esc(r.destino || "")}</small><b>${r.km > 0 ? miles(r.km) + " km" : "—"}</b></div><div class="der"><small>${r.idaYVuelta ? "ida y vuelta" : "solo ida"}</small><b>${pesos(r.viaje)}</b></div></div>${hs ? `<p class="suave chico">🕐 ${hs} (de ida, sin paradas)</p>` : ""}
+      ${r.desde && r.destino ? `<a class="mapa" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(r.desde)}&destination=${encodeURIComponent(r.destino)}&travelmode=driving">📍 Ver el camino en Google Maps</a>` : ""}</div>`;
+    const naf = partes.filter((x) => x.i === "⛽" || esDe(x, "noches en el camino"));
+    if (naf.length) h += `<div class="card"><div class="lab">NAFTA Y PARADAS</div>${naf.map((x) => fila2(`${esc(x.i)} ${esc(x.n)}`, esc(x.d), pesos(x.m))).join("")}
+      ${r.plan ? `<p class="suave chico">⛽ Salen con el tanque lleno y llenan en <b>${esc(r.plan.ultima)}</b>.${r.plan.alla > 0 ? ` Allá cargan unos <b>${r.plan.alla} L</b>.` : " Con eso alcanza para ir y volver."}</p>` : ""}</div>`;
+    const pj = r.peajesL || [];
+    if (pj.length) {
+      const grupo = (t, l) => l.length ? `<div class="lab mt">${t}</div>` + l.map((x) => fila2(`🛣️ ${esc(x.n)}`, esc(x.d || ""), x.sp ? "sin precio" : plata(x.m, x.mo))).join("") : "";
+      h += `<div class="card"><div class="lab">PEAJES (EN EFECTIVO)</div>${grupo("DE IDA", pj.filter((x) => x.s !== "VUELTA"))}${r.idaYVuelta ? grupo("DE VUELTA", pj.filter((x) => x.s !== "IDA")) : ""}
+        ${partes.filter((x) => esDe(x, "peajes")).map((x) => fila2("Total peajes", "", pesos(x.m), "ptotal")).join("")}</div>`;
+    }
+  } else if (sec === "aloj") {
+    tit = "🏠 Alojamiento";
+    h += `<div class="card"><div class="ptot"><div><small>${r.noches || 0} noches${r.alojNoche > 0 ? ` · ${plata(r.alojNoche, r.alojMon)} la noche` : ""}</small><b>${esc(r.alojNom || "Alojamiento")}</b></div><div class="der"><small>Total</small><b>${r.aloj > 0 ? pesos(r.aloj) : "—"}</b></div></div>
+      ${r.alojLink ? `<a class="mapa" target="_blank" rel="noopener" href="${esc(r.alojLink)}">🔗 Ver el anuncio</a>` : `<p class="suave chico">Todavía no cargaron el link del alojamiento.</p>`}
+      ${r.alojLat ? `<a class="mapa" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.alojLat},${r.alojLon}">📍 Dónde queda</a>` : ""}</div>`;
+    const al = partes.filter((x) => esDe(x, "alojamiento"));
+    if (al.length) h += `<div class="card"><div class="lab">LA CUENTA</div>${al.map((x) => fila2(`${esc(x.i)} ${esc(x.n)}`, esc(x.d), pesos(x.m))).join("")}</div>`;
+  } else if (sec === "gastos") {
+    tit = "🧾 Gastos allá";
+    const gs = partes.filter((x) => x.i !== "⛽" && !esDe(x, "peajes", "alojamiento", "pasajes", "noches en el camino"));
+    h += `<div class="card"><div class="ptot"><div><small>${esc(r.nivel || "")}${r.dias ? ` · ${r.dias} días` : ""}</small><b>Lo planeado</b></div><div class="der"><small>Total</small><b>${pesos(gs.reduce((a, x) => a + x.m, 0))}</b></div></div>
+      ${gs.map((x) => fila2(`${esc(x.i)} ${esc(x.n)}`, esc(x.d), pesos(x.m))).join("")}</div>
+      <div class="card"><p class="suave chico" style="margin:0">🧾 Lo que ya gastaron está en la pestaña <b>Gastos</b>, y lo podés anotar vos también.</p></div>`;
+  } else if (sec === "plata") {
+    tit = "💰 La plata";
+    const sobra = (r.fondo || 0) - r.total;
+    h += `<div class="card"><div class="lab">EL FONDO DEL VIAJE</div>${(r.aportesL || []).map((a) => fila2(`💵 ${esc(a.n)}`, "", pesos(a.m))).join("")}${fila2("Juntaron", "", pesos(r.fondo || 0), "ptotal")}
+      ${fila2("Sale todo el viaje", "", pesos(r.total))}${fila2(sobra >= 0 ? "Les sobra" : "Falta juntar", "", `<span class="${sobra >= 0 ? "verde" : "rojo"}">${pesos(Math.abs(sobra))}</span>`, "ptotal")}</div>`;
+    const q = r.queda;
+    if (q && q.cargado) {
+      const ms = q.m.filter((m) => m.q !== 0 || m.c === "ARS" || m.compraron > 0);
+      h += `<div class="card"><div class="lab">👛 LO QUE LES VA QUEDANDO</div>
+        ${ms.map((m) => fila2(m.c === "ARS" ? "🇦🇷 Pesos sin cambiar" : `${m.c === "USD" ? "🇺🇸 Dólares" : pais(m.c)[2] + " " + esc(pais(m.c)[1][0].toUpperCase() + pais(m.c)[1].slice(1))}: ${plata(m.q, m.c)}`,
+          m.c === "ARS" ? "" : `${m.compraron > 0 ? `compraron ${plata(m.compraron, m.c)}${m.pagaron > 0 ? ` por ${pesos(m.pagaron)}` : ""} · ` : ""}a ${m.c === "CLP" ? "$ " + nro(m.a, 2) : pesos(m.a)} cada uno`,
+          m.c === "ARS" ? pesos(m.p) : "= " + pesos(m.p))).join("")}
+        ${fila2("Les queda en total", "comprar dólares no es gastar: es la misma plata en otra moneda", pesos(q.total), "ptotal")}</div>`;
+    }
+    const sc = r.salir;
+    if (sc) h += `<div class="card"><div class="lab">💵 SALIR DE CASA CON…</div>
+      ${sc.dolares > 0 ? fila2("🇺🇸 Dólares", "para el alojamiento, comida, salidas e imprevistos: se cambian allá", dolares(sc.dolares)) : ""}
+      ${sc.allaIda + sc.allaVuelta > 0 ? fila2(`${pais(sc.alla)[2]} ${esc(sc.alla)} para la ruta`, `ida ${enMon(sc.allaIda, sc.alla)} · vuelta ${enMon(sc.allaVuelta, sc.alla)} (peajes${sc.peajesIda ? ` ${sc.peajesIda}+${sc.peajesVuelta}` : ""} y bencina)`, enMon(sc.allaIda + sc.allaVuelta, sc.alla)) : ""}
+      ${sc.pesosComprar > 0 ? fila2("🏦 Pesos para comprarlos acá", "en una casa de cambio de Mendoza", pesos(sc.pesosComprar)) : ""}
+      ${sc.pesosIda + sc.pesosVuelta > 0 ? fila2("🇦🇷 Pesos para el camino en Argentina", "nafta y peajes de acá", pesos(sc.pesosIda + sc.pesosVuelta)) : ""}</div>`;
+  }
+  h += `<p class="suave chico" style="text-align:center">Lo arma la app de ${esc(otroNombre())}. Si cambia algo allá, acá se actualiza solo.</p>`;
+  const f = document.createElement("div"); f.className = "fondo sec-f";
+  f.innerHTML = `<div class="sec-hoja"><div class="sec-bar"><button id="sx">‹ Volver</button><b>${tit}</b><span></span></div>${h}</div>`;
+  document.body.appendChild(f);
+  f.querySelector("#sx").addEventListener("click", () => { history.back(); });
+  history.pushState({ sec }, "", location.href);
+  const cerrar = () => { f.remove(); removeEventListener("popstate", cerrar); };
+  addEventListener("popstate", cerrar);
 }
 
 /* ---------------- la hojita para anotar un gasto ---------------- */
@@ -617,6 +690,7 @@ document.addEventListener("click", (e) => {
   let x;
   if ((x = el(".tabs button"))) { pestana = x.dataset.p; localStorage.setItem("pestana", pestana); pintar(); scrollTo(0, 0); }
   else if ((x = el(".it"))) tildar(x.dataset.id);
+  else if ((x = el(".mos[data-sec], .bolsa[data-sec]"))) seccion(x.dataset.sec);
   else if (el("#presT")) { presAbierto = !presAbierto; localStorage.setItem("presAbierto", presAbierto ? "1" : "0"); pintar(); }
   else if ((x = el(".gtit"))) { const g = grupos()[+x.dataset.g]; const comp = g.items.length && g.items.every((i) => i.h); abiertos[g.n] = !(abiertos[g.n] ?? !comp); localStorage.setItem("abiertos", JSON.stringify(abiertos)); pintar(); }
   else if ((x = el(".mas"))) { const g = grupos()[+x.dataset.g]; const t = prompt(`Agregar a ${g.n}:`); if (t) agregarItem(g, t); }
