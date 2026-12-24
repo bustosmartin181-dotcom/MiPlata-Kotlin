@@ -54,15 +54,6 @@ class PlataLibreTest {
         assertEquals(0.0, falta.libre, 0.0); assertEquals(5000.0, falta.falta, 0.01)
     }
 
-    @Test fun loLibreSeLlevaEnDolares() {
-        val sin = v.copy(imprevistos = 0, impQuitados = 10, tanqueMariela = true)
-        val p = PlataLibre.calcular(sin, fondo)
-        val s = SalirCon.calcular(sin, false, 995.0)!!
-        val con = s.conLibre(p.libre, 1645.0)
-        assertEquals(Math.floor(p.libre / 1645), con.dolaresLibres, 0.0)
-        assertEquals(s.dolaresTotal + con.dolaresLibres, con.dolaresTotal, 0.001)
-    }
-
     @Test fun seGuardaYSeLee() {
         val g = v.copy(tanqueMariela = true, imprevistos = 0, impQuitados = 10)
         val r = Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to g.aJson())))

@@ -24,14 +24,6 @@ class AlojamientoPagadoTest {
 
     @Test fun yaNoHayQueLlevarEsosDolares() {
         assertEquals(217.0, InformeViaje.dolaresParaAfuera(v)!! - InformeViaje.dolaresParaAfuera(pagado)!!, 0.01)
-        val antes = SalirCon.calcular(v, alojEnAlla = false, allaPorDolar = 995.0)!!
-        /* aunque haya quedado elegido "en chilenos": lo pagado no va a ningún sobre */
-        listOf(false, true).forEach { enAlla ->
-            val s = SalirCon.calcular(pagado, alojEnAlla = enAlla, allaPorDolar = 995.0)!!
-            assertEquals(217.0, antes.dolaresTotal - s.dolaresTotal, 0.01)
-            assertEquals(antes.allaIda, s.allaIda, 0.0)
-            assertNull(s.alojDolares)
-        }
     }
 
     @Test fun conTarjetaLoPagadoNoLlevaEl30() {

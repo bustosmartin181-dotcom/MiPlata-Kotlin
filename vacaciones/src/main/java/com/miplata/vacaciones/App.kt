@@ -36,6 +36,7 @@ import com.miplata.kotlin.ui.CAPTURA
 import com.miplata.kotlin.ui.DialogoLinkCompartido
 import com.miplata.kotlin.ui.LocalColores
 import com.miplata.kotlin.ui.jpegDeImagen
+import com.miplata.kotlin.ui.montoMoneda
 import com.miplata.kotlin.ui.resumenDe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,6 +59,8 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
     var listo by remember { mutableStateOf(datos.migrado) }
     val aviso = remember { SnackbarHostState() }
     fun avisar(t: String) { alcance.launch { aviso.showSnackbar(t) } }
+    fun avisarConDeshacer(t: String, deshacer: () -> Unit) { alcance.launch {
+        if (aviso.showSnackbar(t, "Deshacer", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) deshacer() } }
     /* 💱 al cambiar de pestaña (por ejemplo, después de tocar una cotización en Cambio): la página de Mariela recibe las nuevas */
     LaunchedEffect(pestana) { runCatching { datos.sincro?.subirCambio() } }
 
@@ -100,7 +103,7 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
         Box(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
             when (pestana) {
                 Pestana.VIAJE -> if (!listo) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    else key(datos.vuelta) { MiViaje(datos, aguinaldo, ::avisar, alConvertir = { pestana = Pestana.CAMBIO }) }
+                    else key(datos.vuelta) { MiViaje(datos, aguinaldo, ::avisar, ::avisarConDeshacer, alConvertir = { pestana = Pestana.CAMBIO }) }
                 Pestana.CAMBIO -> Desplazable { PantallaCambio(Vacaciones.desde(datos.crudo).moneda, alAnotar = { n, monto, mon, pesos ->
                     val v = Vacaciones.desde(datos.crudo)
                     if (v.destino.isBlank()) avisar("Primero armá el viaje en Mi viaje")
@@ -148,7 +151,7 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
 
 /** Mi viaje: el panel y sus 5 partes. Cada parte vuelve al panel con ← o con el botón Atrás del teléfono. */
 @Composable
-private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, alConvertir: () -> Unit) {
+private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, avisarConDeshacer: (String, () -> Unit) -> Unit, alConvertir: () -> Unit) {
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
     val e = remember { EstadoViaje(datos.crudo, ctx, alcance) { datos.guardarViaje(it) } }
@@ -202,10 +205,16 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     val precios = rememberPrecios()
     val guardado = datos.bolsillo(v.destino, v.fechaIda)
     val bolsillo = guardado.conFondo(datos.fondo.total)
-    val pg = paraGastar(ctx, v, bolsillo, anotados, e.hoy)
-    val pesosAparte = quedaPorMoneda(bolsillo, anotados)["ARS"] ?: 0.0
+    val plata = laPlata(ctx, v, bolsillo, anotados, e.hoy)
     fun anotar(l: List<Anotado>) { datos.guardarAnotados(v.destino, v.fechaIda, l); anotados = datos.anotados(v.destino, v.fechaIda) }
-    fun cambie(c: com.miplata.kotlin.nucleo.EnElCamino.Cambio) { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(cambios = guardado.cambios + c)); avisar("✓ Anotado") }
+    fun cambie(c: com.miplata.kotlin.nucleo.EnElCamino.Cambio, yaCompre: Boolean) {
+        val faltaba = guardado.falta
+        datos.guardarBolsillo(v.destino, v.fechaIda, guardado.conCambio(c, yaCompre))
+        avisarConDeshacer("✓ Sumaste ${montoMoneda(c.montoA, c.a)} y salieron ${montoMoneda(c.montoDe, c.de)}") {
+            val b = datos.bolsillo(v.destino, v.fechaIda); val i = b.cambios.lastIndexOf(c)
+            if (i >= 0) datos.guardarBolsillo(v.destino, v.fechaIda, b.copy(cambios = b.cambios.filterIndexed { j, _ -> j != i }, falta = faltaba))
+        }
+    }
     /* 👛 contaron la plata: la cuenta se acomoda para que les quede justo eso */
     fun tenemos(tienen: Map<String, Double>) {
         val b = guardado.copy(contado = true)
@@ -224,12 +233,12 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") },
                     anotados = anotados, alAnotarProxima = { abrirProxima = true; parte = Parte.CAMINO },
                     lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = bolsillo,
-                    pg = pg, alAnotar = { anotar(anotados + it) }, alConvertir = alConvertir, alTener = ::tenemos)
+                    plata = plata, alAnotar = { anotar(anotados + it) }, alConvertir = alConvertir, alTener = ::tenemos)
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS },
                     pagado = anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }, alPagar = ::pagarAlojamiento)
-                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS }, fondo = datos.fondo.total, pg = pg, pesosAparte = pesosAparte, alTener = ::tenemos)
+                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS }, fondo = datos.fondo.total, plata = plata, alTener = ::tenemos)
                 Parte.CAMINO -> {
                     val prox = abrirProxima
                     LaunchedEffect(Unit) { abrirProxima = false }
@@ -243,7 +252,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     sincro = sincro, alVolver = volver)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(e, v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
-                    alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque, pg = pg, pesosAparte = pesosAparte, alCambie = ::cambie, alTener = ::tenemos)
+                    alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque, plata = plata, bolsillo = bolsillo, anotados = anotados, alCambie = ::cambie, alTener = ::tenemos)
                 Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
                 Parte.PASEOS -> PantallaPaseos(v, volver)
                 Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })

@@ -43,33 +43,41 @@ object InformeViaje {
         return Efectivo(pesos, alla, Math.ceil(alla * porUnidad / 1000.0) * 1000.0, porUnidad, dolaresParaAfuera(v))
     }
 
-    /** La plata que tienen de verdad: la misma cuenta que el inicio de la app (ver [ParaGastar]).
-        [pesosRuta] = la nafta y los peajes de acá, en pesos. */
-    private fun StringBuilder.loQueTienen(p: ParaGastar.Resultado, antesDeSalir: Boolean, pesosRuta: Double, pesosAca: Double) {
+    /** La plata que tienen de verdad: los mismos tres bloques que "La plata" en la app (ver [ParaGastar] y [PlataDelViaje]).
+        [faltan] null = ya salieron. */
+    private fun StringBuilder.loQueTienen(p: ParaGastar.Resultado, faltan: List<PlataDelViaje.Compra>?, aca: PlataDelViaje.Pesos?, donde: String) {
         val bandera = Divisas.moneda(p.moneda).bandera
-        fun m(n: Double) = moneda(n, p.moneda)
+        val en = if (donde.isBlank()) "" else " en $donde"
+        fun m(n: Double) = moneda(p.redondo(n), p.moneda)
         appendLine("💰 *PARA GASTAR EN ${RutaPorTramo.pais(p.moneda).uppercase()}: ${m(p.total)}*")
-        appendLine("${m(p.porDia)} por día para los dos")
-        if (p.dolares != 0.0) appendLine("🇺🇸 ${usd(p.dolares)} = ${m(p.dolaresAlla)} (a ${m(p.porDolar)} por dólar)")
-        if (p.local > 0) appendLine("$bandera Los que ya tienen: ${m(p.local)}")
+        appendLine("${m(p.porDia)} por día para los dos, ${p.dias} día${if (p.dias > 1) "s" else ""}")
+        if (p.dolares != 0.0) appendLine("🇺🇸 ${usd(p.dolares)}$en = ${m(p.dolaresAlla)}")
+        if (p.local > 0) appendLine("$bandera En billetes: ${m(p.local)}")
         else if (p.local < 0) appendLine("💳 Ya pagado allá: −${m(-p.local)}")
-        if (p.comprar > 0) appendLine("$bandera Para comprar antes de salir: +${m(p.comprar)}")
         if (p.alojamiento > 0) appendLine("🏡 Alojamiento sin pagar: −${m(p.alojamiento)}")
-        if (p.ida > 0) appendLine("🚗 Falta pagar de la ida: −${m(p.ida)}")
-        if (p.vuelta > 0) appendLine("🏁 Guardar para la vuelta: −${m(p.vuelta)}")
+        if (p.ruta > 0) appendLine("🚗 Guardado para la ruta: −${m(p.ruta)}")
         appendLine()
-        if (!antesDeSalir) return
-        appendLine("💵 *Salir de casa con*")
-        if (p.dolares > 0) appendLine("🇺🇸 ${usd(p.dolares)}")
-        if (p.comprar > 0) appendLine("$bandera ${m(p.comprar)}" + (if (pesosAca > 0) " (comprarlos sale unos ${pesos(Math.round(p.comprar * pesosAca / 1000) * 1000.0)})" else ""))
-        else if (p.local > 0) appendLine("$bandera ${m(p.local)}")
-        if (pesosRuta > 0) appendLine("🇦🇷 ${pesos(pesosRuta)} para la nafta y los peajes de Argentina")
-        appendLine()
+        if (faltan != null) {
+            if (faltan.isEmpty()) appendLine("🛒 *Falta comprar:* nada, ya compraron todo")
+            else {
+                appendLine("🛒 *Falta comprar* (todavía no está contado)")
+                faltan.forEach { appendLine("${Divisas.moneda(it.moneda).bandera} ${if (it.moneda == "USD") usd(it.monto) else moneda(it.monto, it.moneda)}" + (if (it.pesos > 0) ": unos ${pesos(it.pesos)}" else "")) }
+            }
+            appendLine()
+        }
+        if (aca != null && aca.total > 0) {
+            appendLine("🇦🇷 *Pesos argentinos$en: ${pesos(aca.total)}*")
+            if (aca.comprar > 0) appendLine("🛒 Para comprar lo que falta: ${pesos(aca.comprar)}")
+            if (aca.ruta > 0) appendLine("⛽ Nafta y peaje de acá: ${pesos(aca.ruta)}")
+            appendLine(if (aca.sinTocar >= 0) "🔒 Sin tocar, de respaldo: ${pesos(aca.sinTocar)}" else "⚠️ Faltan ${pesos(-aca.sinTocar)}")
+            appendLine()
+        }
     }
 
     /** @param pg lo que tienen de verdad. Con eso, el informe no nombra los dólares del plan: serían otro número que el de la app. */
     fun texto(v: Vacaciones, hoy: String, app: String = "Mis cosas", pesosAca: Double = 0.0,
-              pg: ParaGastar.Resultado? = null, pesosRuta: Double = 0.0): String = buildString {
+              pg: ParaGastar.Resultado? = null, faltan: List<PlataDelViaje.Compra> = emptyList(),
+              pesosDeAca: PlataDelViaje.Pesos? = null, donde: String = ""): String = buildString {
         val vj = v.viaje
         val sin = v.copy(conTarjeta = false)
         val bandera = Divisas.MONEDAS.firstOrNull { it.codigo == v.moneda && v.moneda != "ARS" && v.moneda != "USD" }?.bandera ?: ""
@@ -86,7 +94,7 @@ object InformeViaje {
         appendLine()
 
         if (pg != null) {
-            loQueTienen(pg, v.fechaIda.isEmpty() || hoy < v.fechaIda, pesosRuta, pesosAca)
+            loQueTienen(pg, faltan.takeIf { v.fechaIda.isEmpty() || hoy < v.fechaIda }, pesosDeAca, donde)
             appendLine("🧾 *Todo el viaje sale unos ${pesos(v.total)}*")
             appendLine("_Es el cálculo de punta a punta, en pesos argentinos${if (v.alojPagado) ", con lo que ya está pagado" else ""}._")
         } else appendLine("💰 *TOTAL DEL VIAJE: ${pesos(v.total)}*${dol(sin.total)}")
