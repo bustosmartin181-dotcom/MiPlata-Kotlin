@@ -282,6 +282,15 @@ class Datos(ctx: Context) {
         JsonObject(o + ("bolsillo" to JsonObject(todos + (claveViaje(destino, fechaIda) to bolsilloAJson(b)))))
     }
 
+    /* 🛣️ "Ya los tengo": la plata para volver. Vale para el viaje que vuelve ese día, y se comparte (lo puede tocar cualquiera de los dos) */
+    fun volverListo(fechaVuelta: String): Boolean = (crudo["volver"] as? JsonObject)?.let {
+        fechaVuelta.isNotEmpty() && (it["f"] as? JsonPrimitive)?.contentOrNull == fechaVuelta && (it["ok"] as? JsonPrimitive)?.booleanOrNull == true } == true
+    fun guardarVolverListo(fechaVuelta: String, si: Boolean) {
+        val j = JsonObject(mapOf("f" to JsonPrimitive(fechaVuelta), "ok" to JsonPrimitive(si)))
+        ponerVolver(j); sincro?.takeIf { it.activo }?.subirVolver(j)
+    }
+    fun ponerVolver(j: JsonObject) = cambiar { JsonObject(it + ("volver" to j)) }
+
     /* 🧳 La lista para salir (una sola, se reusa de viaje en viaje) y 📇 los documentos (sus fotos van en la carpeta "documentos") */
     fun lista(fuera: Boolean, enAuto: Boolean, moneda: String) = com.miplata.kotlin.nucleo.ListaSalir.desde(crudo, fuera, enAuto, moneda)
     /** Guarda la lista. Si el viaje está compartido, le pone id a lo nuevo, anota quién tildó y se lo manda al otro teléfono. */

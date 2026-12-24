@@ -205,7 +205,14 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     val precios = rememberPrecios()
     val guardado = datos.bolsillo(v.destino, v.fechaIda)
     val bolsillo = guardado.conFondo(datos.fondo.total)
-    val plata = laPlata(ctx, v, bolsillo, anotados, e.hoy)
+    val plata = laPlata(ctx, v, bolsillo, anotados, e.hoy, datos.volverListo(v.fechaVuelta))
+    /* 📅 si la app queda abierta de un día para el otro, la fecha se corre sola */
+    LaunchedEffect(Unit) { while (true) { e.hoy = com.miplata.kotlin.nucleo.Fechas.hoy(); kotlinx.coroutines.delay(60_000) } }
+    PermisoParaAvisar(v, e.hoy)
+    fun volverListo(si: Boolean) {
+        datos.guardarVolverListo(v.fechaVuelta, si); AvisoVolver.apagar(ctx)
+        if (si) avisarConDeshacer("✓ Listo, no te lo recuerdo más") { datos.guardarVolverListo(v.fechaVuelta, false) }
+    }
     fun anotar(l: List<Anotado>) { datos.guardarAnotados(v.destino, v.fechaIda, l); anotados = datos.anotados(v.destino, v.fechaIda) }
     fun cambie(c: com.miplata.kotlin.nucleo.EnElCamino.Cambio, yaCompre: Boolean) {
         val faltaba = guardado.falta
@@ -240,7 +247,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") },
                     anotados = anotados, alAnotarProxima = { abrirProxima = true; parte = Parte.CAMINO },
                     lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = bolsillo,
-                    plata = plata, alAnotar = { anotar(anotados + it) }, alConvertir = alConvertir, alTener = ::tenemos)
+                    plata = plata, alAnotar = { anotar(anotados + it) }, alConvertir = alConvertir, alTener = ::tenemos, alVolverListo = ::volverListo)
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS },
@@ -262,7 +269,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque, plata = plata, bolsillo = bolsillo, anotados = anotados, alCambie = ::cambie, alTener = ::tenemos, alQuitarCambio = ::quitarCambio,
                     alCambiarAlla = { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(cambianAlla = it)) },
                     alFaltar = { m, n -> datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(falta = guardado.falta + (m to n), cambianAlla = if (m == v.moneda) n <= 0 else guardado.cambianAlla)); avisar("✓ Guardado") },
-                    alPrex = { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(prex = it)); avisar("✓ Guardado") })
+                    alPrex = { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(prex = it)); avisar("✓ Guardado") }, alVolverListo = ::volverListo)
                 Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
                 Parte.PASEOS -> PantallaPaseos(v, volver)
                 Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })

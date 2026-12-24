@@ -2,7 +2,7 @@ package com.miplata.kotlin.nucleo
 
 /* 🇨🇱 Todas las plazas de peaje TRONCALES de Chile (las que están sobre la ruta y se pagan sí o sí al pasar).
    Ubicación: capa "Plazas de Peaje" del MOP (rest-sit.mop.gob.cl, Vialidad, actualizada con la planilla de Concesiones).
-   Tarifa: autos, horario normal, 2026 (Chócale, feb 2026; Diario Los Andes 2/1/2026 para la Ruta 60).
+   Tarifa: autos, horario normal, 2026 (Chócale, feb 2026; Diario Los Andes 2/1/2026 para la Ruta 60; Troncal Sur: informe de la Ruta 68, MOP, mayo 2026).
    null = la plaza existe pero no encontré su tarifa: se muestra igual y se avisa.
    Las laterales (salidas a pueblos) no van: solo se pagan si salís por ahí. */
 object PeajesChile {
@@ -48,7 +48,7 @@ object PeajesChile {
         /* Ruta 68 (Santiago → Valparaíso / Viña) */
         Plaza("Lo Prado", "Ruta 68", -33.456859, -70.898593, 2_700.0),
         Plaza("Zapata", "Ruta 68", -33.371139, -71.299783, 2_700.0),
-        Plaza("Troncal Sur (Ruta 68)", "Ruta 68", -33.063153, -71.434049, null),
+        Plaza("Troncal Sur (Ruta 68)", "Ruta 68", -33.063153, -71.434049, 1_100.0),
         /* otras */
         Plaza("Nogales–Puchuncaví", "Ruta F-20", -32.752965, -71.253433, 1_950.0),
         Plaza("Agua Amarilla", "Ruta 152", -36.730041, -72.860157, 4_400.0),
@@ -68,7 +68,7 @@ object PeajesChile {
     )
 
     /** Panquehue (Ruta 60) es nueva y no está en la capa del MOP: se paga si desde Los Andes seguís hacia la costa o la Ruta 5. */
-    val PANQUEHUE = Plaza("Panquehue", "Ruta 60", -32.80, -70.83, 2_400.0)  // Gemini, dic 2026
+    val PANQUEHUE = Plaza("Panquehue", "Ruta 60", -32.80, -70.83, 2_300.0)  // pasoshoy.com, nov 2026 (Autopista Los Andes)
 
     fun buscar(nombre: String): Plaza? = TRONCALES.firstOrNull { it.nombre == nombre } ?: PANQUEHUE.takeIf { it.nombre == nombre }
 

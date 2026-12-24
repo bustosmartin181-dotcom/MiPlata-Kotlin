@@ -68,17 +68,17 @@ class ViajeJsonTest {
         assertTrue(v.peajesDelCamino!!.any { it.nombre == "Panquehue" })
         val json = ViajeJson.paraGemini(v, ViajeJson.Extras(porDolarAlla = 900.0, pesosAca = 1.62))
         assertTrue(json.contains("\"peajes\""))
-        val nuevo = json.replace(Regex("(\"nombre\": \"Panquehue\",[^}]*\"tarifa\": )2400.0"), "$12300")
+        val nuevo = json.replace(Regex("(\"nombre\": \"Panquehue\",[^}]*\"tarifa\": )2300.0"), "$12400")
             .replace("\"monedaAllaPorDolarEnCasaDeCambioAlla\": 900.0", "\"monedaAllaPorDolarEnCasaDeCambioAlla\": 920")
         val r = bien(ViajeJson.importar(v, nuevo, ViajeJson.Extras(900.0, 1.62)))
-        assertEquals(2300.0, r.viaje.peajesDelCamino!!.first { it.nombre == "Panquehue" }.monto, 0.0)
-        assertEquals(mapOf("Panquehue" to 2300.0), r.viaje.tarifas)
+        assertEquals(2400.0, r.viaje.peajesDelCamino!!.first { it.nombre == "Panquehue" }.monto, 0.0)
+        assertEquals(mapOf("Panquehue" to 2400.0), r.viaje.tarifas)
         assertEquals(920.0, r.extras.porDolarAlla, 0.0); assertEquals(1.62, r.extras.pesosAca, 0.0)
-        assertTrue(r.cambios.any { it.startsWith("🛣️ Panquehue: 2.400 → 2.300") })
+        assertTrue(r.cambios.any { it.startsWith("🛣️ Panquehue: 2.300 → 2.400") })
         /* se guarda y se vuelve a leer */
         assertEquals(r.viaje.tarifas, Vacaciones.desde(kotlinx.serialization.json.JsonObject(mapOf(Vacaciones.CLAVE to r.viaje.aJson()))).tarifas)
         /* volver al precio de la app borra la corrección */
-        val atras = bien(ViajeJson.importar(r.viaje, ViajeJson.paraGemini(r.viaje).replace("2300.0", "2400")))
+        val atras = bien(ViajeJson.importar(r.viaje, ViajeJson.paraGemini(r.viaje).replace("2400.0", "2300")))
         assertTrue(atras.viaje.tarifas.isEmpty())
     }
 

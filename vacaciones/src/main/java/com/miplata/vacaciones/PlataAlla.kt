@@ -22,6 +22,7 @@ import com.miplata.kotlin.nucleo.Divisas
 import com.miplata.kotlin.nucleo.EnElCamino
 import com.miplata.kotlin.nucleo.LoQueQueda
 import com.miplata.kotlin.nucleo.ParaGastar
+import com.miplata.kotlin.nucleo.ParaVolver
 import com.miplata.kotlin.nucleo.PlataDelViaje
 import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.Vacaciones
@@ -51,15 +52,18 @@ class LaPlata(val pg: ParaGastar.Resultado?, val faltan: List<PlataDelViaje.Comp
               /** 📱 Los dólares que van en Prex: los que eligieron o, para Chile, los que sugiere la app. */
               val prex: Double = 0.0,
               /** No compran acá la moneda de allá: cambian dólares al cruzar. */
-              val cambianAlla: Boolean = false)
+              val cambianAlla: Boolean = false,
+              /** 🛣️ Los últimos días: lo que hay que guardar para volver (null = no toca). */
+              val volver: ParaVolver.Aviso? = null)
 
-fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: List<Anotado>, hoy: String): LaPlata {
+fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: List<Anotado>, hoy: String, volverListo: Boolean = false): LaPlata {
     val tienen = quedaPorMoneda(b, anotados); val hechas = anotados.map { it.parada }.toSet()
     val pg = paraGastar(ctx, v, b, anotados, hoy)
     val precioDolar = LoQueQueda.precioDeCompra("USD", b.cambios, 0.0).takeIf { it > 0 } ?: dolarBanco(ctx, v)
     val faltan = pg?.let { PlataDelViaje.faltaComprar(v, it, b.falta, precioDolar, cuentasEfectivo(ctx, v.moneda).pesosAca, hoy, b.cambianAlla) }.orEmpty()
     return LaPlata(pg, faltan, PlataDelViaje.pesos(v, tienen, faltan, hechas), b.donde, v.fechaIda.isEmpty() || hoy < v.fechaIda,
-        PlataDelViaje.enPrex(b.prex ?: 0.0.takeIf { v.moneda != "CLP" }, pg?.dolares ?: 0.0), b.cambianAlla && (pg?.local ?: 0.0) <= 0)
+        PlataDelViaje.enPrex(b.prex ?: 0.0.takeIf { v.moneda != "CLP" }, pg?.dolares ?: 0.0), b.cambianAlla && (pg?.local ?: 0.0) <= 0,
+        ParaVolver.calcular(v, hechas, hoy, volverListo))
 }
 
 /** 🇦🇷 Un monto de allá de "Para gastar" en pesos argentinos: sale de los dólares, así que va al dólar oficial y al cambio de esa cuenta. */
@@ -156,6 +160,29 @@ fun CajaPorDia(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
                 if (p.alojamiento > 0) "${m(p.alojamiento)} del alojamiento sin pagar" else null)
             if (separa.isNotEmpty()) Text("Ya separé ${separa.joinToString(" y ")}.", fontSize = 13.5.sp, lineHeight = 18.sp, color = k.suave)
         }
+    }
+}
+
+/** 🛣️ Los últimos días: cuánto guardar para los peajes y la bencina de la vuelta. "Ya los tengo" lo apaga en los dos teléfonos.
+    En el inicio ([corta]) después desaparece; en La plata queda un renglón para volver atrás. */
+@Composable
+fun CajaParaVolver(plata: LaPlata, hoy: String, corta: Boolean, alListo: (Boolean) -> Unit) {
+    val a = plata.volver ?: return
+    val k = LocalColores.current
+    val monto = montoMoneda(a.monto, a.moneda)
+    if (a.listo) {
+        if (!corta) Caja { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("✓ Ya tenés $monto para volver", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.bien)
+            Text("Todavía no", Modifier.clip(RoundedCornerShape(12.dp)).clickable { alListo(false) }.padding(horizontal = 10.dp, vertical = 13.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = k.suave)
+        } }
+        return
+    }
+    Caja(fondo = Brush.linearGradient(listOf(k.naranja.copy(alpha = if (k.oscuro) 0.30f else 0.24f), k.tarjeta)), relleno = 16.dp) {
+        Text("🛣️ PARA VOLVER ${ParaVolver.cuando(a.fechaVuelta, hoy).uppercase()}", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.naranja)
+        Text("Guardá $monto", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black, color = k.texto)
+        (plata.pg?.let { enArDe(it, a.monto) } ?: enAr(a.monto, a.moneda))?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave) }
+        Text("En efectivo, para ${a.para} de ${pais(a.moneda)}." + if (corta) "" else " Ya están separados de lo que gastan por día.", fontSize = 15.sp, lineHeight = 20.sp, color = k.texto)
+        BotonSuave("✓ Ya los tengo", Modifier) { alListo(true) }
     }
 }
 

@@ -44,7 +44,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                   lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null,
                   precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null, aportes: List<Aporte> = emptyList(), bolsillo: Bolsillo = Bolsillo(),
                   plata: LaPlata, alAnotar: (Anotado) -> Unit = {}, alConvertir: () -> Unit = {},
-                  alTener: (Map<String, Double>) -> Unit = {}) {
+                  alTener: (Map<String, Double>) -> Unit = {}, alVolverListo: (Boolean) -> Unit = {}) {
     val k = LocalColores.current
     var ordenando by remember { mutableStateOf(false) }
     val pg = plata.pg
@@ -90,6 +90,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             put("gastos", kotlinx.serialization.json.JsonPrimitive(Math.round(gastosT)))
             put("nivel", kotlinx.serialization.json.JsonPrimitive(nivel?.let { "${it.icono} ${it.nombre}" } ?: ""))
             put("dias", kotlinx.serialization.json.JsonPrimitive(v.diasViaje))
+            put("vuelve", kotlinx.serialization.json.JsonPrimitive(v.fechaVuelta))
             /* 🔎 para entrar a cada sección desde la página (solo para mirar) */
             fun P(x: Any?): kotlinx.serialization.json.JsonElement = when (x) {
                 null -> kotlinx.serialization.json.JsonNull; is Number -> kotlinx.serialization.json.JsonPrimitive(x)
@@ -152,6 +153,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     /* 🏖️ lo que se usa allá, primero y a un toque */
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TiraDelViaje(v, e.hoy) { ir(Parte.DESTINO) }
+        CajaParaVolver(plata, e.hoy, corta = true, alListo = alVolverListo)
         if (pg != null) CajaPorDia(plata, corta = true) { ir(Parte.PLATA) } else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
         BotonFuerte("＋ Anotar un gasto") { anotando = true }
         BotonesAlla(listOfNotNull(

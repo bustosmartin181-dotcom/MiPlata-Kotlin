@@ -50,7 +50,9 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
                   /** Corrigieron cuánto van a comprar de una moneda (0 = nada). */
                   alFaltar: (String, Double) -> Unit,
                   /** Corrigieron cuántos dólares van en Prex. */
-                  alPrex: (Double) -> Unit) {
+                  alPrex: (Double) -> Unit,
+                  /** Ya tienen (o no) lo de los peajes y la bencina de la vuelta. */
+                  alVolverListo: (Boolean) -> Unit = {}) {
     val pg = plata.pg
     var comprando by remember { mutableStateOf<PlataDelViaje.Compra?>(null) }
     var cambiando by remember { mutableStateOf(false) }
@@ -66,6 +68,7 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
     val libre = remember(v, fondo.total) { com.miplata.kotlin.nucleo.PlataLibre.calcular(v, fondo.total) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (afuera) {
+            CajaParaVolver(plata, hoy, corta = false, alListo = alVolverListo)
             if (pg == null) CajaFaltaPlata(v, alTener)
             else CajaLoQueTenes(plata, alTener = { m, n -> alTener(quedaPorMoneda(bolsillo, anotados) + (m to n)) }, alFaltar = alFaltar, alCambiarAlla = alCambiarAlla) { comprando = it }
             CajaComoLlevarla(plata, alPrex)
