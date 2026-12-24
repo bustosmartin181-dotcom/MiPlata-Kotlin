@@ -94,8 +94,24 @@ object Divisas {
     /** La moneda del viaje a la que se pasan los dólares (CLP en Chile). null = viaje sin otra moneda: no hay nada que pasar. */
     fun monedaDeAlla(monedaViaje: String): String? = monedaViaje.takeIf { it.isNotBlank() && it != "ARS" && it != "USD" }
 
-    /** Cuánto de la moneda de allá te dan por [dolares], a [porDolarAlla] cada uno. null si falta el cambio. */
-    fun dolaresAAlla(dolares: Double, porDolarAlla: Double): Double? = if (porDolarAlla > 0) dolares * porDolarAlla else null
+    /** En cuál de los tres renglones de Cambio se escribe. */
+    enum class Escribe { DOLARES, ALLA, ARGENTINOS }
+
+    /** El mismo valor en las tres monedas. null = falta esa cotización (no se inventa). */
+    data class Tres(val dolares: Double?, val alla: Double?, val argentinos: Double?)
+
+    /** 🇺🇸 🇨🇱 🇦🇷 Escribís un monto en cualquiera de las tres y salen las otras dos: todo pasa por el dólar
+        ([porDolarAlla] = lo que dan allá por cada uno, [oficial] = lo que cuesta acá). */
+    fun tres(monto: Double, en: Escribe, porDolarAlla: Double, oficial: Double): Tres {
+        val usd = when (en) {
+            Escribe.DOLARES -> monto
+            Escribe.ALLA -> if (porDolarAlla > 0) monto / porDolarAlla else null
+            Escribe.ARGENTINOS -> if (oficial > 0) monto / oficial else null
+        }
+        return Tres(usd,
+            if (en == Escribe.ALLA) monto else usd?.takeIf { porDolarAlla > 0 }?.let { it * porDolarAlla },
+            if (en == Escribe.ARGENTINOS) monto else usd?.takeIf { oficial > 0 }?.let { it * oficial })
+    }
 
     /** Las tres formas de pagar:
         - EFECTIVO: comprás dólares en el banco acá (al [dolarAca], sin percepción) y allá los cambiás ([porDolarAlla] por dólar).
