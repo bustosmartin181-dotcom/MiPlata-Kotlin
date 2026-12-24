@@ -22,6 +22,7 @@ import com.miplata.kotlin.nucleo.LinkAlojamiento
 import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.ui.CampoMonto
+import com.miplata.kotlin.ui.Interruptor
 import com.miplata.kotlin.ui.LocalColores
 import com.miplata.kotlin.ui.aNumero
 import com.miplata.kotlin.ui.bien
@@ -34,7 +35,8 @@ import com.miplata.kotlin.ui.textoMonto
    Arriba la tarjeta del lugar; abajo el precio: en efectivo (dólares a llevar y pesos para comprarlos) o, sin Solo efectivo, con tarjeta / con dólares. */
 
 @Composable
-fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, alVolver: () -> Unit, alZonas: (() -> Unit)? = null) {
+fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, alVolver: () -> Unit, alZonas: (() -> Unit)? = null,
+                        pagado: Anotado? = null, alPagar: (Boolean) -> Unit = {}) {
     val k = LocalColores.current
     val abrir = LocalUriHandler.current
     val portapapeles = LocalClipboardManager.current
@@ -78,7 +80,11 @@ fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, al
             if (noche > 0) {
                 val totalMon = noche * e.dias
                 Fila("Precio publicado", montoMoneda(totalMon, mon), "${montoMoneda(noche, mon)} la noche")
-                if (mon == "ARS") Fila("En pesos", dinero(totalMon), "tal cual la página: no le sumo impuestos", linea = false)
+                if (pagado != null) {
+                    Fila("✅ Ya está pagado", montoMoneda(pagado.monto, pagado.moneda), "el ${Fechas.diaYMes(pagado.fecha)} · no hay que llevar esta plata", colorMonto = k.bien, linea = false)
+                    if (pagado.moneda != mon || Math.abs(pagado.monto - v.alojTotal) >= 1)
+                        Text("⚠️ El precio cambió después de marcarlo: apagá y prendé \"Ya lo pagué\" para corregirlo.", fontSize = 12.5.sp, color = k.naranja)
+                } else if (mon == "ARS") Fila("En pesos", dinero(totalMon), "tal cual la página: no le sumo impuestos", linea = false)
                 else if (e.efectivo) {
                     /* 💵 solo efectivo: dólares comprados acá al oficial; si el precio no es en dólares, se cambian allá */
                     val oficial = e.cot?.oficial ?: v.dolar
@@ -98,16 +104,20 @@ fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, al
                         Fila("Pagando con dólares propios", dinero(sinTarj), "sin el 30%", colorMonto = k.bien, linea = false)
                     } else Text("⚠️ Falta la cotización para pasarlo a pesos: traela en Cambio.", fontSize = 12.5.sp, color = k.naranja)
                 }
+                Interruptor("Ya lo pagué", pagado != null, alPagar, "Sale de la plata del viaje y ya no lo cuento en lo que hay que llevar")
             } else Text("Falta el precio: leelo de una captura o cargalo a mano.", fontSize = 13.sp, color = k.naranja)
             e.resumenLectura?.let { Text("✨ Leído: $it", fontSize = 12.5.sp, color = k.bien) }
         }
 
-        if (e.linkAloj.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (e.linkAloj.isNotBlank() || noche > 0) OutlinedTextField(e.alojDir, { e.alojDir = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("📍 Dirección") }, placeholder = { Text("Calle y número") })
+        if (e.linkAloj.isNotBlank() || e.alojDir.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BotonSuave("🗺️ Ver en el mapa", Modifier.weight(1f)) {
-                val q = if (e.alojLat != 0.0) "${e.alojLat},${e.alojLon}" else e.destino
+                val ciudad = Ruta.corto(e.destino).substringBefore(',')
+                val q = if (e.alojDir.isNotBlank()) e.alojDir.trim() + (if (e.alojDir.contains(ciudad, true)) "" else ", $ciudad") else if (e.alojLat != 0.0) "${e.alojLat},${e.alojLon}" else e.destino
                 runCatching { abrir.openUri("https://www.google.com/maps/search/?api=1&query=" + android.net.Uri.encode(q)) }
             }
-            BotonSuave("🔗 Abrir el aviso", Modifier.weight(1f)) { runCatching { abrir.openUri(e.linkAloj) } }
+            if (e.linkAloj.isNotBlank()) BotonSuave("🔗 Abrir el aviso", Modifier.weight(1f)) { runCatching { abrir.openUri(e.linkAloj) } }
         }
         BotonPunteado(if (e.leyendoCaptura) "Leyendo la captura…" else "📷 Leer fechas y precio de una captura", alTocar = alCaptura)
         e.avisoCaptura?.let { Text(it, fontSize = 12.5.sp, color = k.rojo) }

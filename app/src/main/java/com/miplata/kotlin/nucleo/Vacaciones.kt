@@ -103,6 +103,10 @@ data class Vacaciones(
     val tanqueMariela: Boolean = false,
     /** El % de imprevistos que se sacó con la ✕ (para poder volver a ponerlo). Solo cuenta con [imprevistos] en 0. */
     val impQuitados: Int = 0,
+    /** ✅ El alojamiento ya se pagó, con plata del viaje: sigue contando en lo que sale todo, pero no hay que llevarlo. */
+    val alojPagado: Boolean = false,
+    /** La dirección del alojamiento, escrita a mano ("" = no se cargó). */
+    val alojDir: String = "",
 ) {
     /** La guía de gastos de este viaje: la corregida, o la de la app para esa moneda. */
     val guiaGastos: List<GuiaGastos.Nivel> get() = guia.takeIf { it.isNotEmpty() && guiaMoneda == moneda } ?: GuiaGastos.para(moneda)
@@ -120,6 +124,8 @@ data class Vacaciones(
     }
     private fun factor(r: Rubro): Double = when {
         r.viaje != null -> 1.0
+        /* lo que ya se pagó con plata del viaje no lleva el 30% de la tarjeta */
+        alojPagado && conTarjeta && r.n.trim().startsWith("Alojamiento", true) -> copy(conTarjeta = false).factor(r)
         r.moneda.isNotEmpty() -> factorDe(r.moneda)
         r.extranjera -> factorMoneda
         else -> 1.0
@@ -257,7 +263,10 @@ data class Vacaciones(
                 }
                 vj != null -> sumar("✈️", "Pasajes", de(r), "cargados a mano")
                 r.n.trim().startsWith("Alojamiento", true) -> sumar("🏡", "Alojamiento", de(r),
-                    "${plata(r.monto, monedaDe(r))} la noche × ${dias.coerceAtLeast(1)} noches" + (if (monedaDe(r) != "ARS") tarj else " (en pesos, sin impuestos agregados)"))
+                    "${plata(r.monto, monedaDe(r))} la noche × ${dias.coerceAtLeast(1)} noches" + (when {
+                        alojPagado -> " · ✓ ya pagado"
+                        monedaDe(r) != "ARS" -> tarj
+                        else -> " (en pesos, sin impuestos agregados)" }))
                 r.n.trim().startsWith("Comida", true) -> sumar("🍽️", "Comida", de(r),
                     "${plata(r.monto, monedaDe(r))} por día para 2 × $diasViaje días" + (if (nochesPaso > 0) " (con los de ruta)" else "") + (if (monedaDe(r) != "ARS") tarj else ""))
                 r.n.trim().startsWith("Salidas", true) -> sumar("🎡", "Salidas y paseos", de(r),
@@ -272,6 +281,8 @@ data class Vacaciones(
 
     /** El rubro del alojamiento (el primero que se llama "Alojamiento..."), si hay. */
     val alojamiento: Rubro? get() = rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith("Alojamiento", ignoreCase = true) }
+    /** Lo que sale todo el alojamiento, en la moneda en que está cargado (con centavos). */
+    val alojTotal: Double get() = alojamiento?.let { Math.round(it.monto * (if (it.porDia) dias.coerceAtLeast(1) else 1) * 100) / 100.0 } ?: 0.0
     /** Cuánto te queda (positivo) o te falta (negativo) contra tu presupuesto. null = sin presupuesto. */
     val sobraDelPresupuesto: Double? get() = if (presupuesto > 0) presupuesto - total else null
     /** Lo que podés gastar en alojamiento en total sin pasarte del presupuesto (contando los imprevistos). */
@@ -308,6 +319,7 @@ data class Vacaciones(
         "aLink" to JsonPrimitive(linkAloj), "aNom" to JsonPrimitive(nombreAloj), "aLat" to num(alojLat), "aLon" to num(alojLon),
         "aBus" to JsonPrimitive(alojBuscado),
         "tqMa" to JsonPrimitive(tanqueMariela), "impQ" to JsonPrimitive(impQuitados),
+        "aPag" to JsonPrimitive(alojPagado), "aDir" to JsonPrimitive(alojDir),
         "tp" to JsonObject(tarifas.mapValues { num(it.value) }),
         "gu" to JsonObject(mapOf("m" to JsonPrimitive(guiaMoneda), "n" to JsonArray(guia.map { n -> JsonObject(mapOf(
             "i" to JsonPrimitive(n.icono), "n" to JsonPrimitive(n.nombre), "c" to num(n.comida), "s" to num(n.salidas), "d" to JsonPrimitive(n.detalle))) }))),
@@ -437,6 +449,7 @@ data class Vacaciones(
                 guia = (v["gu"] as? JsonObject)?.lista("n")?.map { GuiaGastos.Nivel(it["i"].texto() ?: "", it["n"].texto() ?: "", it["c"].num(), it["s"].num(), it["d"].texto() ?: "") }.orEmpty(),
                 guiaMoneda = ((v["gu"] as? JsonObject)?.get("m")).texto() ?: "",
                 tanqueMariela = v["tqMa"].verdadero(), impQuitados = v["impQ"].num().toInt().coerceIn(0, 100),
+                alojPagado = v["aPag"].verdadero(), alojDir = v["aDir"].texto() ?: "",
             )
         }
     }

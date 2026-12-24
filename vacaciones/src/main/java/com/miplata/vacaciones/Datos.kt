@@ -55,7 +55,9 @@ data class Anotado(val n: String, val monto: Double, val moneda: String, val pes
                    val id: String = "", val quien: String = "",
                    /** 💳 Lo pagó Mariela con su tarjeta: no sale de la plata del viaje, se le devuelve el día [vence]. */
                    val mariela: Boolean = false, val vence: String = "") {
-    val tipoReal: String get() = tipo.ifEmpty { com.miplata.kotlin.nucleo.EnElCamino.adivinar(n) }
+    /** El pago del alojamiento (se anota desde la pantalla Alojamiento). */
+    val esAlojamiento: Boolean get() = parada == com.miplata.kotlin.nucleo.EnElCamino.ALOJAMIENTO
+    val tipoReal: String get() = if (esAlojamiento) parada else tipo.ifEmpty { com.miplata.kotlin.nucleo.EnElCamino.adivinar(n) }
 
     fun aJson(): JsonObject = JsonObject(mapOf("n" to JsonPrimitive(n), "m" to JsonPrimitive(monto),
         "mo" to JsonPrimitive(moneda), "p" to JsonPrimitive(pesos), "f" to JsonPrimitive(fecha)) +
@@ -79,6 +81,10 @@ data class Anotado(val n: String, val monto: Double, val moneda: String, val pes
 
 /** Los que salieron de la plata del viaje (sin los de la tarjeta de Mariela). */
 fun List<Anotado>.delBolsillo(): List<Anotado> = filter { !it.mariela }
+
+/** Lo que salió de la plata que llevan, por moneda, para saber cuánto les queda. */
+fun List<Anotado>.salioDe(b: Bolsillo): List<Pair<String, Double>> = delBolsillo().filter { it.monto > 0 &&
+    (!it.esAlojamiento || com.miplata.kotlin.nucleo.LoQueQueda.descuentaAlojamiento(b.inicio, it.moneda)) }.map { it.moneda to it.monto }
 
 /** Los gastos con id (los que no tienen reciben uno, en orden) y con el nombre de quien anotó los nuevos. */
 fun conIdsYQuien(viejos: List<Anotado>, nuevos: List<Anotado>, yo: String): List<Anotado> {
@@ -166,6 +172,21 @@ class Datos(ctx: Context) {
     fun ponerAnotados(destino: String, fechaIda: String, lista: List<Anotado>) = cambiar { o ->
         val todos = (o["gastado"] as? JsonObject) ?: JsonObject(emptyMap())
         JsonObject(o + ("gastado" to JsonObject(todos + (claveViaje(destino, fechaIda) to JsonArray(lista.map { it.aJson() })))))
+    }
+
+    /** 📅 Cambió la fecha de salida: lo anotado y la plata en el bolsillo pasan a la fecha nueva (si ahí no había nada). */
+    fun mudarFecha(destino: String, antes: String, ahora: String) {
+        val de = claveViaje(destino, antes); val a = claveViaje(destino, ahora)
+        if (de == a) return
+        val gastado = (crudo["gastado"] as? JsonObject).orEmpty()
+        val bolsillos = (crudo["bolsillo"] as? JsonObject).orEmpty()
+        val mudaGastos = (gastado[de] as? JsonArray).orEmpty().isNotEmpty() && (gastado[a] as? JsonArray).orEmpty().isEmpty()
+        val mudaBolsillo = bolsillos[de] != null && bolsillos[a] == null
+        if (!mudaGastos && !mudaBolsillo) return
+        cambiar { o -> JsonObject(o +
+            /* la fecha vieja queda vacía (no se borra): así Mis cosas se entera de que esas deudas ahora van con la nueva */
+            (if (mudaGastos) mapOf("gastado" to JsonObject(gastado + (a to gastado[de]!!) + (de to JsonArray(emptyList())))) else emptyMap()) +
+            (if (mudaBolsillo) mapOf("bolsillo" to JsonObject(bolsillos - de + (a to bolsillos[de]!!))) else emptyMap())) }
     }
 
     /* 👛 La plata en el bolsillo de cada viaje: con cuánto salen y los cambios de moneda que hicieron */

@@ -125,7 +125,7 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
             Etiqueta("Lo anotado")
             anotados.withIndex().reversed().forEach { (i, a) ->
                 val t = Tipo.de(a.tipoReal) ?: Tipo.OTRO
-                Fila("${t.icono} ${a.n}", if (a.monto > 0) montoMoneda(a.monto, a.moneda) else "no hizo falta",
+                Fila("${if (a.esAlojamiento) "🏡" else t.icono} ${a.n}", if (a.monto > 0) montoMoneda(a.monto, a.moneda) else "no hizo falta",
                     listOfNotNull(Fechas.diaYMes(a.fecha), a.litros.takeIf { it > 0 }?.let { "${litrosTxt(it)} L" },
                         if (a.moneda != "ARS" && a.monto > 0) "≈ ${dinero(a.pesos)}" else null,
                         if (a.mariela) "💳 $TARJETA_MARIELA" else null,
@@ -251,12 +251,13 @@ private fun TarjetaBolsillo(v: Vacaciones, monedas: List<String>, b: Bolsillo, a
     Caja {
         Etiqueta("👛 Plata en el bolsillo", ayuda = "Es el efectivo que les tendría que quedar de cada moneda:\n\n" +
             "con lo que salieron (lo cargás en \"Con cuánto salimos\")\n+ lo que recibieron al cambiar plata\n− lo que dieron al cambiar\n− todo lo que anotaron en esa moneda (menos lo de la tarjeta de Mariela).\n\n" +
+            "Si en \"Con cuánto salimos\" cargás dólares, poné los que llevan de verdad: ahí ya no descuento el alojamiento pagado antes.\n\n" +
             "Si no coincide con lo que tienen en la billetera, seguramente falta anotar algún gasto.")
         if (b.inicio.isEmpty()) {
             Text("Cargá con cuánta plata en efectivo salen de cada moneda y te voy diciendo cuánto les queda.", fontSize = 13.sp, color = k.suave)
             BotonFuerte("💵 Con cuánto salimos") { alSalgo() }
         } else {
-            val queda = EnElCamino.bolsillo(b.inicio, anotados.delBolsillo().filter { it.monto > 0 }.map { it.moneda to it.monto }, b.cambios)
+            val queda = EnElCamino.bolsillo(b.inicio, anotados.salioDe(b), b.cambios)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 monedas.filter { (queda[it] ?: 0.0) != 0.0 || it in b.inicio }.forEach { m ->
                     val n = queda[m] ?: 0.0

@@ -26,6 +26,10 @@ object LoQueQueda {
         return 0.0
     }
 
+    /** ¿El alojamiento ya pagado se descuenta del bolsillo? No, si cargaron a mano con cuánta plata de esa moneda salen:
+        lo que llevan al salir ya no tiene lo que pagaron antes. */
+    fun descuentaAlojamiento(inicio: Map<String, Double>, moneda: String): Boolean = moneda == "ARS" || (inicio[moneda] ?: 0.0) <= 0
+
     fun calcular(inicio: Map<String, Double>, gastos: List<Pair<String, Double>>, cambios: List<EnElCamino.Cambio>,
                  dolarHoy: Double, porUnidadHoy: Map<String, Double> = emptyMap()): Resultado {
         val queda = EnElCamino.bolsillo(inicio, gastos, cambios)

@@ -50,8 +50,8 @@ object SalirCon {
         val ida = tramos.first(); val vuelta = tramos.getOrNull(1)
         val porDolar = allaPorDolar.takeIf { it > 0 } ?: (if (v.cambio > 0 && v.dolar > 0) v.dolar / v.cambio else 0.0)
 
-        /* el alojamiento: lo que dice la reserva, en su moneda */
-        val r = v.rubros.firstOrNull { it.n.startsWith("Alojamiento") && it.viaje == null }
+        /* el alojamiento: lo que dice la reserva, en su moneda (si ya está pagado, no se lleva) */
+        val r = v.rubros.firstOrNull { it.n.startsWith("Alojamiento") && it.viaje == null && !v.alojPagado }
         val mAloj = r?.let { it.moneda.ifEmpty { if (it.extranjera) mon else "ARS" } } ?: "ARS"
         val aloj = r?.let { it.monto * (if (it.porDia) v.dias.coerceAtLeast(1) else 1) } ?: 0.0
         val alojDol: Double? = when {

@@ -227,7 +227,7 @@ function pintarGastos() {
   lista.forEach((g) => {
     const t = tipoDe(g.t || adivinar(g.n));
     const pend = E.pend.gastos.has(g.id);
-    h += `<div class="ren" data-id="${esc(g.id)}">${carita(g.q || "")}<div class="tx">${t[1]} ${esc(g.n)}<small>${esc(diaYMes(g.f))}${g.l > 0 ? ` · ${g.l} L` : ""}${g.tm ? " · 💳 Tarjeta de Mariela" : ""}${pend ? " · ⏳ esperando señal" : E.sinSenal ? "" : " · ✓ compartido"}</small></div><b>${g.m > 0 ? monto(g.m, g.mo || "ARS") : "no hizo falta"}</b></div>`;
+    h += `<div class="ren" data-id="${esc(g.id)}">${carita(g.q || "")}<div class="tx">${g.pa === "aloj" ? "🏡" : t[1]} ${esc(g.n)}<small>${esc(diaYMes(g.f))}${g.l > 0 ? ` · ${g.l} L` : ""}${g.tm ? " · 💳 Tarjeta de Mariela" : ""}${pend ? " · ⏳ esperando señal" : E.sinSenal ? "" : " · ✓ compartido"}</small></div><b>${g.m > 0 ? monto(g.m, g.mo || "ARS") : "no hizo falta"}</b></div>`;
   });
   return h + `</div>`;
 }
@@ -583,7 +583,7 @@ function presupuesto() {
     const mos = (ic, col, tit, m, sub, sec) => `<div class="mos" data-sec="${sec}"><span class="mi" style="background:${col}22">${ic}</span><small>${tit}</small><b>${m > 0 ? pesos(m) : "—"}</b><em>${esc(sub)}</em><span class="ver">Ver ›</span></div>`;
     h += `<div class="mosg">` +
       (r.auto ? mos("🗺️", "#3B82F6", "La ruta", r.viaje, [r.km > 0 ? miles(r.km) + " km" : "", r.peajes > 0 ? r.peajes + " peajes" : ""].filter((x) => x).join(" · "), "ruta") : mos("✈️", "#3B82F6", "El viaje", r.viaje, "pasajes", "ruta")) +
-      mos("🏠", "#F59E0B", "Alojamiento", r.aloj, [r.alojNom, r.noches ? r.noches + " noches" : ""].filter((x) => x).join(" · "), "aloj") +
+      mos("🏠", "#F59E0B", "Alojamiento", r.aloj, [r.alojPag ? "✓ pagado" : "", r.alojNom, r.noches ? r.noches + " noches" : ""].filter((x) => x).join(" · "), "aloj") +
       mos("🧾", "#D946EF", "Gastos allá", r.gastos, [r.nivel, r.dias ? r.dias + " días" : ""].filter((x) => x).join(" · "), "gastos") +
       `<div class="mos" data-sec="plata"><span class="mi" style="background:#10B98122">💰</span><small>La plata</small><b class="${sobra >= 0 ? "verde" : "rojo"}">${r.fondo > 0 ? (sobra >= 0 ? "+" : "−") + pesos(Math.abs(sobra)) : "—"}</b><em>${r.fondo > 0 ? (sobra >= 0 ? "les sobra" : "falta juntar") : "falta el fondo"}</em><span class="ver">Ver ›</span></div></div>
       ${(r.partes || []).length ? `<div class="lab mt">EN QUÉ SE VA LA PLATA</div>` + r.partes.map((x) => `<div class="cot"><span>${esc(x.i)} ${esc(x.n)}<small class="pdet">${esc(x.d || "")}</small></span><b>${pesos(x.m)}</b></div>`).join("") + `<div class="cot ptotal"><span>Todo el viaje</span><b>${pesos(r.total)}</b></div>` : ""}
@@ -635,8 +635,9 @@ function seccion(sec) {
   } else if (sec === "aloj") {
     tit = "🏠 Alojamiento";
     h += `<div class="card"><div class="ptot"><div><small>${r.noches || 0} noches${r.alojNoche > 0 ? ` · ${plata(r.alojNoche, r.alojMon)} la noche` : ""}</small><b>${esc(r.alojNom || "Alojamiento")}</b></div><div class="der"><small>Total</small><b>${r.aloj > 0 ? pesos(r.aloj) : "—"}</b></div></div>
+      ${r.alojPag ? `<p class="verde"><b>✅ Ya está pagado</b>: no hay que llevar esa plata.</p>` : ""}${r.alojDir ? `<p>📍 ${esc(r.alojDir)}</p>` : ""}
       ${r.alojLink ? `<a class="mapa" target="_blank" rel="noopener" href="${esc(r.alojLink)}">🔗 Ver el anuncio</a>` : `<p class="suave chico">Todavía no cargaron el link del alojamiento.</p>`}
-      ${r.alojLat ? `<a class="mapa" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.alojLat},${r.alojLon}">📍 Dónde queda</a>` : ""}</div>`;
+      ${r.alojDir || r.alojLat ? `<a class="mapa" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.alojDir ? encodeURIComponent(`${r.alojDir}, ${(r.destino || "").split(",")[0]}`) : `${r.alojLat},${r.alojLon}`}">📍 Dónde queda</a>` : ""}</div>`;
     const al = partes.filter((x) => esDe(x, "alojamiento"));
     if (al.length) h += `<div class="card"><div class="lab">LA CUENTA</div>${al.map((x) => fila2(`${esc(x.i)} ${esc(x.n)}`, esc(x.d), pesos(x.m))).join("")}</div>`;
   } else if (sec === "gastos") {
@@ -662,7 +663,7 @@ function seccion(sec) {
     }
     const sc = r.salir;
     if (sc) h += `<div class="card"><div class="lab">💵 SALIR DE CASA CON…</div>
-      ${sc.dolares > 0 ? fila2("🇺🇸 Dólares", `para el alojamiento, comida${sc.imp === false ? " y salidas" : ", salidas e imprevistos"}${sc.libres > 0 ? `, más ${dolares(sc.libres)} libres` : ""}: se cambian allá`, dolares(sc.dolares)) : ""}
+      ${sc.dolares > 0 ? fila2("🇺🇸 Dólares", `para ${r.alojPag ? "" : "el alojamiento, "}comida${sc.imp === false ? " y salidas" : ", salidas e imprevistos"}${sc.libres > 0 ? `, más ${dolares(sc.libres)} libres` : ""}: se cambian allá`, dolares(sc.dolares)) : ""}
       ${sc.allaIda + sc.allaVuelta > 0 ? fila2(`${pais(sc.alla)[2]} ${esc(sc.alla)} para la ruta`, `ida ${enMon(sc.allaIda, sc.alla)} · vuelta ${enMon(sc.allaVuelta, sc.alla)} (peajes${sc.peajesIda ? ` ${sc.peajesIda}+${sc.peajesVuelta}` : ""} y bencina)`, enMon(sc.allaIda + sc.allaVuelta, sc.alla)) : ""}
       ${sc.pesosComprar > 0 ? fila2("🏦 Pesos para comprarlos acá", "en una casa de cambio de Mendoza", pesos(sc.pesosComprar)) : ""}
       ${sc.pesosIda + sc.pesosVuelta > 0 ? fila2("🇦🇷 Pesos para el camino en Argentina", "nafta y peajes de acá", pesos(sc.pesosIda + sc.pesosVuelta)) : ""}</div>`;

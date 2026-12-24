@@ -7,6 +7,8 @@ import kotlin.math.min
 object EnElCamino {
     /** La parada del primer tanque, cerca de casa. */
     const val SALIDA = "salida"
+    /** El pago del alojamiento (no es una parada: se anota desde Alojamiento, aunque sea antes de salir). */
+    const val ALOJAMIENTO = "aloj"
 
     /** Los tipos de gasto que se anotan en el camino. [clave] es lo que se guarda. */
     enum class Tipo(val clave: String, val icono: String, val nombre: String) {
@@ -70,7 +72,7 @@ object EnElCamino {
     /** A qué rubro del plan va cada tipo anotado (el súper va con la comida). */
     fun rubroDe(tipo: String): String = when (tipo) {
         "super" -> "comida"
-        "nafta", "peaje", "comida", "salida" -> tipo
+        "nafta", "peaje", "comida", "salida", ALOJAMIENTO -> tipo
         else -> "otro"
     }
 
