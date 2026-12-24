@@ -138,6 +138,7 @@ fun CajaPorDia(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
     fun m(n: Double) = if (enDolares) dolaresTxt(n / p.porDolar) else montoMoneda(p.redondo(n), p.moneda)
     val dias = "${p.dias} día${if (p.dias > 1) "s" else ""}"
     Caja(fondo = Brush.linearGradient(listOf(k.bien.copy(alpha = if (k.oscuro) 0.24f else 0.17f), k.tarjeta)), relleno = 16.dp, alTocar = alTocar) {
+        if (corta) Text("🏦 Tenés " + tienenTxt(plata), fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Black, color = k.texto)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("📅 PARA GASTAR POR DÍA", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
             BotonMoneda(p.moneda)
@@ -149,7 +150,6 @@ fun CajaPorDia(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
             Text("para los dos, en ${pais(p.moneda)}, $dias", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
         }
         if (corta) {
-            Text("🏦 Tenés " + tienenTxt(plata), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = k.texto)
             if (plata.faltan.isNotEmpty()) Text("🛒 Falta comprar ${plata.faltan.joinToString(" y ") { compraTxt(it) }} ›", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = k.naranja)
         } else {
             val separa = listOfNotNull(if (p.ruta > 0) "${m(p.ruta)} para " + (if (p.vuelta > 0) "peajes y bencina de ${pais(p.moneda)}" else "peajes de ${pais(p.moneda)}") else null,

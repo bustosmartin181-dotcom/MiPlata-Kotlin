@@ -690,7 +690,7 @@ const conMoneda = (r) => r.mon && r.mon !== "ARS" && r.mon !== "USD";
 function paraGastarCard() {
   const r = E.resumen; if (!r) return "";
   const p = paraGastar(r); if (!p) return conMoneda(r) ? faltaPlata(r) : r.disp && r.disp.total > 0 ? `<div class="card">${disponible(r)}</div>` : "";
-  return `<div class="card gastar" data-sec="plata">${porDia(p)}<strong>🏦 Tienen ${tienenTxt(p)}</strong>
+  return `<div class="card gastar" data-sec="plata"><strong class="tengo">🏦 Tienen ${tienenTxt(p)}</strong>${porDia(p)}
     ${p.comprar && p.comprar.length ? `<em class="falta">🛒 Falta comprar ${p.comprar.map((c) => plata(c.m, c.c)).join(" y ")}</em>` : ""}</div>`;
 }
 /** 📅 Cuánto da por día allá, igual que CajaPorDia en la app. El botón CLP | US$ cambia solo esto. */
