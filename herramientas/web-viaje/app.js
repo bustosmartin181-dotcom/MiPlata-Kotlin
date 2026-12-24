@@ -658,16 +658,24 @@ function paraGastar(r) {
   const t = usd * p.r + loc + comprar - ida - vuelta - (p.aloj || 0);
   return { mon: p.mon, usd, loc, r: p.r, comprar, ida, vuelta, aloj: p.aloj || 0, total: t, porDia: Math.max(0, t) / dias };
 }
+/** 💱 El botón "CLP | US$": en qué se ven los montos de allá. Queda guardado en este teléfono. */
+let verUsd = localStorage.getItem("verUsd") === "1";
+const enQue = (p) => (n) => { if (!verUsd) return enMon(n, p.mon); return "US$ " + miles(Math.round(n / p.r)); };
+const botonMoneda = (p) => `<div class="vermon"><button data-ver="0" class="${verUsd ? "" : "on"}">${esc(p.mon)}</button><button data-ver="1" class="${verUsd ? "on" : ""}">US$</button></div>`;
+/** La app todavía no sabe cuánta plata tienen: se dice eso, no el plan como si fuera lo que hay. */
+const faltaPlata = (r) => `<div class="card"><div class="lab">🏖️ PARA GASTAR EN ${esc(pais(r.mon)[0].toUpperCase())}</div><b>Falta cargar cuánta plata tienen</b><p class="suave chico">Se carga desde la app de ${esc(otroNombre())}, en La plata.</p></div>`;
+const conMoneda = (r) => r.mon && r.mon !== "ARS" && r.mon !== "USD";
 function paraGastarCard() {
   const r = E.resumen; if (!r) return "";
-  const p = paraGastar(r); if (!p) return r.disp && r.disp.total > 0 ? `<div class="card">${disponible(r)}</div>` : "";
-  return `<div class="card gastar" data-sec="plata"><small>PARA GASTAR EN ${esc(pais(p.mon)[0].toUpperCase())}</small><b class="${p.total < 0 ? "rojo" : ""}">${enMon(p.total, p.mon)}</b><strong>${enMon(p.porDia, p.mon)} por día para los dos</strong>
-    <em>Tienen ${dolares(p.usd)}${p.loc > 0 ? ` y ${enMon(p.loc, p.mon)}` : ""}${p.comprar > 0 ? ` + ${enMon(p.comprar, p.mon)} para comprar antes de salir` : ""}${p.ida + p.vuelta > 0 ? ". Ya descontado lo que falta de peajes y bencina." : "."}</em></div>`;
+  const p = paraGastar(r); if (!p) return conMoneda(r) ? faltaPlata(r) : r.disp && r.disp.total > 0 ? `<div class="card">${disponible(r)}</div>` : "";
+  const m = enQue(p), en = verUsd ? ` en ${p.mon}` : "";
+  return `<div class="card gastar" data-sec="plata"><div class="gcab"><small>PARA GASTAR EN ${esc(pais(p.mon)[0].toUpperCase())}</small>${botonMoneda(p)}</div><b class="${p.total < 0 ? "rojo" : ""}">${m(p.total)}</b><strong>${m(p.porDia)} por día para los dos</strong>
+    <em>Tienen ${dolares(p.usd)}${p.loc > 0 ? ` y ${m(p.loc)}${en}` : ""}${p.comprar > 0 ? ` + ${m(p.comprar)}${en} para comprar antes de salir` : ""}${p.ida + p.vuelta > 0 ? ". Ya descontado lo que falta de peajes y bencina." : "."}</em></div>`;
 }
 function detalleGastar(p) {
-  const f = pais(p.mon)[2], m = (n) => enMon(n, p.mon);
-  return `<div class="card"><div class="lab">🏖️ PARA GASTAR EN ${esc(pais(p.mon)[0].toUpperCase())}</div>
-    ${p.usd !== 0 ? fila2(`🇺🇸 ${dolares(p.usd)}`, `a ${m(p.r)} por dólar: puede variar si los cambian o si pagan con tarjeta`, m(p.usd * p.r)) : ""}
+  const f = pais(p.mon)[2], m = enQue(p);
+  return `<div class="card" id="detG"><div class="gcab"><div class="lab">🏖️ PARA GASTAR EN ${esc(pais(p.mon)[0].toUpperCase())}</div>${botonMoneda(p)}</div>
+    ${p.usd !== 0 ? fila2(`🇺🇸 ${dolares(p.usd)}`, `a ${enMon(p.r, p.mon)} por dólar: puede variar si los cambian o si pagan con tarjeta`, m(p.usd * p.r)) : ""}
     ${p.loc > 0 ? fila2(`${f} Los que ya tienen`, "", m(p.loc)) : p.loc < 0 ? fila2("Ya pagado allá", "con los dólares o con tarjeta", "−" + m(-p.loc)) : ""}
     ${p.comprar > 0 ? fila2(`${f} Para comprar antes de salir`, "solo para arrancar", "+" + m(p.comprar)) : ""}
     ${p.aloj > 0 ? fila2("🏠 Alojamiento sin pagar", "", "−" + m(p.aloj)) : ""}
@@ -754,6 +762,7 @@ function seccion(sec) {
     const sobra = (r.fondo || 0) - r.total;
     const pg = paraGastar(r);
     if (pg) h += detalleGastar(pg);
+    else if (conMoneda(r)) h += faltaPlata(r);
     else if (r.disp && r.disp.total > 0) h += `<div class="card">${disponible(r, true)}</div>`;
     h += `<div class="card"><div class="lab">EL FONDO DEL VIAJE</div>${(r.aportesL || []).map((a) => fila2(`💵 ${esc(a.n)}`, "", pesos(a.m))).join("")}${fila2("Juntaron", "", pesos(r.fondo || 0), "ptotal")}
       ${fila2("Sale todo el viaje", "", pesos(r.total))}${fila2(sobra >= 0 ? "Les sobra" : "Falta juntar", "", `<span class="${sobra >= 0 ? "verde" : "rojo"}">${pesos(Math.abs(sobra))}</span>`, "ptotal")}</div>`;
@@ -767,7 +776,7 @@ function seccion(sec) {
         ${fila2("Les queda en total", "comprar dólares no es gastar: es la misma plata en otra moneda", pesos(q.total), "ptotal")}</div>`;
     }
     const sc = r.salir;
-    if (sc && !pg) h += `<div class="card"><div class="lab">💵 SALIR DE CASA CON…</div>
+    if (sc && !pg && !conMoneda(r)) h += `<div class="card"><div class="lab">💵 SALIR DE CASA CON…</div>
       ${sc.dolares > 0 ? fila2("🇺🇸 Dólares", `para ${r.alojPag ? "" : "el alojamiento, "}comida${sc.imp === false ? " y salidas" : ", salidas e imprevistos"}${sc.libres > 0 ? `, más ${dolares(sc.libres)} libres` : ""}: se cambian allá`, dolares(sc.dolares)) : ""}
       ${sc.allaIda + sc.allaVuelta > 0 ? fila2(`${pais(sc.alla)[2]} ${esc(sc.alla)} para la ruta`, `ida ${enMon(sc.allaIda, sc.alla)} · vuelta ${enMon(sc.allaVuelta, sc.alla)} (peajes${sc.peajesIda ? ` ${sc.peajesIda}+${sc.peajesVuelta}` : ""} y bencina)`, enMon(sc.allaIda + sc.allaVuelta, sc.alla)) : ""}
       ${sc.pesosComprar > 0 ? fila2("🏦 Pesos para comprarlos acá", "en una casa de cambio de Mendoza", pesos(sc.pesosComprar)) : ""}
@@ -827,6 +836,10 @@ document.addEventListener("click", (e) => {
   else if ((x = el("[data-pagar]"))) pagarParada(x.dataset.pagar);
   else if ((x = el(".par[data-par]"))) abrirParada(x.dataset.par);
   else if (el("#parT")) { paradasAbiertas = !paradasAbiertas; localStorage.setItem("paradasAbiertas", paradasAbiertas ? "1" : "0"); pintar(); }
+  else if ((x = el("[data-ver]"))) {
+    verUsd = x.dataset.ver === "1"; localStorage.setItem("verUsd", verUsd ? "1" : "0"); pintar();
+    const d = $("#detG"), p = d && paraGastar(E.resumen); if (p) d.outerHTML = detalleGastar(p);
+  }
   else if ((x = el(".mos[data-sec], .bolsa[data-sec], .disp[data-sec], .gastar[data-sec], .accesos [data-sec]"))) seccion(x.dataset.sec);
   else if (el("#presT")) { presAbierto = !presAbierto; localStorage.setItem("presAbierto2", presAbierto ? "1" : "0"); pintar(); }
   else if ((x = el(".gtit"))) { const g = grupos()[+x.dataset.g]; const comp = g.items.length && g.items.every((i) => i.h); abiertos[g.n] = !(abiertos[g.n] ?? !comp); localStorage.setItem("abiertos", JSON.stringify(abiertos)); pintar(); }
