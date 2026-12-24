@@ -49,15 +49,22 @@ fun paraGastar(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotado
         cuentasEfectivo(ctx, v.moneda).porDolarAlla.takeIf { it > 0 } ?: if (v.cambio > 0) v.dolar / v.cambio else 0.0, hoy)
 
 /** Todo lo que muestra "La plata": lo de allá ([pg]), lo que falta comprar y los pesos partidos. */
-class LaPlata(val pg: ParaGastar.Resultado?, val faltan: List<PlataDelViaje.Compra>, val pesos: PlataDelViaje.Pesos, val donde: String, val antesDeSalir: Boolean)
+class LaPlata(val pg: ParaGastar.Resultado?, val faltan: List<PlataDelViaje.Compra>, val pesos: PlataDelViaje.Pesos, val donde: String, val antesDeSalir: Boolean,
+              /** 📱 Los dólares que piensan llevar en Prex (0 = no lo dijeron). */
+              val prex: Double = 0.0)
 
 fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: List<Anotado>, hoy: String): LaPlata {
     val tienen = quedaPorMoneda(b, anotados); val hechas = anotados.map { it.parada }.toSet()
     val pg = paraGastar(ctx, v, b, anotados, hoy)
     val precioDolar = LoQueQueda.precioDeCompra("USD", b.cambios, 0.0).takeIf { it > 0 } ?: dolarBanco(ctx, v)
     val faltan = pg?.let { PlataDelViaje.faltaComprar(v, it, b.falta, tienen, compraronDeAlla(b, v.moneda), hechas, precioDolar, cuentasEfectivo(ctx, v.moneda).pesosAca, hoy) }.orEmpty()
-    return LaPlata(pg, faltan, PlataDelViaje.pesos(v, tienen, faltan, hechas), b.donde, v.fechaIda.isEmpty() || hoy < v.fechaIda)
+    return LaPlata(pg, faltan, PlataDelViaje.pesos(v, tienen, faltan, hechas), b.donde, v.fechaIda.isEmpty() || hoy < v.fechaIda, b.prex)
 }
+
+/** 🇦🇷 Un monto de allá de "Para gastar" en pesos argentinos: sale de los dólares, así que va al dólar oficial y al cambio de esa cuenta. */
+@Composable
+fun enArDe(p: ParaGastar.Resultado, n: Double): String? =
+    LocalAPesos.current?.takeIf { it.dolar > 0 && p.porDolar > 0 && n != 0.0 }?.let { arTxt(Math.round(n / p.porDolar * it.dolar / 100) * 100.0) }
 
 /** 🏦 Lo que cobra el banco por 1 dólar, si alguna vez lo cargaron; si no, el oficial del viaje. */
 fun dolarBanco(ctx: android.content.Context, v: Vacaciones): Double =
@@ -123,16 +130,18 @@ fun CajaAlla(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
             BotonMoneda(p.moneda)
         }
         Text(m(p.total), fontSize = 36.sp, fontWeight = FontWeight.Black, color = if (p.total < 0) k.rojo else k.texto, maxLines = 1)
+        enArDe(p, p.total)?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave) }
         Text("${m(p.porDia)} por día para los dos, ${p.dias} día${if (p.dias > 1) "s" else ""}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
+        enArDe(p, p.porDia)?.let { Text("$it por día", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = k.suave) }
         if (corta) {
             if (plata.faltan.isNotEmpty()) Text("🛒 Falta comprar ${plata.faltan.joinToString(" y ") { compraTxt(it) }} ›", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = k.naranja)
         } else {
-            if (p.dolares != 0.0) Fila("🇺🇸 Dólares: ${dolaresTxt(p.dolares)}", m(p.dolaresAlla), if (plata.donde.isNotEmpty()) "en ${plata.donde}" else "al cambio de hoy, puede variar")
-            if (p.local > 0) Fila("$bandera ${nombreDe(p.moneda)}", m(p.local), "en billetes")
-            else if (p.local < 0) Fila("💳 Ya pagado allá", "−" + m(-p.local), "con los dólares o con tarjeta")
-            if (p.alojamiento > 0) Fila("🏠 Alojamiento sin pagar", "−" + m(p.alojamiento))
+            if (p.dolares != 0.0) Fila("🇺🇸 Dólares: ${dolaresTxt(p.dolares)}", m(p.dolaresAlla), if (plata.donde.isNotEmpty()) "en ${plata.donde}" else "al cambio de hoy, puede variar", montoAbajo = enArDe(p, p.dolaresAlla))
+            if (p.local > 0) Fila("$bandera ${nombreDe(p.moneda)}", m(p.local), "en billetes", montoAbajo = enArDe(p, p.local))
+            else if (p.local < 0) Fila("💳 Ya pagado allá", "−" + m(-p.local), "con los dólares o con tarjeta", montoAbajo = enArDe(p, p.local))
+            if (p.alojamiento > 0) Fila("🏠 Alojamiento sin pagar", "−" + m(p.alojamiento), montoAbajo = enArDe(p, -p.alojamiento))
             if (p.ruta > 0) Fila("🚗 Guardado para la ruta", "−" + m(p.ruta), when {
-                p.ida > 0 && p.vuelta > 0 -> "peajes de ${pais(p.moneda)} y bencina para volver"; p.vuelta > 0 -> "bencina y peajes para volver"; else -> "peajes de ${pais(p.moneda)}" }, linea = false)
+                p.ida > 0 && p.vuelta > 0 -> "peajes de ${pais(p.moneda)} y bencina para volver"; p.vuelta > 0 -> "bencina y peajes para volver"; else -> "peajes de ${pais(p.moneda)}" }, linea = false, montoAbajo = enArDe(p, -p.ruta))
         }
     }
 }
@@ -149,7 +158,7 @@ fun CajaFaltaComprar(faltan: List<PlataDelViaje.Compra>, alComprar: (PlataDelVia
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("${Divisas.moneda(c.moneda).bandera} ${compraTxt(c)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = k.texto)
-                    Text(listOfNotNull(if (c.pesos > 0) "unos ${dinero(c.pesos)}" else null, if (c.moneda != "USD") "para la ida y la primera noche" else null).joinToString(", "),
+                    Text(listOfNotNull(if (c.pesos > 0) arTxt(c.pesos) else null, if (c.moneda != "USD") "para la ida y la primera noche" else null).joinToString(", "),
                         fontSize = 13.sp, lineHeight = 17.sp, color = k.suave)
                 }
                 Spacer(Modifier.width(10.dp))
@@ -158,6 +167,30 @@ fun CajaFaltaComprar(faltan: List<PlataDelViaje.Compra>, alComprar: (PlataDelVia
                     fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = k.bien)
             }
         }
+    }
+}
+
+/** 🧳 Cómo llevarla: qué va en la mano y qué en Prex. Los montos salen antes de viajar; allá queda dónde sirve cada una. */
+@Composable
+fun CajaComoLlevarla(plata: LaPlata) {
+    val p = plata.pg ?: return
+    val ll = PlataDelViaje.comoLlevarla(p, plata.faltan, plata.prex) ?: return
+    val k = LocalColores.current
+    val antes = plata.antesDeSalir
+    val efectivo = "peajes, ferias y propinas"
+    Caja(relleno = 16.dp) {
+        Text(if (antes) "🧳 CÓMO LLEVARLA, PARA LOS DOS" else "🧳 CON QUÉ PAGAR", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+        if (antes) {
+            if (ll.billetesUsd > 0) Fila("💵 En mano", dolaresTxt(ll.billetesUsd), "para cambiar allá", montoAbajo = enAr(ll.billetesUsd, "USD"))
+            if (ll.billetesAlla > 0) Fila("💵 En mano", montoMoneda(ll.billetesAlla, p.moneda), efectivo,
+                /* lo que van a pagar si falta comprarlos; si ya los tienen, lo mismo que dice "Para gastar" */
+                montoAbajo = if (plata.faltan.any { it.moneda == p.moneda }) enAr(ll.billetesAlla, p.moneda) else enArDe(p, ll.billetesAlla))
+            if (ll.prex > 0) Fila("📱 Con Prex", dolaresTxt(ll.prex), "súper, restaurantes y negocios", montoAbajo = enAr(ll.prex, "USD"))
+        } else {
+            Fila("💵 En mano", "", efectivo)
+            Fila("📱 Con Prex", "", "súper, restaurantes y negocios")
+        }
+        Fila("❓ Preguntá antes", "", "bencina, tren y museos: puede que no tomen Prex", linea = false)
     }
 }
 

@@ -152,11 +152,12 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                         if (ps.isEmpty()) Text("No hay peajes en este sentido.", fontSize = 13.sp, color = k.suave)
                         ps.forEach { p ->
                             Fila((if (p.moneda == "ARS") "🇦🇷 " else "${mon.bandera} ") + p.nombre,
-                                if (p.sinPrecio) "sin precio" else montoMoneda(p.monto, p.moneda), p.donde,
+                                if (p.sinPrecio) "sin precio" else montoMoneda(p.monto, p.moneda), p.donde, montoAbajo = if (p.sinPrecio) null else enAr(p.monto, p.moneda),
                                 colorMonto = if (p.sinPrecio) k.naranja else k.texto)
                         }
                         val sumas = ps.filter { !it.sinPrecio }.groupBy { it.moneda }.map { (m, xs) -> if (m == "ARS") dinero(xs.sumOf { it.monto }) else montoMoneda(xs.sumOf { it.monto }, m) }
-                        if (sumas.isNotEmpty()) Fila(if (vuelta) "Peajes de vuelta" else "Peajes de ida", sumas.joinToString(" + "), grande = true, linea = false)
+                        if (sumas.isNotEmpty()) Fila(if (vuelta) "Peajes de vuelta" else "Peajes de ida", sumas.joinToString(" + "), grande = true, linea = false,
+                            montoAbajo = ps.filter { !it.sinPrecio && it.moneda != "ARS" }.groupBy { it.moneda }.entries.singleOrNull()?.let { (m, xs) -> enAr(xs.sumOf { it.monto }, m) })
                     }
                     val clpIda = PeajesRuta.suma(lista.filter { it.vaDeIda }, "CLP", false)
                     val clp = PeajesRuta.suma(lista, "CLP", iyv)
@@ -224,7 +225,7 @@ private fun CajaTramo(t: RutaPorTramo.Tramo, titulo: String, sub: String) {
                 val alla = p.moneda != "ARS"
                 val monto = if (p.lleno) "${kmTxt(Math.round(p.litros).toDouble())} L" else if (alla) montoMoneda(p.monto, p.moneda) else dinero(p.monto)
                 val abajo = if (p.lleno) "ya lo tenés" else listOfNotNull(if (p.litros > 0) "${kmTxt(Math.round(p.litros).toDouble())} L" else null,
-                    if (alla) "≈ ${dinero(p.pesos)}" else null).joinToString(" · ")
+                    if (alla) arTxt(p.pesos) else null).joinToString(" · ")
                 Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).background(k.campo), contentAlignment = Alignment.Center) {
                         Text("${i + 1}", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)

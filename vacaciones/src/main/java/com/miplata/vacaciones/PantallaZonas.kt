@@ -108,7 +108,7 @@ fun PantallaZonas(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alVo
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(vertical = 4.dp)) {
                     Text(clp(Math.abs(a.total)), fontSize = 24.sp, fontWeight = FontWeight.Black, color = k.texto)
                     Spacer(Modifier.width(8.dp))
-                    Text("≈ ${dinero(aPesos.de(Math.abs(a.total), "CLP"))}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.suave,
+                    Text(arTxt(aPesos.de(Math.abs(a.total), "CLP")), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.suave,
                         modifier = Modifier.padding(bottom = 3.dp))
                 }
                 val partes = buildList {
@@ -178,14 +178,14 @@ private fun TarjetaZona(o: ZonasDestino.Opcion, cartel: String, colorCartel: Col
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colorCartel.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp))
         }
         Fila("Alojamiento", o.alojamiento?.let { clp(it) } ?: "—", alojDetalle + if (alEditar != null) "  ✏️ cambiar" else "",
-            colorMonto = if (o.alojamiento == null) k.suave else k.texto, alTocar = alEditar)
+            colorMonto = if (o.alojamiento == null) k.suave else k.texto, montoAbajo = o.alojamiento?.let { enAr(it, "CLP") }, alTocar = alEditar)
         val propios = ZonasDestino.propios(lista, o.zona)
         Fila("Comida y salidas por día", o.comidaDia?.let { clp(it) } ?: "sin datos",
             if (o.comidaDia != null) "$propios precio${if (propios == 1) "" else "s"} de ${o.zona} + súper de Chile"
-            else "todavía no hay precios de ${o.zona}", colorMonto = if (o.comidaDia == null) k.suave else k.texto)
+            else "todavía no hay precios de ${o.zona}", colorMonto = if (o.comidaDia == null) k.suave else k.texto, montoAbajo = o.comidaDia?.let { enAr(it, "CLP") })
         if (o.zona == "Viña del Mar") Fila("Moverse a la playa y al centro", clp(0.0), "ya estás ahí", linea = false)
         else {
-            Fila("Micro a Viña (ida y vuelta, 2)", clp(o.micro), "${o.diasAVina} días que van a Viña · ${clp(o.pasaje)} c/pasaje", linea = alDias != null)
+            Fila("Micro a Viña (ida y vuelta, 2)", clp(o.micro), "${o.diasAVina} días que van a Viña · ${clp(o.pasaje)} c/pasaje", linea = alDias != null, montoAbajo = enAr(o.micro, "CLP"))
             if (alDias != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                 Text("¿Cuántos días van a Viña?", fontSize = 13.sp, color = k.suave, modifier = Modifier.weight(1f))
                 Boton("−") { alDias((o.diasAVina - 1).coerceAtLeast(0)) }
@@ -220,7 +220,7 @@ private fun DetalleZona(z: String, lista: PreciosDestino.Lista, hoy: String) {
             "dice \"sin precios de acá\": no se usan los de Viña ni de otra zona como si fueran de $z.")
         if (afuera.isEmpty()) Text("Todavía no hay precios publicados de $z.", fontSize = 14.sp, color = k.suave)
         afuera.forEachIndexed { i, it ->
-            Fila(it.nombre, clp(it.precio), "${it.n} publicaci${if (it.n == 1) "ón" else "ones"}", linea = i < afuera.lastIndex)
+            Fila(it.nombre, clp(it.precio), "${it.n} publicaci${if (it.n == 1) "ón" else "ones"}", linea = i < afuera.lastIndex, montoAbajo = enAr(it.precio, "CLP"))
         }
         val faltan = listOf("menu_dia" to "Menú del día", "cafe" to "Café", "helado" to "Helado", "cerveza" to "Cerveza")
             .filter { (c, _) -> afuera.none { it.clave == c } }.map { it.second }
@@ -229,7 +229,7 @@ private fun DetalleZona(z: String, lista: PreciosDestino.Lista, hoy: String) {
     Caja {
         Etiqueta("Alojamiento por noche")
         val a = zona?.item("alojamiento_noche")?.takeIf { it.n >= 2 }
-        if (a != null) Fila("Lo que publica la gente", clp(a.precio), "${a.n} publicaciones · ${clp(a.min)} a ${clp(a.max)}", linea = false)
+        if (a != null) Fila("Lo que publica la gente", clp(a.precio), "${a.n} publicaciones · ${clp(a.min)} a ${clp(a.max)}", linea = false, montoAbajo = enAr(a.precio, "CLP"))
         else Fila("Lo que publica la gente", "sin datos", "ninguna publicación con precio claro (o una sola)", colorMonto = k.suave, linea = false)
         Text("Airbnb y Booking no dejan leer sus precios desde afuera. Para comparar, cargá vos el que encontraste (✏️ en la zona).",
             fontSize = 12.5.sp, color = Color(0xFF5A4214), lineHeight = 17.sp,

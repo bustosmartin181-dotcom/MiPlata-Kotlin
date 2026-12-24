@@ -43,6 +43,17 @@ class PlataDelViajeTest {
         assertTrue(faltan(tienen, dia = "2028-02-10").isEmpty())
     }
 
+    @Test fun reparteEntreLaManoYPrex() {
+        val f = faltan(tienen, mapOf("USD" to 40.0)); val clp = f.first { it.moneda == "CLP" }.monto
+        assertEquals(PlataDelViaje.Llevar(120.0, clp, 70.0), PlataDelViaje.comoLlevarla(pg(tienen), f, 70.0))
+        /* después de comprar da lo mismo */
+        val despues = EnElCamino.bolsillo(tienen, emptyList(), f.map { EnElCamino.Cambio("ARS", it.pesos, it.moneda, it.monto) })
+        assertEquals(PlataDelViaje.Llevar(120.0, clp, 70.0), PlataDelViaje.comoLlevarla(pg(despues), emptyList(), 70.0))
+        /* nunca más de lo que hay, y nada si no dijeron cuánto */
+        assertEquals(0.0, PlataDelViaje.comoLlevarla(pg(tienen), emptyList(), 500.0)!!.billetesUsd, 0.0)
+        assertNull(PlataDelViaje.comoLlevarla(pg(tienen), f, 0.0))
+    }
+
     @Test fun laRutaDeAcaLlevaMargen() {
         assertEquals(120_000.0, PlataDelViaje.conMargen(108_000.0), 0.0); assertEquals(0.0, PlataDelViaje.conMargen(0.0), 0.0)
         assertEquals(210_000.0, PlataDelViaje.conMargen(200_000.0), 0.0)

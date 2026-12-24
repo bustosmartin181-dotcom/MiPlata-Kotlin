@@ -79,10 +79,10 @@ fun DetalleComida(v: Vacaciones, totalPesos: Double, precios: PreciosDestino.Lis
         val dia = remember(lista) { PreciosDestino.dia(lista) }
         Nota("Así lo pensé, un día normal en Viña" + (if (precios != null) " con los precios de hoy:" else " (todavía sin precios bajados, con valores de referencia):"))
         dia.renglones.filter { it.comida }.forEach { r ->
-            Renglon("${r.icono} ${r.nombre}", c.clp(r.monto), r.detalle + if (r.todoReal) "" else " · estimado", "≈ ${dinero(c.aPesos(r.monto))}")
+            Renglon("${r.icono} ${r.nombre}", c.clp(r.monto), r.detalle + if (r.todoReal) "" else " · estimado", arTxt(c.aPesos(r.monto)))
         }
         HorizontalLinea()
-        Renglon("Un día así", c.clp(dia.comida), null, "≈ ${dinero(c.aPesos(dia.comida))}")
+        Renglon("Un día así", c.clp(dia.comida), null, arTxt(c.aPesos(dia.comida)))
         val diferencia = c.aAlla(c.porDiaPesos) - dia.comida
         when {
             diferencia >= 500 -> Text("✓ Con lo que cargaste te sobran unos ${c.clp(diferencia)} por día para algún gustito.",
@@ -120,7 +120,7 @@ fun DetalleSalidas(v: Vacaciones, totalPesos: Double, precios: PreciosDestino.Li
                 i.monto <= total -> "juntando ${Math.ceil(i.monto / porDia.coerceAtLeast(1.0)).toInt()} días"
                 else -> "no entra en lo que tenés"
             }
-            Renglon("${i.icono} ${i.nombre}", c.clp(i.monto), cuando + if (i.todoReal) "" else " · precio estimado", "≈ ${dinero(c.aPesos(i.monto))}")
+            Renglon("${i.icono} ${i.nombre}", c.clp(i.monto), cuando + if (i.todoReal) "" else " · precio estimado", arTxt(c.aPesos(i.monto)))
         }
         val (plan, sobra) = remember(ideas, total) { PreciosDestino.ejemploSalidas(ideas, total) }
         if (plan.isNotEmpty()) {

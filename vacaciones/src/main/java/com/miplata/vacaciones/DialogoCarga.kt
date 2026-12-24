@@ -32,6 +32,7 @@ fun DialogoCarga(c: CargaViaje, v: Vacaciones, alCerrar: () -> Unit, alCargar: (
                     if (c.alojTotal > 0) "🏠 Alojamiento: ${montoMoneda(c.alojTotal, "USD")}" + (if (c.alojPagado) ", ya pagado" else "") else null,
                     if (c.alojDir.isNotBlank()) "📍 ${c.alojDir}" else null,
                     c.falta.filter { it.value > 0 }.takeIf { it.isNotEmpty() }?.let { f -> "🛒 Falta comprar: " + f.entries.joinToString(" y ") { montoMoneda(it.value, it.key) } },
+                    if (c.prex > 0) "📱 En Prex: ${montoMoneda(c.prex, "USD")}" else null,
                 ).forEach { Text(it, fontSize = 15.sp, color = k.texto) }
                 Text((if (c.arranque > 0) "La cuenta de la plata empieza de nuevo con estos números; los gastos que anotaste quedan. " else "Lo demás queda como está. ") + "Si algo ya estaba cargado, no se repite.", fontSize = 12.5.sp, color = k.suave)
             } else Text(if (v.destino.isBlank()) "Estos datos son para el viaje a ${c.lugar}, y todavía no hay ningún viaje abierto."

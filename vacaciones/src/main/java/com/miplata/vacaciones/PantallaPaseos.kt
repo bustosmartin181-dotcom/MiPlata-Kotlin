@@ -24,8 +24,8 @@ fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
     val dias = Paseos.itinerario(v.destino, v.dias)
     val otros = Paseos.siSobraTiempo(v.destino, v.dias)
     val total = dias.sumOf { it.paraDos }
-    /** "CLP 12.000 (≈ $ 19.800)" */
-    fun plata(clp: Int) = "CLP ${Paseos.miles(clp)}" + (if (v.moneda == "CLP" && v.cambio > 0) " (≈ ${dinero(clp * v.cambio)})" else "")
+    /** "CLP 12.000 (🇦🇷 $ 19.800)" */
+    fun plata(clp: Int) = "CLP ${Paseos.miles(clp)}" + (if (v.moneda == "CLP" && v.cambio > 0) " (${arTxt(clp * v.cambio)})" else "")
     fun fecha(dia: Int) = runCatching { java.time.LocalDate.parse(v.fechaIda).plusDays(dia - 1L) }.getOrNull()
     Cabecera("Paseos", "ideas para cada día, nada es obligatorio", alVolver)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -68,7 +68,10 @@ private fun FilaPaseo(p: Paseos.Paseo, v: Vacaciones, lunes: Boolean, linea: Boo
             Row {
                 Text(p.nombre, Modifier.weight(1f), fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
                 Spacer(Modifier.width(8.dp))
-                Text(p.precio, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (p.gratis) k.bien else k.texto)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(p.precio, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (p.gratis) k.bien else k.texto)
+                    if (p.clp > 0) enAr(p.clp.toDouble(), "CLP")?.let { Text(it, fontSize = 12.sp, color = k.suave) }
+                }
             }
             Text("🕐 ${p.horario}", fontSize = 13.sp, color = k.texto, lineHeight = 17.sp)
             Text(p.detalle, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)

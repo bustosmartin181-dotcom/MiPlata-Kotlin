@@ -60,9 +60,11 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
         if (afuera) {
             if (pg != null) CajaAlla(plata, corta = false) else CajaFaltaPlata(v, alTener)
             if (pg != null && plata.antesDeSalir) CajaFaltaComprar(plata.faltan) { comprando = it }
+            CajaComoLlevarla(plata)
             CajaPesos(plata)
             anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }?.let { a ->
-                Caja { Fila("✅ Alojamiento, ya pagado", montoMoneda(a.monto, a.moneda), "no hay que guardar nada más para eso", linea = false) }
+                Caja { Fila("✅ Alojamiento, ya pagado", montoMoneda(a.monto, a.moneda), "no hay que guardar nada más para eso", linea = false,
+                    montoAbajo = arTxt(a.pesos).takeIf { a.moneda != "ARS" && a.pesos > 0 }) }
             }
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BotonSuave("⇄ Cambié plata", Modifier.weight(1f).fillMaxHeight()) { cambiando = true }
@@ -152,10 +154,11 @@ private fun LosPasos(b: Bolsillo, anotados: List<Anotado>) {
             listOfNotNull(c.fecha.takeIf { it.isNotEmpty() }?.let { "el ${Fechas.diaYMes(it)}" }, if (compra) "a ${montoMoneda(c.montoDe / c.montoA, "ARS")} cada uno" else null).joinToString(", "))
     }
     val gastos = anotados.delBolsillo().filter { it.monto > 0 }
-    gastos.filter { it.esAlojamiento }.forEach { Fila("🏠 Pagaron el alojamiento", "−" + montoMoneda(it.monto, it.moneda), "el ${Fechas.diaYMes(it.fecha)}") }
-    gastos.filter { !it.esAlojamiento }.groupBy { it.moneda }.forEach { (m, l) -> Fila("🧾 Gastos anotados", "−" + montoMoneda(l.sumOf { it.monto }, m), "${l.size} en total") }
+    gastos.filter { it.esAlojamiento }.forEach { Fila("🏠 Pagaron el alojamiento", "−" + montoMoneda(it.monto, it.moneda), "el ${Fechas.diaYMes(it.fecha)}", montoAbajo = arTxt(it.pesos).takeIf { _ -> it.moneda != "ARS" && it.pesos > 0 }) }
+    gastos.filter { !it.esAlojamiento }.groupBy { it.moneda }.forEach { (m, l) -> Fila("🧾 Gastos anotados", "−" + montoMoneda(l.sumOf { it.monto }, m), "${l.size} en total", montoAbajo = arTxt(l.sumOf { it.pesos }).takeIf { m != "ARS" }) }
     val queda = quedaPorMoneda(b, anotados).filter { Math.abs(it.value) > 0.5 }
-    Fila("Hoy tienen", queda.entries.joinToString("\n") { montoMoneda(it.value, it.key) }.ifBlank { "$ 0" }, grande = true, linea = false)
+    if (queda.isEmpty()) Fila("Hoy tienen", "$ 0", grande = true, linea = false)
+    queda.entries.forEachIndexed { i, (m, n) -> Fila(if (i == 0) "Hoy tienen" else "", montoMoneda(n, m), grande = true, linea = false, montoAbajo = enAr(n, m)) }
 }
 
 /** Para viajes en pesos: lo que juntaron contra lo que sale. */

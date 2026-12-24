@@ -79,9 +79,9 @@ fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, al
 
             if (noche > 0) {
                 val totalMon = noche * e.dias
-                Fila("Precio publicado", montoMoneda(totalMon, mon), "${montoMoneda(noche, mon)} la noche")
+                Fila("Precio publicado", montoMoneda(totalMon, mon), "${montoMoneda(noche, mon)} la noche", montoAbajo = enAr(totalMon, mon))
                 if (pagado != null) {
-                    Fila("✅ Ya está pagado", montoMoneda(pagado.monto, pagado.moneda), "el ${Fechas.diaYMes(pagado.fecha)} · no hay que llevar esta plata", colorMonto = k.bien, linea = false)
+                    Fila("✅ Ya está pagado", montoMoneda(pagado.monto, pagado.moneda), "el ${Fechas.diaYMes(pagado.fecha)} · no hay que llevar esta plata", colorMonto = k.bien, linea = false, montoAbajo = arTxt(pagado.pesos).takeIf { pagado.moneda != "ARS" && pagado.pesos > 0 })
                     if (pagado.moneda != mon || Math.abs(pagado.monto - v.alojTotal) >= 1)
                         Text("⚠️ El precio cambió después de marcarlo: apagá y prendé \"Ya lo pagué\" para corregirlo.", fontSize = 12.5.sp, color = k.naranja)
                 } else if (mon == "ARS") Fila("En pesos", dinero(totalMon), "tal cual la página: no le sumo impuestos", linea = false)
