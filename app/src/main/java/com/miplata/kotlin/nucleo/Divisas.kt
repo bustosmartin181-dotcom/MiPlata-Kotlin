@@ -91,6 +91,12 @@ object Divisas {
     /** Lo que te daría una casa de cambio de allá por 1 dólar, si no sabés el número exacto. */
     fun porDolarCasa(codigo: String, c: Cotizaciones): Double = Math.round(porDolarMercado(codigo, c) * (1 - DESCUENTO_CASA) * 100) / 100.0
 
+    /** La moneda del viaje a la que se pasan los dólares (CLP en Chile). null = viaje sin otra moneda: no hay nada que pasar. */
+    fun monedaDeAlla(monedaViaje: String): String? = monedaViaje.takeIf { it.isNotBlank() && it != "ARS" && it != "USD" }
+
+    /** Cuánto de la moneda de allá te dan por [dolares], a [porDolarAlla] cada uno. null si falta el cambio. */
+    fun dolaresAAlla(dolares: Double, porDolarAlla: Double): Double? = if (porDolarAlla > 0) dolares * porDolarAlla else null
+
     /** Las tres formas de pagar:
         - EFECTIVO: comprás dólares en el banco acá (al [dolarAca], sin percepción) y allá los cambiás ([porDolarAlla] por dólar).
         - TARJETA_DOLARES: pagás con tarjeta y el resumen lo cancelás con dólares (oficial, sin el 30%).

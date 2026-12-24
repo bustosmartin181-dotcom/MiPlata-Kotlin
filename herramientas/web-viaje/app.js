@@ -354,7 +354,10 @@ function pintarNombre() {
 const PAISES = { CLP: ["Chile", "pesos chilenos", "🇨🇱"], UYU: ["Uruguay", "pesos uruguayos", "🇺🇾"], BRL: ["Brasil", "reales", "🇧🇷"], PYG: ["Paraguay", "guaraníes", "🇵🇾"], BOB: ["Bolivia", "bolivianos", "🇧🇴"], PEN: ["Perú", "soles", "🇵🇪"], EUR: ["Europa", "euros", "🇪🇺"], USD: ["Estados Unidos", "dólares", "🇺🇸"] };
 const pais = (mo) => PAISES[mo] || ["allá", mo, "🌎"];
 let cTexto = localStorage.getItem("cTexto") || "";
-let alReves = false;
+/** En qué se escribe: "alla" (CLP), "usd" (dólares → cuántos chilenos son) o "ars" (pesos argentinos). */
+let modo = localStorage.getItem("cModo") || "alla";
+/** Dólares escritos con coma o con punto: 1,5 y 1.5 son uno y medio; 1.500 son mil quinientos. */
+const numUsd = (s) => (/^\s*\d+\.\d{1,2}\s*$/.test(s) ? parseFloat(s) : num(s));
 
 /** Números con coma y los decimales justos: 1,62 · 48,4 · 930 */
 function nro(n, dec) {
@@ -366,7 +369,7 @@ const pesos = (n) => "$ " + miles(n);
 const dolares = (n) => "US$ " + nro(n, n >= 100 ? 0 : 1);
 const enMon = (n, mo) => mo + " " + miles(n);
 
-/** Las cuentas de un monto de allá (o en pesos si alReves). */
+/** Las cuentas de un monto de allá (los pesos argentinos van en dePesos). */
 function cuentas(n, c) {
   const mo = c.mon;
   if (mo === "USD") return { alla: n, usd: n, porDolares: n * c.oficial, porAca: 0 };
@@ -389,12 +392,14 @@ function cambioListo() {
 function pintarCambio() {
   const c = cambioListo();
   if (!c) return `<div class="card"><div class="lab">💱 EL CAMBIO</div><p class="suave">Todavía no llegaron las cotizaciones. Se mandan solas cuando ${esc(otroNombre())} abre su app Mis vacaciones con internet.</p></div>` + bloqueCamara(null);
-  const [, nombreMon] = pais(c.mon);
+  const [, nombreMon, bandera] = pais(c.mon);
+  if (modo === "usd" && (c.mon === "USD" || !(c.porDolarAlla > 0))) modo = "alla";
+  const enQue = [["alla", `${bandera} ${esc(c.mon)}`], ...(c.mon !== "USD" && c.porDolarAlla > 0 ? [["usd", "🇺🇸 USD"]] : []), ["ars", "🇦🇷 Pesos"]];
   const unoAllaUsd = c.mon === "USD" ? "" : c.porDolarAlla > 0 ? `<b>${enMon(c.porDolarAlla, c.mon)}</b>` : "";
-  let h = `<div class="card"><div class="lab">${alReves ? "TENGO EN PESOS" : "ALLÁ CUESTA"}</div>
-    <div class="cfila"><span class="cmon">${alReves ? "$" : esc(c.mon)}</span><input id="cn" class="grande" inputmode="decimal" placeholder="0" value="${esc(cTexto)}" autocomplete="off"></div>
-    <div id="cres"></div>
-    <button class="rev" id="crev">⇅ ${alReves ? `tocá para escribir en ${esc(nombreMon)}` : "tocá para escribir en pesos"}</button></div>`;
+  let h = `<div class="card"><div class="lab">${{ ars: "TENGO EN PESOS ARGENTINOS", usd: "TENGO EN DÓLARES", alla: "ALLÁ CUESTA" }[modo]}</div>
+    <div class="mons">${enQue.map(([q, t]) => `<button data-enque="${q}"${q === modo ? ' class="on"' : ""}>${t}</button>`).join("")}</div>
+    <div class="cfila"><span class="cmon">${{ ars: "$", usd: "USD", alla: esc(c.mon) }[modo]}</span><input id="cn" class="grande" inputmode="decimal" placeholder="0" value="${esc(cTexto)}" autocomplete="off"></div>
+    <div id="cres"></div></div>`;
   h += `<div id="ctabla"></div>`;
   h += bloqueCamara(c);
   // 📖 la explicación con los números de hoy
@@ -426,8 +431,11 @@ function otroNombre() {
 /** Solo la parte que cambia al escribir (así el teclado no se cierra). */
 function pintarResultado() {
   const c = cambioListo(), r = $("#cres"), tb = $("#ctabla"); if (!c || !r) return;
-  const n = num(cTexto);
-  if (alReves) {
+  const n = modo === "usd" ? numUsd(cTexto) : num(cTexto);
+  if (modo === "usd") {
+    r.innerHTML = n > 0 ? `<div class="usd alla">= <b>${enMon(n * c.porDolarAlla, c.mon)}</b> <span class="i" data-i="alla">i</span><br><span class="suave">${pais(c.mon)[2]} ${esc(pais(c.mon)[1])}, a ${enMon(c.porDolarAlla, c.mon)} por dólar allá</span>${c.oficial > 0 ? `<br><small class="suave">🇦🇷 ${pesos(n * c.oficial)}</small>` : ""}</div>`
+      : `<p class="suave chico">Escribí cuántos dólares y ves cuántos ${esc(pais(c.mon)[1])} son.</p>`;
+  } else if (modo === "ars") {
     const d = dePesos(n, c);
     const filas = [];
     if (c.mon === "USD") filas.push(["💵 Comprando dólares en el banco", `a ${pesos(c.oficial)} cada uno`, dolares(d.usd), true]);
@@ -450,7 +458,7 @@ function pintarResultado() {
     const usd = c.mon !== "USD" && k.usd > 0 ? `<div class="usd">= <b>${dolares(k.usd)}</b> <span class="suave">en dólares, a ${enMon(c.porDolarAlla, c.mon)} por dólar allá</span> <span class="i" data-i="usd">i</span></div>` : "";
     r.innerHTML = n > 0 ? usd + `<div class="lab mt">TE SALE EN PESOS (EFECTIVO) <span class="i" data-i="pesos">i</span></div>` + filas.map(fila).join("") + (filas.length > 1 ? pastilla(filas) : "") : `<p class="suave chico">Escribí un precio de allá (por ejemplo, un alquiler por noche).</p>`;
   }
-  if (tb) tb.innerHTML = alReves ? "" : tablita(c);
+  if (tb) tb.innerHTML = modo === "ars" ? "" : tablita(c);
 }
 const fila = ([t, s, m, mejor]) => `<div class="cren${mejor ? " mejor" : ""}"><div class="tx">${t}<small>${s}</small></div><b>${m}</b></div>`;
 function pastilla(filas) {
@@ -473,6 +481,7 @@ function explicar(que) {
   const k = cuentas(n, c);
   let t = "";
   if (que === "usd") t = `<p>${enMon(n, c.mon)} ÷ ${nro(c.porDolarAlla)} (lo que dan por cada dólar en una casa de cambio de allá) = <b>${dolares(k.usd)}</b>.</p>`;
+  else if (que === "alla") { const d = numUsd(cTexto); t = `<p>${dolares(d)} × ${nro(c.porDolarAlla)} (lo que dan por cada dólar en una casa de cambio de allá) = <b>${enMon(d * c.porDolarAlla, c.mon)}</b>.</p><p>🇦🇷 En pesos argentinos: ${dolares(d)} × ${pesos(c.oficial)} = ${pesos(d * c.oficial)}.</p>`; }
   else if (que === "pesos") {
     t = `<p>Lo mismo que cuesta allá, pagado de ${c.mon === "USD" || !k.porAca ? "esta forma" : "dos formas"}:</p>`;
     if (k.porDolares > 0) t += `<p>💵 <b>Llevando dólares:</b> ${c.mon === "USD" ? "" : `${enMon(n, c.mon)} ÷ ${nro(c.porDolarAlla)} = ${dolares(k.usd)}. `}Cada dólar nos costó ${pesos(c.oficial)} → <b>${pesos(k.porDolares)}</b>.</p>`;
@@ -917,7 +926,7 @@ document.addEventListener("click", (e) => {
   else if ((x = el(".ren"))) { const g = E.gastos.get(x.dataset.id); if (g) hoja({ ...g, id: x.dataset.id }); }
   else if ((x = el("[data-plata]"))) paraQueSirve(x.dataset.plata);
   else if ((x = el(".i[data-i]"))) explicar(x.dataset.i);
-  else if (el("#crev")) { alReves = !alReves; cTexto = ""; pintar(); $("#cn").focus(); }
+  else if ((x = el("[data-enque]"))) { if (modo !== x.dataset.enque) { modo = x.dataset.enque; cTexto = ""; localStorage.setItem("cModo", modo); document.activeElement?.blur(); localStorage.setItem("cTexto", ""); pintar(); } $("#cn").focus(); }
   else if (el("#ccam")) camaraEnVivo().catch((x) => { console.warn(x); $("#cfoto").click(); });
   else if (el("#entrarCod")) { const c = normalizar($("#cod").value); if (!c) return aviso("El código tiene 6 letras y números"); location.hash = c; }
   else if (el("#entrarNom")) { const n = $("#nom").value.trim(); if (!n) return; yo = n; localStorage.setItem("yo", yo); anotarme(); pintar(); }
