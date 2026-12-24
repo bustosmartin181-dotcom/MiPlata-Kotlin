@@ -14,6 +14,12 @@ data class CargaViaje(
     val alojTotal: Double = 0.0, val alojPagado: Boolean = false, val alojDir: String = "",
     /** El día en que compraron y pagaron. */
     val fecha: String = "",
+    /** 💰 Con cuántos pesos arrancaron (0 = no se carga). Si viene, la cuenta de la plata empieza de nuevo desde ahí. */
+    val arranque: Double = 0.0,
+    /** En qué banco están los pesos y los dólares. */
+    val donde: String = "",
+    /** 🛒 Lo que falta comprar antes de salir, por moneda. */
+    val falta: Map<String, Double> = emptyMap(),
 ) {
     fun esPara(v: Vacaciones) = v.destino.contains(lugar, true)
 
@@ -50,6 +56,7 @@ data class CargaViaje(
         "lugar" to JsonPrimitive(lugar), "ida" to JsonPrimitive(fechaIda), "noches" to JsonPrimitive(noches),
         "usd" to JsonPrimitive(dolares), "ars" to JsonPrimitive(pesosPagados),
         "aloj" to JsonPrimitive(alojTotal), "pag" to JsonPrimitive(alojPagado), "dir" to JsonPrimitive(alojDir), "f" to JsonPrimitive(fecha),
+        "arr" to JsonPrimitive(arranque), "donde" to JsonPrimitive(donde), "falta" to JsonObject(falta.mapValues { JsonPrimitive(it.value) }),
     )).toString().toByteArray())
 
     companion object {
@@ -64,7 +71,9 @@ data class CargaViaje(
             fun n(c: String) = ((o[c] as? JsonPrimitive)?.doubleOrNull ?: 0.0).takeIf { it.isFinite() && it >= 0 } ?: 0.0
             fun f(c: String) = t(c).takeIf { runCatching { java.time.LocalDate.parse(it) }.isSuccess } ?: ""
             CargaViaje(t("lugar"), f("ida"), n("noches").toInt().coerceIn(0, 60), n("usd"), n("ars"), n("aloj"),
-                (o["pag"] as? JsonPrimitive)?.booleanOrNull == true, t("dir").take(120), f("f")).takeIf { it.lugar.isNotBlank() }
+                (o["pag"] as? JsonPrimitive)?.booleanOrNull == true, t("dir").take(120), f("f"),
+                n("arr"), t("donde").take(30), (o["falta"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }
+                    .filter { (c, x) -> Regex("[A-Z]{3}").matches(c) && x.isFinite() && x >= 0 }).takeIf { it.lugar.isNotBlank() }
         }.getOrNull()
     }
 }

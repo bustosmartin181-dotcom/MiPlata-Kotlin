@@ -111,7 +111,15 @@ fun List<Anotado>.conCarga(a: Anotado): List<Anotado> {
 /** La plata en efectivo con la que salen (por moneda) y lo que cambiaron en el camino. */
 data class Bolsillo(val inicio: Map<String, Double> = emptyMap(), val cambios: List<com.miplata.kotlin.nucleo.EnElCamino.Cambio> = emptyList(),
                     /** Corrigieron contando la plata: [inicio] ya está ajustado a los cambios y a todo lo anotado, alojamiento incluido. */
-                    val contado: Boolean = false)
+                    val contado: Boolean = false,
+                    /** 🛒 Lo que decidieron comprar antes de salir, por moneda (0 = ya lo compraron). Lo que no está, lo sugiere la app. */
+                    val falta: Map<String, Double> = emptyMap(),
+                    /** 🏦 En qué banco están los pesos y los dólares. */
+                    val donde: String = "") {
+    /** Anotar que cambiaron plata. [listo] = tocaron "Ya compré": eso deja de faltar. */
+    fun conCambio(c: com.miplata.kotlin.nucleo.EnElCamino.Cambio, listo: Boolean = false) =
+        copy(cambios = cambios + c, falta = com.miplata.kotlin.nucleo.PlataDelViaje.trasComprar(falta, c, listo))
+}
 /** 👛 Si todavía no cargaron "Con cuánto salimos", arrancan con la plata del fondo, en pesos (los dólares se compran con esa plata). */
 fun Bolsillo.conFondo(fondo: Double): Bolsillo = if (inicio.isEmpty() && !contado && fondo > 0) copy(inicio = mapOf("ARS" to fondo)) else this
 
@@ -209,9 +217,14 @@ class Datos(ctx: Context) {
         if (Vacaciones.otros(crudo).none { it.destino == antes.destino && it.fechaIda == antes.fechaIda }) mudarFecha(v.destino, antes.fechaIda, v.fechaIda)
         guardarViaje(v)
         val b = bolsillo(v.destino, v.fechaIda)
+        /* 💰 con el arranque, la cuenta empieza de nuevo desde esos pesos. Una sola vez: después manda lo que anoten en la app */
+        val yaArranco = c.arranque > 0 && b.falta.isNotEmpty()
+        val nuevo = if (c.arranque <= 0 || yaArranco) b else b.copy(contado = false, falta = c.falta, donde = c.donde,
+            inicio = if (Math.abs(fondo.total - c.arranque) < 1) emptyMap() else mapOf("ARS" to c.arranque))
         /* si ya contaron la plata a mano, esa cuenta manda: no se suma otra compra */
-        val (cambios, compra) = if (b.contado) b.cambios to com.miplata.kotlin.nucleo.CargaViaje.Compra.NO_TOCADA else c.compra(b.inicio, b.cambios)
-        if (cambios != b.cambios) guardarBolsillo(v.destino, v.fechaIda, b.copy(cambios = cambios))
+        val (cambios, compra) = if (yaArranco) b.cambios to com.miplata.kotlin.nucleo.CargaViaje.Compra.YA_ESTABA
+            else if (nuevo.contado) nuevo.cambios to com.miplata.kotlin.nucleo.CargaViaje.Compra.NO_TOCADA else c.compra(nuevo.inicio, nuevo.cambios)
+        if (nuevo.copy(cambios = cambios) != b) guardarBolsillo(v.destino, v.fechaIda, nuevo.copy(cambios = cambios))
         if (c.alojPagado && c.alojTotal > 0) {
             val lista = anotados(v.destino, v.fechaIda)
             val precio = com.miplata.kotlin.nucleo.LoQueQueda.precioDeCompra("USD", cambios, v.dolar).takeIf { it > 0 } ?: v.dolar
@@ -237,11 +250,14 @@ class Datos(ctx: Context) {
         val inicio = (b["i"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }
         val cambios = (b["c"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let {
             com.miplata.kotlin.nucleo.EnElCamino.Cambio(t(it, "de"), n(it, "md"), t(it, "a"), n(it, "ma"), t(it, "f")) } }
-        return Bolsillo(inicio, cambios, (b["n"] as? JsonPrimitive)?.booleanOrNull == true)
+        return Bolsillo(inicio, cambios, (b["n"] as? JsonPrimitive)?.booleanOrNull == true,
+            (b["f"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }, t(b, "d"))
     }
     fun bolsilloAJson(b: Bolsillo): JsonObject = JsonObject(mapOf("i" to JsonObject(b.inicio.mapValues { JsonPrimitive(it.value) }),
         "c" to JsonArray(b.cambios.map { JsonObject(mapOf("de" to JsonPrimitive(it.de), "md" to JsonPrimitive(it.montoDe),
-            "a" to JsonPrimitive(it.a), "ma" to JsonPrimitive(it.montoA), "f" to JsonPrimitive(it.fecha))) })) + (if (b.contado) mapOf("n" to JsonPrimitive(true)) else emptyMap()))
+            "a" to JsonPrimitive(it.a), "ma" to JsonPrimitive(it.montoA), "f" to JsonPrimitive(it.fecha))) })) + (if (b.contado) mapOf("n" to JsonPrimitive(true)) else emptyMap()) +
+        (if (b.falta.isNotEmpty()) mapOf("f" to JsonObject(b.falta.mapValues { JsonPrimitive(it.value) })) else emptyMap()) +
+        (if (b.donde.isNotEmpty()) mapOf("d" to JsonPrimitive(b.donde)) else emptyMap()))
     fun guardarBolsillo(destino: String, fechaIda: String, b: Bolsillo) {
         ponerBolsillo(destino, fechaIda, b)
         sincro?.takeIf { it.activo }?.subirBolsillo(bolsilloAJson(b))

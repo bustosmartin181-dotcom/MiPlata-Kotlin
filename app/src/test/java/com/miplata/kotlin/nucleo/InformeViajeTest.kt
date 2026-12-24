@@ -24,17 +24,20 @@ class InformeViajeTest {
             "Dólares a comprar", "A tener en cuenta", "Faltan 18 días").forEach { assertTrue("falta: $it", it in t) }
     }
 
-    @Test fun conLoQueTienenDaLaMismaCuentaQueElInicio() {
-        val pg = ParaGastar.calcular(v, mapOf("USD" to 200.0), false, emptySet(), 1000.0, "2026-12-15")!!
-        val t = InformeViaje.texto(v, "2026-12-15", "Mis vacaciones", 1.8, pg, 100_000.0)
+    @Test fun conLoQueTienenDaLaMismaCuentaQueLaPlata() {
+        val tienen = mapOf("USD" to 200.0, "ARS" to 600_000.0)
+        val pg = ParaGastar.calcular(v, tienen, emptySet(), 1000.0, "2026-12-15")!!
+        val faltan = listOf(PlataDelViaje.Compra("USD", 70.0, 1600.0), PlataDelViaje.Compra("CLP", 20_000.0, 1.8))
+        val p = PlataDelViaje.pesos(v, tienen, faltan, emptySet())
+        val t = InformeViaje.texto(v, "2026-12-15", "Mis vacaciones", 1.8, pg, faltan, p, "el banco")
         println(t)
-        fun clp(n: Double) = "CLP " + "%,d".format(Math.round(n)).replace(',', '.')
-        listOf("PARA GASTAR EN CHILE: ${clp(pg.total)}", "${clp(pg.porDia)} por día", "Salir de casa con", clp(pg.comprar), "Todo el viaje sale").forEach { assertTrue("falta: $it", it in t) }
-        /* los únicos dólares que nombra son los que tienen */
-        assertEquals(setOf("200"), Regex("US\\$ ([\\d.]+)").findAll(t.lines().filterNot { "la noche ×" in it }.joinToString("\n")).map { it.groupValues[1] }.toSet())
+        fun n(x: Double) = "%,d".format(Math.round(x)).replace(',', '.')
+        listOf("PARA GASTAR EN CHILE: CLP ${n(pg.redondo(pg.total))}", "CLP ${n(pg.redondo(pg.porDia))} por día", "Falta comprar", "US$ 70: unos $ 112.000", "CLP 20.000: unos $ 36.000",
+            "Pesos argentinos en el banco: $ 600.000", "lo que falta: $ 148.000", "Sin tocar, de respaldo: $ ${n(p.sinTocar)}", "Todo el viaje sale").forEach { assertTrue("falta: $it", it in t) }
         assertFalse("Dólares a comprar" in t); assertFalse("Llevar en efectivo" in t); assertFalse("paréntesis" in t)
-        /* ya de viaje: sin "salir de casa con" */
-        assertFalse("Salir de casa con" in InformeViaje.texto(v, "2027-01-03", pg = pg))
+        assertTrue("ya compraron todo" in InformeViaje.texto(v, "2026-12-15", pg = pg))
+        /* ya de viaje no se habla de comprar */
+        assertFalse("Falta comprar" in InformeViaje.texto(v, "2027-01-03", pg = pg))
     }
 
     @Test fun losDolaresParaAllaNoCuentanLaNaftaArgentina() {

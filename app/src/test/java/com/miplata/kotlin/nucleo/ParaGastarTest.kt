@@ -12,33 +12,26 @@ class ParaGastarTest {
     private val ruta = ParaGastar.rutaPendiente(paradas, emptySet(), "CLP")
 
     @Test fun saleDeLoQueTienenYNoDelPlan() {
-        val r = ParaGastar.calcular(v, mapOf("USD" to 200.0, "ARS" to 500_000.0), false, emptySet(), 1000.0, "2028-02-01")!!
+        val r = ParaGastar.calcular(v, mapOf("USD" to 200.0, "ARS" to 500_000.0), emptySet(), 1000.0, "2028-02-01")!!
         assertTrue(r.ida > 0 && r.vuelta > 0)
-        assertEquals(200_000 + r.comprar - ruta.first - ruta.second, r.total, 0.01)
+        assertEquals(200_000 - ruta.first - ruta.second, r.total, 0.01)
         assertEquals(r.total / 5, r.porDia, 0.01)
         /* cambiar el plan de comida no cambia lo que tienen */
         val otro = v.copy(rubros = v.rubros.map { if (it.viaje == null) it.copy(monto = 90_000.0) else it })
-        assertEquals(r, ParaGastar.calcular(otro, mapOf("USD" to 200.0, "ARS" to 500_000.0), false, emptySet(), 1000.0, "2028-02-01"))
-    }
-
-    @Test fun comprarLosDeArranqueNoCambiaLaCuenta() {
-        val antes = ParaGastar.calcular(v, mapOf("USD" to 200.0), false, emptySet(), 1000.0, "2028-02-01")!!
-        val despues = ParaGastar.calcular(v, mapOf("USD" to 200.0, "CLP" to antes.comprar), true, emptySet(), 1000.0, "2028-02-01")!!
-        assertEquals(0.0, despues.comprar, 0.0); assertEquals(antes.total, despues.total, 0.01)
-        assertEquals(30_000.0, ParaGastar.paraArrancar(8_150.0, 995.0), 0.0)
+        assertEquals(r, ParaGastar.calcular(otro, mapOf("USD" to 200.0, "ARS" to 500_000.0), emptySet(), 1000.0, "2028-02-01"))
     }
 
     @Test fun pagarUnPeajeDelPlanNoCambiaLoQuePuedenGastar() {
         val p = paradas.first { it.moneda == "CLP" && it.monto > 0 }
-        val a = ParaGastar.calcular(v, mapOf("USD" to 200.0, "CLP" to 30_000.0), true, emptySet(), 1000.0, "2028-02-10")!!
-        val b = ParaGastar.calcular(v, mapOf("USD" to 200.0, "CLP" to 30_000.0 - p.monto), true, setOf(p.id), 1000.0, "2028-02-10")!!
+        val a = ParaGastar.calcular(v, mapOf("USD" to 200.0, "CLP" to 30_000.0), emptySet(), 1000.0, "2028-02-10")!!
+        val b = ParaGastar.calcular(v, mapOf("USD" to 200.0, "CLP" to 30_000.0 - p.monto), setOf(p.id), 1000.0, "2028-02-10")!!
         assertEquals(a.total, b.total, 0.01)
     }
 
     @Test fun losDiasQueFaltan() {
-        fun dias(hoy: String) = ParaGastar.calcular(v, mapOf("USD" to 200.0), true, emptySet(), 1000.0, hoy)!!.dias
+        fun dias(hoy: String) = ParaGastar.calcular(v, mapOf("USD" to 200.0), emptySet(), 1000.0, hoy)!!.dias
         assertEquals(5, dias("2028-02-10")); assertEquals(3, dias("2028-02-12")); assertEquals(1, dias("2028-02-15"))
-        assertNull(ParaGastar.calcular(v, mapOf("ARS" to 900_000.0), false, emptySet(), 1000.0, "2028-02-01"))
+        assertNull(ParaGastar.calcular(v, mapOf("ARS" to 900_000.0), emptySet(), 1000.0, "2028-02-01"))
     }
 
     @Test fun corregirLoQueTenemosNoCuentaDosVecesLaCompra() {

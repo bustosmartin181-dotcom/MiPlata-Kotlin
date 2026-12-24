@@ -142,7 +142,7 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
             alQuitar = if (ed.indice >= 0) ({ alGuardar(anotados.filterIndexed { j, _ -> j != ed.indice }); editando = null }) else null,
             alCerrar = { editando = null })
     }
-    if (cambiando) DialogoCambie(monedas, hoy, alGuardar = { c -> alGuardarBolsillo(guardado.copy(cambios = guardado.cambios + c)); cambiando = false },
+    if (cambiando) DialogoCambie(monedas, hoy, alGuardar = { c -> alGuardarBolsillo(guardado.conCambio(c)); cambiando = false },
         alCerrar = { cambiando = false })
     if (saliendo) DialogoSalgo(monedas, EnElCamino.bolsillo(bolsillo.inicio, anotados.salioDe(bolsillo), bolsillo.cambios),
         alGuardar = { tienen ->
