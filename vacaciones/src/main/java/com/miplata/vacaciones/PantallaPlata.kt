@@ -148,7 +148,7 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
 
         /* 💵 la plata para separar en efectivo (con plan de carga) */
         val ctxP = androidx.compose.ui.platform.LocalContext.current
-        if (salir == null) InformeViaje.efectivo(v, pesosAca(ctxP, v.moneda))?.let { ef ->
+        if (pg == null && salir == null) InformeViaje.efectivo(v, pesosAca(ctxP, v.moneda))?.let { ef ->
             val mo = com.miplata.kotlin.nucleo.Divisas.moneda(v.moneda)
             Caja {
                 Etiqueta("💵 Plata para separar en efectivo", ayuda = "Lo que conviene llevar en efectivo, separado por moneda: pesos para la nafta y los peajes de Argentina, pesos chilenos para peajes y bencina de allá (y cuántos pesos sale comprarlos acá), y dólares para cambiar allá el resto.")
@@ -161,7 +161,7 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
 
         /* 💵 cuántos dólares comprar para lo de allá */
         val usd = InformeViaje.dolaresParaAfuera(v)
-        if (salir == null && v.usaOtraMoneda && usd != null && usd > 0) Caja {
+        if (pg == null && salir == null && v.usaOtraMoneda && usd != null && usd > 0) Caja {
             Etiqueta("💵 Dólares para comprar")
             Text(dolaresTxt(usd), fontSize = 28.sp, fontWeight = FontWeight.Black, color = k.bien)
             Text("Para lo que se paga allá (alojamiento, bencina, peajes, comida y salidas). Los comprás acá al oficial y allá los cambiás por la moneda de allá.",
