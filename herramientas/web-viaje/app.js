@@ -27,7 +27,7 @@ const mostrar = (c) => c.slice(0, 3) + "-" + c.slice(3);
 
 let codigo = normalizar(decodeURIComponent(location.hash.slice(1))) || normalizar(localStorage.getItem("codigo"));
 let yo = localStorage.getItem("yo") || "";
-let pestana = localStorage.getItem("pestana") || "lista";
+let pestana = localStorage.getItem("pestana2") || "gastos";
 const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, resumen: null, mapa: null, tanque: null, pos: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
 const abiertos = JSON.parse(localStorage.getItem("abiertos") || "{}");
 
@@ -237,7 +237,7 @@ function pintarParadas(lista) {
 }
 function pagarParada(id) {
   const p = ((E.resumen && E.resumen.paradas) || []).find((x) => x.id === id); if (!p) return;
-  const g = { id: idDeParada(p.id), n: p.ti, m: p.m, mo: p.mo, t: p.t, l: p.l, pa: p.id };
+  const g = { id: idDeParada(p.id), n: p.ti, m: p.m, mo: p.mo, t: p.t, l: p.l, pa: p.id, tm: !!p.tm };
   if (!(p.m > 0)) return hoja({ ...g, nuevaParada: true });
   guardarGasto(g);
   if (navigator.vibrate) navigator.vibrate(15);
@@ -246,12 +246,12 @@ function pagarParada(id) {
 function abrirParada(id) {
   const p = ((E.resumen && E.resumen.paradas) || []).find((x) => x.id === id); if (!p) return;
   const [gid, g] = [...E.gastos.entries()].find(([, o]) => o.pa === id) || [];
-  if (g) hoja({ ...g, id: gid }); else hoja({ id: idDeParada(p.id), n: p.ti, m: p.m, mo: p.mo, t: p.t, l: p.l, pa: p.id, nuevaParada: true });
+  if (g) hoja({ ...g, id: gid }); else hoja({ id: idDeParada(p.id), n: p.ti, m: p.m, mo: p.mo, t: p.t, l: p.l, pa: p.id, tm: !!p.tm, nuevaParada: true });
 }
 
 function pintarGastos() {
   const lista = gastos();
-  let h = pintarParadas(lista) + `<div class="card"><div class="lab">ANOTAR UN GASTO</div><div class="tipos">${TIPOS.map(([c, i, n]) => `<button class="tipo" data-t="${c}"><b>${i}</b>${n}</button>`).join("")}</div></div>`;
+  let h = `<div class="card"><div class="lab">ANOTAR UN GASTO</div><div class="tipos">${TIPOS.map(([c, i, n]) => `<button class="tipo" data-t="${c}"><b>${i}</b>${n}</button>`).join("")}</div></div>` + pintarParadas(lista);
   const suyos = lista.filter((g) => g.tm && g.m > 0), delViaje = lista.filter((g) => !g.tm);
   if (delViaje.length) {
     const porMoneda = {}; monedas().forEach((m) => delViaje.some((g) => (g.mo || "ARS") === m) && (porMoneda[m] = 0)); delViaje.forEach((g) => (porMoneda[g.mo || "ARS"] = (porMoneda[g.mo || "ARS"] || 0) + (g.m || 0)));
@@ -272,9 +272,9 @@ function pintar() {
   if (pestana === "cambio" && document.activeElement && document.activeElement.id === "cn") return pintarResultado();
   if (!codigo) return pintarSinCodigo();
   if (!yo) return pintarNombre();
-  $("#app").innerHTML = cabecera() + cartel() + presupuesto() +
-    `<div class="tabs"><button class="${pestana === "lista" ? "on" : ""}" data-p="lista">🧳 ${E.mapa ? "Lista" : "Lista para salir"}</button><button class="${pestana === "gastos" ? "on" : ""}" data-p="gastos">🧾 Gastos</button><button class="${pestana === "cambio" ? "on" : ""}" data-p="cambio">💱 Cambio</button>${E.mapa ? `<button class="${pestana === "nafta" ? "on" : ""}" data-p="nafta">⛽ Nafta</button>` : ""}</div>` +
-    (pestana === "lista" ? pintarLista() : pestana === "gastos" ? pintarGastos() : pestana === "nafta" ? pintarNafta() : pintarCambio()) +
+  $("#app").innerHTML = cabecera() + cartel() + paraGastarCard() + accesos() +
+    `<div class="tabs"><button class="${pestana === "gastos" ? "on" : ""}" data-p="gastos">🧾 Gastos</button><button class="${pestana === "cambio" ? "on" : ""}" data-p="cambio">💱 Cambio</button>${E.mapa ? `<button class="${pestana === "nafta" ? "on" : ""}" data-p="nafta">⛽ Nafta</button>` : ""}<button class="${pestana === "lista" ? "on" : ""}" data-p="lista">🧳 Lista</button></div>` +
+    (pestana === "lista" ? pintarLista() : pestana === "gastos" ? pintarGastos() : pestana === "nafta" ? pintarNafta() : pintarCambio()) + presupuesto() +
     `<div class="pie">Viaje ${esc(mostrar(codigo))} · sos <b>${esc(yo)}</b> · <a href="#" id="cambiarNombre">cambiar</a></div>`;
   if (pestana === "cambio") { pintarResultado(); prepararCamara(); }
   if (pestana === "nafta") { seguirGps(); const cv = $("#mapita"); if (cv && E.mapa) dibujar(cv, E.mapa, E.naftaKm, E.pos, E.naftaIda, E.naftaElegida); }
@@ -600,21 +600,22 @@ function conectarResultado(f, c) {
   inp.addEventListener("input", cuenta); cuenta();
   f.querySelectorAll("[data-kt]").forEach((b) => b.addEventListener("click", () => {
     const m = num(inp.value); if (m <= 0) return inp.focus();
-    f.remove(); pestana = "gastos"; localStorage.setItem("pestana", pestana); pintar();
+    f.remove(); pestana = "gastos"; localStorage.setItem("pestana2", pestana); pintar();
     hoja({ t: b.dataset.kt, m, mo: c.mon });
   }));
 }
 
 /* ---------------- 💰 el presupuesto (los mismos números del panel de la app) ---------------- */
-let presAbierto = localStorage.getItem("presAbierto") !== "0";
+let presAbierto = localStorage.getItem("presAbierto2") === "1";
 function presupuesto() {
   const r = E.resumen; if (!r || !(r.total > 0)) return "";
   const sobra = (r.fondo || 0) - r.total;
   const pct = r.fondo > 0 ? Math.min(100, (100 * r.fondo) / r.total) : 0;
   const quedan = r.fondo > 0 ? (sobra >= 0 ? `<span class="verde">Les sobran <b>${pesos(sobra)}</b></span>` : `<span class="rojo">Faltan juntar <b>${pesos(-sobra)}</b></span>`) : `<span class="suave">Todavía no cargaron el fondo</span>`;
-  let h = `<div class="card pres"><div class="gtit" id="presT"><span>💰 EL PRESUPUESTO DEL VIAJE</span><span class="suave">${presAbierto ? "▴" : "▾"}</span></div>
-    <div class="ptot"><div><small>Todo el viaje</small><b>${pesos(r.total)}</b></div><div class="der"><small>Fondo${r.aportes ? ` · ${r.aportes} aporte${r.aportes > 1 ? "s" : ""}` : ""}</small><b>${r.fondo > 0 ? pesos(r.fondo) : "—"}</b></div></div>
-    <div class="bar"><i style="width:${pct}%;${sobra < 0 ? "background:#e8487e" : ""}"></i></div><div class="pqueda">${quedan}${r.fondo > 0 && sobra >= 0 ? " al final del viaje" : ""}</div>${disponible(r)}${bolsa(r)}`;
+  let h = `<div class="card pres"><div class="gtit" id="presT"><span>🧳 ANTES DE SALIR Y LAS CUENTAS</span><span class="suave">${presAbierto ? "▴" : "▾"}</span></div>`;
+  if (!presAbierto) return h + `</div>`;
+  h += `<div class="ptot"><div><small>Todo el viaje</small><b>${pesos(r.total)}</b></div><div class="der"><small>Fondo${r.aportes ? ` · ${r.aportes} aporte${r.aportes > 1 ? "s" : ""}` : ""}</small><b>${r.fondo > 0 ? pesos(r.fondo) : "—"}</b></div></div>
+    <div class="bar"><i style="width:${pct}%;${sobra < 0 ? "background:#e8487e" : ""}"></i></div><div class="pqueda">${quedan}${r.fondo > 0 && sobra >= 0 ? " al final del viaje" : ""}</div>${bolsa(r)}`;
   if (presAbierto) {
     const mos = (ic, col, tit, m, sub, sec) => `<div class="mos" data-sec="${sec}"><span class="mi" style="background:${col}22">${ic}</span><small>${tit}</small><b>${m > 0 ? pesos(m) : "—"}</b><em>${esc(sub)}</em><span class="ver">Ver ›</span></div>`;
     h += `<div class="mosg">` +
@@ -626,6 +627,61 @@ function presupuesto() {
       <p class="suave chico">Son los mismos números que ve ${esc(otroNombre())} en su app (en efectivo). Si cambia algo, se actualiza solo.</p>`;
   }
   return h + `</div>`;
+}
+
+/** Lo que se anotó DESPUÉS de que la app mandó su resumen, por moneda: así, si marcan algo con la otra app cerrada,
+    los números de esta página se mueven igual. Si se borra algo, da negativo y la plata vuelve. */
+function despues(r) {
+  if (!r.sueltos || !E.listo.gastos) return {};
+  const d = {};
+  E.gastos.forEach((g) => { if (!g.tm && g.m > 0 && g.pa !== "aloj") d[g.mo || "ARS"] = (d[g.mo || "ARS"] || 0) + g.m; });
+  Object.entries(r.sueltos).forEach(([m, n]) => { d[m] = (d[m] || 0) - n; });
+  return d;
+}
+function quedaAhora(r) {
+  const q = r.queda; if (!q) return q;
+  const d = despues(r), m = (q.m || []).map((x) => { const n = x.q - (d[x.c] || 0); return { ...x, q: n, p: Math.round(n * x.a) }; });
+  Object.entries(d).forEach(([c, n]) => { if (Math.abs(n) > 0.001 && !m.some((x) => x.c === c)) { const a = c === "ARS" ? 1 : aPesos(1, c); m.push({ c, q: -n, p: Math.round(-n * a), a, compraron: 0, pagaron: 0 }); } });
+  return { ...q, m, total: m.reduce((t, x) => t + x.p, 0) };
+}
+
+/** 🏖️ Para gastar allá: la misma cuenta que la app (nucleo/ParaGastar.kt), en la moneda de allá y con lo que tienen de verdad. */
+function paraGastar(r) {
+  const p = r && r.pg; if (!p || !(p.r > 0)) return null;
+  const d = despues(r), usd = p.usd - (d.USD || 0), loc = p.loc - (d[p.mon] || 0);
+  const hechas = new Set([...E.gastos.values()].map((g) => g.pa).filter((x) => x));
+  const falta = (vuelta) => (r.paradas || []).filter((x) => !!x.v === vuelta && x.mo === p.mon && !hechas.has(x.id)).reduce((a, x) => a + x.m, 0);
+  const ida = falta(false), vuelta = falta(true), sale = (E.viaje || {}).ida, total = r.dias || 1;
+  let dia = sale ? Math.round((new Date(hoy() + "T12:00:00") - new Date(sale + "T12:00:00")) / 864e5) + 1 : 1;
+  const viajando = sale && dia >= 1; if (dia < 1 || dia > total + 1) dia = 1;
+  const comprar = viajando ? 0 : p.comprar, dias = Math.max(1, total - dia + 1);
+  const t = usd * p.r + loc + comprar - ida - vuelta - (p.aloj || 0);
+  return { mon: p.mon, usd, loc, r: p.r, comprar, ida, vuelta, aloj: p.aloj || 0, total: t, porDia: Math.max(0, t) / dias };
+}
+function paraGastarCard() {
+  const r = E.resumen; if (!r) return "";
+  const p = paraGastar(r); if (!p) return r.disp && r.disp.total > 0 ? `<div class="card">${disponible(r)}</div>` : "";
+  return `<div class="card gastar" data-sec="plata"><small>PARA GASTAR EN ${esc(pais(p.mon)[0].toUpperCase())}</small><b class="${p.total < 0 ? "rojo" : ""}">${enMon(p.total, p.mon)}</b><strong>${enMon(p.porDia, p.mon)} por día para los dos</strong>
+    <em>Tienen ${dolares(p.usd)}${p.loc > 0 ? ` y ${enMon(p.loc, p.mon)}` : ""}${p.comprar > 0 ? ` + ${enMon(p.comprar, p.mon)} para comprar antes de salir` : ""}${p.ida + p.vuelta > 0 ? ". Ya descontado lo que falta de peajes y bencina." : "."}</em></div>`;
+}
+function detalleGastar(p) {
+  const f = pais(p.mon)[2], m = (n) => enMon(n, p.mon);
+  return `<div class="card"><div class="lab">🏖️ PARA GASTAR EN ${esc(pais(p.mon)[0].toUpperCase())}</div>
+    ${p.usd !== 0 ? fila2(`🇺🇸 ${dolares(p.usd)}`, `a ${m(p.r)} por dólar: puede variar si los cambian o si pagan con tarjeta`, m(p.usd * p.r)) : ""}
+    ${p.loc > 0 ? fila2(`${f} Los que ya tienen`, "", m(p.loc)) : p.loc < 0 ? fila2("Ya pagado allá", "con los dólares o con tarjeta", "−" + m(-p.loc)) : ""}
+    ${p.comprar > 0 ? fila2(`${f} Para comprar antes de salir`, "solo para arrancar", "+" + m(p.comprar)) : ""}
+    ${p.aloj > 0 ? fila2("🏠 Alojamiento sin pagar", "", "−" + m(p.aloj)) : ""}
+    ${p.ida > 0 ? fila2("🚗 Falta pagar de la ida", "peajes", "−" + m(p.ida)) : ""}${p.vuelta > 0 ? fila2("🏁 Guarden para volver", "bencina y peajes", "−" + m(p.vuelta)) : ""}
+    ${fila2("Para gastar", `${m(p.porDia)} por día para los dos`, m(p.total), "ptotal")}</div>`;
+}
+/** Lo que se busca apurado: cómo llegar y qué hacer. */
+function accesos() {
+  const r = E.resumen; if (!r) return "";
+  const ciudad = (r.destino || "").split(",")[0].trim();
+  const q = r.alojDir ? (r.alojDir.toLowerCase().includes(ciudad.toLowerCase()) ? r.alojDir : `${r.alojDir}, ${ciudad}`) : r.alojLat ? `${r.alojLat},${r.alojLon}` : "";
+  const h = (q ? `<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}"><i>🏠</i>Ir al alojamiento</a>` : "") +
+    ((r.paseos || []).length ? `<button data-sec="paseos"><i>🎡</i>Paseos y playa</button>` : "");
+  return h ? `<div class="accesos">${h}</div>` : "";
 }
 
 /** 🏖️ La plata para gastar allá: comida, salidas y lo que quedó libre (sin imprevistos, o el tanque con la tarjeta). */
@@ -641,7 +697,7 @@ function disponible(r, detalle) {
 
 /** 👛 Lo que les va quedando: pesos sin cambiar + dólares (y los de allá) pasados a pesos al precio que los compraron. */
 function bolsa(r, grande) {
-  const q = r.queda; if (!q || !q.cargado || !(q.m || []).length) return "";
+  const q = quedaAhora(r); if (!q || !q.cargado || !(q.m || []).length) return "";
   const ms = q.m.filter((m) => m.q !== 0 || m.c === "ARS");
   return `<div class="bolsa${grande ? " grande" : ""}" data-sec="plata"><div class="btit"><span>👛 Les queda</span><b>${pesos(q.total)}</b></div><div class="bols">${ms.map((m) => `<div><b>${plata(m.q, m.c)}</b>${m.c === "ARS" ? "pesos sin cambiar" : "= " + pesos(m.p)}</div>`).join("")}</div></div>`;
 }
@@ -696,10 +752,12 @@ function seccion(sec) {
   } else if (sec === "plata") {
     tit = "💰 La plata";
     const sobra = (r.fondo || 0) - r.total;
-    if (r.disp && r.disp.total > 0) h += `<div class="card">${disponible(r, true)}</div>`;
+    const pg = paraGastar(r);
+    if (pg) h += detalleGastar(pg);
+    else if (r.disp && r.disp.total > 0) h += `<div class="card">${disponible(r, true)}</div>`;
     h += `<div class="card"><div class="lab">EL FONDO DEL VIAJE</div>${(r.aportesL || []).map((a) => fila2(`💵 ${esc(a.n)}`, "", pesos(a.m))).join("")}${fila2("Juntaron", "", pesos(r.fondo || 0), "ptotal")}
       ${fila2("Sale todo el viaje", "", pesos(r.total))}${fila2(sobra >= 0 ? "Les sobra" : "Falta juntar", "", `<span class="${sobra >= 0 ? "verde" : "rojo"}">${pesos(Math.abs(sobra))}</span>`, "ptotal")}</div>`;
-    const q = r.queda;
+    const q = quedaAhora(r);
     if (q && q.cargado) {
       const ms = q.m.filter((m) => m.q !== 0 || m.c === "ARS" || m.compraron > 0);
       h += `<div class="card"><div class="lab">👛 LO QUE LES VA QUEDANDO</div>
@@ -709,7 +767,7 @@ function seccion(sec) {
         ${fila2("Les queda en total", "comprar dólares no es gastar: es la misma plata en otra moneda", pesos(q.total), "ptotal")}</div>`;
     }
     const sc = r.salir;
-    if (sc) h += `<div class="card"><div class="lab">💵 SALIR DE CASA CON…</div>
+    if (sc && !pg) h += `<div class="card"><div class="lab">💵 SALIR DE CASA CON…</div>
       ${sc.dolares > 0 ? fila2("🇺🇸 Dólares", `para ${r.alojPag ? "" : "el alojamiento, "}comida${sc.imp === false ? " y salidas" : ", salidas e imprevistos"}${sc.libres > 0 ? `, más ${dolares(sc.libres)} libres` : ""}: se cambian allá`, dolares(sc.dolares)) : ""}
       ${sc.allaIda + sc.allaVuelta > 0 ? fila2(`${pais(sc.alla)[2]} ${esc(sc.alla)} para la ruta`, `ida ${enMon(sc.allaIda, sc.alla)} · vuelta ${enMon(sc.allaVuelta, sc.alla)} (peajes${sc.peajesIda ? ` ${sc.peajesIda}+${sc.peajesVuelta}` : ""} y bencina)`, enMon(sc.allaIda + sc.allaVuelta, sc.alla)) : ""}
       ${sc.pesosComprar > 0 ? fila2("🏦 Pesos para comprarlos acá", "en una casa de cambio de Mendoza", pesos(sc.pesosComprar)) : ""}
@@ -764,13 +822,13 @@ function hoja(g) {
 document.addEventListener("click", (e) => {
   const el = (s) => e.target.closest(s);
   let x;
-  if ((x = el(".tabs button"))) { pestana = x.dataset.p; localStorage.setItem("pestana", pestana); pintar(); scrollTo(0, 0); }
+  if ((x = el(".tabs button"))) { pestana = x.dataset.p; localStorage.setItem("pestana2", pestana); pintar(); scrollTo(0, 0); }
   else if ((x = el(".it"))) tildar(x.dataset.id);
   else if ((x = el("[data-pagar]"))) pagarParada(x.dataset.pagar);
   else if ((x = el(".par[data-par]"))) abrirParada(x.dataset.par);
   else if (el("#parT")) { paradasAbiertas = !paradasAbiertas; localStorage.setItem("paradasAbiertas", paradasAbiertas ? "1" : "0"); pintar(); }
-  else if ((x = el(".mos[data-sec], .bolsa[data-sec], .disp[data-sec]"))) seccion(x.dataset.sec);
-  else if (el("#presT")) { presAbierto = !presAbierto; localStorage.setItem("presAbierto", presAbierto ? "1" : "0"); pintar(); }
+  else if ((x = el(".mos[data-sec], .bolsa[data-sec], .disp[data-sec], .gastar[data-sec], .accesos [data-sec]"))) seccion(x.dataset.sec);
+  else if (el("#presT")) { presAbierto = !presAbierto; localStorage.setItem("presAbierto2", presAbierto ? "1" : "0"); pintar(); }
   else if ((x = el(".gtit"))) { const g = grupos()[+x.dataset.g]; const comp = g.items.length && g.items.every((i) => i.h); abiertos[g.n] = !(abiertos[g.n] ?? !comp); localStorage.setItem("abiertos", JSON.stringify(abiertos)); pintar(); }
   else if ((x = el(".mas"))) { const g = grupos()[+x.dataset.g]; const t = prompt(`Agregar a ${g.n}:`); if (t) agregarItem(g, t); }
   else if ((x = el(".tipo[data-t]"))) hoja({ t: x.dataset.t });

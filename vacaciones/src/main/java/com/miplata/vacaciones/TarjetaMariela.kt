@@ -60,11 +60,11 @@ fun TarjetaPrimerTanque(v: Vacaciones, elegida: Boolean, alElegir: (Boolean) -> 
         }
         Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Opcion("👛", "Plata del viaje", dinero(v.primerTanque), !elegida, Modifier.weight(1f).fillMaxHeight(), renglones = 2) { alElegir(false) }
-            Opcion("💳", TARJETA_MARIELA, "+${dinero(v.primerTanque)} para allá", elegida, Modifier.weight(1f).fillMaxHeight(), renglones = 2) { alElegir(true) }
+            Opcion("💳", TARJETA_MARIELA, "${dinero(v.primerTanque)}, se lo devolvés", elegida, Modifier.weight(1f).fillMaxHeight(), renglones = 2) { alElegir(true) }
         }
         Text(if (elegida) "No sale de la plata del viaje. Cuando carguen, anotalo en En el camino y pasa a Mis cosas para que se lo devuelvas" +
                 (LeDebo.venceDe(v.fechaIda).takeIf { it.isNotEmpty() }?.let { " (el ${Fechas.diaYMes(it)})." } ?: ".")
-            else "Si lo paga ella con su tarjeta, esa plata les queda para gastar allá. Lo podés cambiar cuando quieras.",
+            else "Si lo paga ella con su tarjeta, no sale de la plata del viaje. Lo podés cambiar cuando quieras.",
             fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
     }
 }
@@ -79,10 +79,10 @@ fun TarjetaDisponible(p: PlataLibre.Resultado, v: Vacaciones, corta: Boolean, al
         Etiqueta("🏖️ Plata para gastar allá", ayuda = if (corta) null else
             "Es la comida, las salidas y los otros gastos del plan, más la plata libre: la de los imprevistos si los sacaste con la ✕ y la del primer tanque si va con la tarjeta de Mariela.\n\n" +
             "El alojamiento, la nafta y los peajes van aparte: no están contados acá.\n\nSi al fondo todavía le falta para cubrir el viaje, lo que se libera primero tapa eso.")
-        Text(dinero(p.disponible), fontSize = 30.sp, fontWeight = FontWeight.Black, color = k.texto)
-        Text(listOfNotNull(alla(p.disponible)?.let { "≈ $it" }, "unos ${dinero(p.porDia)} por día para los dos").joinToString(" · "),
+        Text(alla(p.disponible) ?: dinero(p.disponible), fontSize = 30.sp, fontWeight = FontWeight.Black, color = k.texto)
+        Text("${alla(p.porDia) ?: dinero(p.porDia)} por día para los dos, según el plan",
             fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
-        if (corta) { if (p.libre >= 1) Text("Incluye ${dinero(p.libre)} de plata libre.", fontSize = 12.5.sp, color = k.suave) }
+        if (corta) { if (p.libre >= 1) Text("Incluye ${alla(p.libre) ?: dinero(p.libre)} de plata libre.", fontSize = 12.5.sp, color = k.suave) }
         else {
             val filas = listOfNotNull(
                 Triple("🍽️ Comida y súper", p.comida, null as String?).takeIf { p.comida >= 1 },
@@ -91,7 +91,7 @@ fun TarjetaDisponible(p: PlataLibre.Resultado, v: Vacaciones, corta: Boolean, al
                 Triple("🎉 Plata libre", p.libre, listOfNotNull(
                     if (p.imprevistos >= 1) "imprevistos ${dinero(p.imprevistos)}" else null,
                     if (p.tanque >= 1) "primer tanque ${dinero(p.tanque)}" else null).joinToString(" + ")).takeIf { p.liberado >= 1 })
-            filas.forEachIndexed { i, (t, n, d) -> Fila(t, dinero(n), d, linea = i < filas.lastIndex, colorMonto = if (d != null) k.bien else k.texto) }
+            filas.forEachIndexed { i, (t, n, d) -> Fila(t, alla(n) ?: dinero(n), d, linea = i < filas.lastIndex, colorMonto = if (d != null) k.bien else k.texto) }
         }
         if (p.falta >= 1) Text("⚠️ Ojo: al fondo todavía le faltan ${dinero(p.falta)} para cubrir todo el viaje.", fontSize = 13.sp, color = k.rojo)
         else if (!corta && p.liberado - p.libre >= 1) Text("Se liberaron ${dinero(p.liberado)}, pero ${dinero(p.liberado - p.libre)} tapan lo que le faltaba al fondo.",

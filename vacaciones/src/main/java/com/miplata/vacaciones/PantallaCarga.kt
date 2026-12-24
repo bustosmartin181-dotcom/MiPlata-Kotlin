@@ -508,8 +508,9 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
         val odo = Seguimiento.odo(ctx)
         Tanqueo.sumarCarga(ctx, v, DondeCargo.Carga(odo, litros, lleno))
         Tanqueo.guardarRef(ctx, v, odo, if (lleno) s.tanque else min(s.tanque, (s.litros ?: 0.0) + litros))
+        val parada = com.miplata.kotlin.nucleo.EnElCamino.paradaDeCarga(com.miplata.kotlin.nucleo.EnElCamino.paradas(v), moneda, s.ida, est?.titulo ?: "")
         if (monto > 0) alAnotar(Anotado("Nafta" + (est?.let { " · ${it.titulo}" } ?: ""), monto, moneda,
-            if (mariela) pesosConTarjeta(v, monto, moneda) else aPesosDe(ctx, v).de(monto, moneda), e.hoy, tipo = "nafta", litros = litros,
+            if (mariela) pesosConTarjeta(v, monto, moneda) else aPesosDe(ctx, v).de(monto, moneda), e.hoy, tipo = "nafta", litros = litros, parada = parada,
             mariela = mariela, vence = if (mariela) vence else ""))
         cargueAbierto = false; reloj++
     }

@@ -30,7 +30,8 @@ import com.miplata.kotlin.ui.pesosCentavos
 
 @Composable
 fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAnotar: (List<Anotado>) -> Unit, alVolver: () -> Unit,
-                   sincro: Sincro? = null, alVerPrecios: (() -> Unit)? = null, fondo: Double = 0.0) {
+                   sincro: Sincro? = null, alVerPrecios: (() -> Unit)? = null, fondo: Double = 0.0,
+                   pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado? = null, pesosAparte: Double = 0.0) {
     val k = LocalColores.current
     val guia = v.guiaGastos.takeIf { v.moneda == e.moneda } ?: GuiaGastos.para(e.moneda)
     val elegido = nivelDe(v)
@@ -86,24 +87,26 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             }, grande = true, linea = false)
         }
 
-        TarjetaDisponible(libre, v, corta = false)
+        if (pg != null) CajaAlla(pg, pesosAparte, corta = false) else TarjetaDisponible(libre, v, corta = false)
 
         /* ---- ✍️ lo que ya gastaron ---- */
         Caja {
             Etiqueta("Lo que ya gastaron")
             if (anotados.isEmpty()) Text("Cuando estén allá, anotá lo que van gastando y fijate cuánto les queda.", fontSize = 13.sp, color = k.suave)
             anotados.forEachIndexed { i, a ->
-                Fila("${Fechas.diaYMes(a.fecha)} · ${a.n}", dinero(a.pesos),
-                    listOfNotNull(if (a.moneda != "ARS") montoMoneda(a.monto, a.moneda) else null, if (a.mariela) "💳 $TARJETA_MARIELA" else null).joinToString(" · "),
+                Fila("${Fechas.diaYMes(a.fecha)} · ${a.n}", if (a.monto > 0) montoMoneda(a.monto, a.moneda) else "no hizo falta",
+                    listOfNotNull(if (a.moneda != "ARS" && a.monto > 0) "≈ ${dinero(a.pesos)}" else null, if (a.mariela) "💳 $TARJETA_MARIELA" else null).joinToString(" · "),
                     izquierda = caritaDe(a.quien, sincro)) { anotando = i }
             }
             if (anotados.isNotEmpty()) {
                 val gastado = anotados.delBolsillo().filter { !it.esAlojamiento }.sumOf { it.pesos }
-                anotados.firstOrNull { it.esAlojamiento }?.let { Fila("🏡 Alojamiento pagado", dinero(it.pesos), "va aparte: no cuenta en los gastos de allá") }
+                anotados.firstOrNull { it.esAlojamiento }?.let { Fila("🏡 Alojamiento pagado", montoMoneda(it.monto, it.moneda), "va aparte: no cuenta en los gastos de allá") }
                 val conMariela = anotados.filter { it.mariela }.sumOf { it.pesos }
                 if (conMariela > 0) Fila("💳 Con la tarjeta de Mariela", dinero(conMariela), "no sale de la plata del viaje: se lo devolvés después")
                 val previsto = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) } + libre.libre
-                Fila("Llevan gastado", dinero(gastado), if (previsto > 0) "de ${dinero(previsto)} previstos · quedan ${dinero(previsto - gastado)}" else null,
+                if (pg != null) anotados.delBolsillo().filter { !it.esAlojamiento && it.monto > 0 }.groupBy { it.moneda }.forEach { (m, l) ->
+                    Fila("Llevan gastado en ${Divisas.moneda(m).nombre.lowercase()}", montoMoneda(l.sumOf { it.monto }, m), grande = true, linea = false)
+                } else Fila("Llevan gastado", dinero(gastado), if (previsto > 0) "de ${dinero(previsto)} previstos · quedan ${dinero(previsto - gastado)}" else null,
                     colorMonto = if (gastado <= previsto) k.bien else k.rojo, grande = true, linea = false)
             }
             BotonPunteado("＋ Anotar un gasto") { anotando = -1 }
@@ -159,7 +162,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
 
 /** El cartelito para anotar un gasto: qué, cuánto y en qué moneda. */
 @Composable
-private fun DialogoAnotar(a: Anotado?, monedaViaje: String, v: Vacaciones, hoy: String, alGuardar: (Anotado) -> Unit, alQuitar: (() -> Unit)?, alCerrar: () -> Unit) {
+fun DialogoAnotar(a: Anotado?, monedaViaje: String, v: Vacaciones, hoy: String, alGuardar: (Anotado) -> Unit, alQuitar: (() -> Unit)?, alCerrar: () -> Unit) {
     val k = LocalColores.current
     var n by remember { mutableStateOf(a?.n ?: "") }
     var m by remember { mutableStateOf(a?.monto?.let { com.miplata.kotlin.ui.textoMonto(it) } ?: "") }
