@@ -423,7 +423,7 @@ fun DialogoCambie(monedas: List<String>, hoy: String, alGuardar: (EnElCamino.Cam
 
 /** 💵 Lo que tienen ahora de cada moneda (viene completado con lo que calcula la app). */
 @Composable
-private fun DialogoSalgo(monedas: List<String>, inicial: Map<String, Double>, alGuardar: (Map<String, Double>) -> Unit, alCerrar: () -> Unit) {
+internal fun DialogoSalgo(monedas: List<String>, inicial: Map<String, Double>, alGuardar: (Map<String, Double>) -> Unit, alCerrar: () -> Unit) {
     val k = LocalColores.current
     val valores = remember { mutableStateMapOf<String, String>().apply { monedas.forEach { put(it, inicial[it]?.let { n -> textoMonto(Math.round(n).toDouble()) } ?: "") } } }
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,

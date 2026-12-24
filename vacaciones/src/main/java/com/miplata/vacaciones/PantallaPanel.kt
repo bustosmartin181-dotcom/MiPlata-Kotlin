@@ -43,7 +43,8 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                   anotados: List<Anotado> = emptyList(), alAnotarProxima: () -> Unit = {},
                   lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null,
                   precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null, aportes: List<Aporte> = emptyList(), bolsillo: Bolsillo = Bolsillo(),
-                  pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado? = null, alAnotar: (Anotado) -> Unit = {}, alConvertir: () -> Unit = {}) {
+                  pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado? = null, alAnotar: (Anotado) -> Unit = {}, alConvertir: () -> Unit = {},
+                  alTener: (Map<String, Double>) -> Unit = {}) {
     val k = LocalColores.current
     var ordenando by remember { mutableStateOf(false) }
 
@@ -159,7 +160,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     /* 🏖️ lo que se usa allá, primero y a un toque */
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TiraDelViaje(v, e.hoy) { ir(Parte.DESTINO) }
-        if (pg != null) CajaAlla(pg, 0.0, corta = true) { ir(Parte.PLATA) } else TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
+        if (pg != null) CajaAlla(pg, 0.0, corta = true) { ir(Parte.PLATA) } else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
         BotonFuerte("＋ Anotar un gasto") { anotando = true }
         BotonesAlla(listOfNotNull(
             Triple("💱", "Convertir un precio", alConvertir),
@@ -229,7 +230,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 /* 🔎 precios de Viña al día (los junta el robot de GitHub) */
                 "precios" -> { if (com.miplata.kotlin.nucleo.PreciosDestino.sirvePara(e.destino, v.moneda)) TarjetaPrecios(v, precios, e.hoy) { ir(Parte.PRECIOS) } }
                 "salir" -> {
-            if (dia == null && pg == null && salir != null && (salir.allaTotal > 0 || salir.dolaresTotal > 0.5)) {
+            if (dia == null && pg == null && !faltaLaPlata(v, pg) && salir != null && (salir.allaTotal > 0 || salir.dolaresTotal > 0.5)) {
                 val conDolares = !salir.alojEnAlla && salir.dolaresTotal > 0.5
                 Caja(relleno = 12.dp, alTocar = { ir(Parte.PLATA) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

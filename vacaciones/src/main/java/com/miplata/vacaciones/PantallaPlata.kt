@@ -43,7 +43,8 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
                   alDondeCargar: (() -> Unit)? = null, precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null,
                   alTanque: (Boolean) -> Unit = { e.tanqueMariela = it },
                   pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado? = null, pesosAparte: Double = 0.0,
-                  alCambie: (com.miplata.kotlin.nucleo.EnElCamino.Cambio) -> Unit = {}) {
+                  alCambie: (com.miplata.kotlin.nucleo.EnElCamino.Cambio) -> Unit = {},
+                  alTener: (Map<String, Double>) -> Unit = {}) {
     var compre by remember { mutableStateOf(false) }
     val k = LocalColores.current
     var detalle by remember { mutableStateOf<Vacaciones.Parte?>(null) }   // 🔍 la ventanita de Comida o Salidas
@@ -63,10 +64,11 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
             if (v.fechaIda.isEmpty() || hoy < v.fechaIda) SalirConLoQueTienen(pg, v, (salir?.pesosIda ?: 0.0) + (salir?.pesosVuelta ?: 0.0)) { compre = true }
             /* ya salieron y no anotaron la compra de los de allá: se puede anotar igual */
             else if (pg.local <= 0) BotonSuave("＋ Anotar los ${Divisas.moneda(pg.moneda).nombre.lowercase()} que compraste") { compre = true }
-        } else TarjetaDisponible(libre, v, corta = false)
+        } else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = false)
         if (compre && pg != null) DialogoCompreAlla(v, pg.comprar, hoy, alGuardar = { alCambie(it); compre = false }) { compre = false }
         TarjetaPrimerTanque(v, e.tanqueMariela, alTanque)
-        if (pg == null && salir != null && salir.allaTotal + (salir.alojDolares ?: 0.0) > 0) {
+        /* lo que calculó el plan: plegado y con su nombre, para que no se confunda con lo que tienen */
+        if (pg == null && salir != null && salir.allaTotal + (salir.alojDolares ?: 0.0) > 0) Desplegable("📋 Cuánto llevar según el plan") {
             SalirConCaja(salir, Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }, banco,
                 Ruta.corto(v.destino).substringBefore(',').ifBlank { "destino" }, conImprevistos = v.imprevistos > 0)
             AlojamientoEnQue(salir, v) { alojEnAlla = it; guardarAlojEnAlla(ctxS, it) }
@@ -120,7 +122,8 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
             val moA = Divisas.moneda(v.moneda)
             val conAlla = v.fuera && v.moneda != "ARS" && v.moneda != "USD" && v.cambio > 0
             fun ar(n: Double) = if (conAlla) "🇦🇷 " + dinero(n) else dinero(n)
-            fun alla(n: Double) = if (conAlla) "${moA.bandera} " + montoMoneda(Math.round(n / v.cambio).toDouble(), v.moneda) else null
+            fun alla(n: Double) = if (conAlla && pg != null && VerEn.dolares(ctxS)) "🇺🇸 " + dolaresTxt(n / v.cambio / pg.porDolar)
+                else if (conAlla) "${moA.bandera} " + montoMoneda(Math.round(n / v.cambio).toDouble(), v.moneda) else null
             partes.forEachIndexed { i, p ->
                 /* ⛽ la nafta y la bencina abren "Dónde cargar" (ida y vuelta, en el mapa) */
                 val esNafta = p.nombre == "Nafta en Argentina" || p.nombre == "Nafta" || p.nombre == "Bencina allá"

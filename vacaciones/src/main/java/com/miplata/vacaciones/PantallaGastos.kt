@@ -31,7 +31,7 @@ import com.miplata.kotlin.ui.pesosCentavos
 @Composable
 fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAnotar: (List<Anotado>) -> Unit, alVolver: () -> Unit,
                    sincro: Sincro? = null, alVerPrecios: (() -> Unit)? = null, fondo: Double = 0.0,
-                   pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado? = null, pesosAparte: Double = 0.0) {
+                   pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado? = null, pesosAparte: Double = 0.0, alTener: (Map<String, Double>) -> Unit = {}) {
     val k = LocalColores.current
     val guia = v.guiaGastos.takeIf { v.moneda == e.moneda } ?: GuiaGastos.para(e.moneda)
     val elegido = nivelDe(v)
@@ -87,7 +87,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             }, grande = true, linea = false)
         }
 
-        if (pg != null) CajaAlla(pg, pesosAparte, corta = false) else TarjetaDisponible(libre, v, corta = false)
+        if (pg != null) CajaAlla(pg, pesosAparte, corta = false) else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = false)
 
         /* ---- ✍️ lo que ya gastaron ---- */
         Caja {
