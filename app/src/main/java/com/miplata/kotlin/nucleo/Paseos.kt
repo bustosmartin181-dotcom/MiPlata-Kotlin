@@ -16,8 +16,8 @@ object Paseos {
         val paraDos: Int get() = clp * 2 + extra
     }
 
-    /** Un día sugerido. [dia] 1 = el que llegan. [aparte] = lo que se paga en el camino (el tren), para los dos. */
-    data class Dia(val dia: Int, val titulo: String, val consejo: String, val paseos: List<Paseo>, val aparte: Int = 0) {
+    /** Un día sugerido. [dia] 1 = el que llegan. [aparte] = lo que se paga además de las entradas, para los dos, y [aparteDe] dice qué es. */
+    data class Dia(val dia: Int, val titulo: String, val consejo: String, val paseos: List<Paseo>, val aparte: Int = 0, val aparteDe: String = "") {
         val paraDos: Int get() = paseos.sumOf { it.paraDos } + aparte
     }
     fun miles(n: Int): String = "%,d".format(n).replace(',', '.')
@@ -30,9 +30,9 @@ object Paseos {
         Paseo("🌼", "Reloj de Flores", 0, "A cualquier hora", "La foto clásica, camino a la playa.", "Reloj de Flores, Viña del Mar", Como.A_PIE),
         Paseo("🏖️", "Playa Caleta Abarca", 0, "Todo el día", "Está en la lista de playas aptas para bañarse. Bandera verde, se puede; roja, no.", "Playa Caleta Abarca, Viña del Mar", Como.A_PIE),
         Paseo("🏰", "Castillo Wulff", 0, "A cualquier hora", "Sobre las rocas, frente al mar: se mira gratis de afuera. No pudimos confirmar que hoy se pueda entrar.", "Castillo Wulff, Avenida Marina 37, Viña del Mar", Como.A_PIE),
-        Paseo("🎡", "La Gran Rueda", 6000, "Lunes de 15 a 23, martes a jueves de 12 a 23, viernes de 12 a 24, sábado de 11 a 24, domingo de 11 a 23", "Después de las 19 sale CLP 7.000. En Avenida Perú, frente al casino. Pregunten si toman efectivo.", "Avenida Perú 100, Viña del Mar", Como.A_PIE),
+        Paseo("🎡", "La Gran Rueda", 7000, "Lunes de 15 a 23, martes a jueves de 12 a 23, viernes de 12 a 24, sábado de 11 a 24, domingo de 11 a 23", "Antes de las 19 sale CLP 6.000. En Avenida Perú, frente al casino. Pregunten si toman efectivo.", "Avenida Perú 100, Viña del Mar", Como.A_PIE),
         Paseo("🌊", "Muelle Vergara", 0, "Mejor antes de las 18", "Lindo de día. Quienes trabajan ahí cuentan que de noche se pone inseguro.", "Muelle Vergara, Viña del Mar", Como.A_PIE),
-        Paseo("🎨", "Cerros de Valparaíso", 0, "De día", "Murales y miradores en los cerros Alegre y Concepción. Subir en un ascensor sale hasta CLP 1.000.", "Cerro Concepción, Valparaíso", Como.TREN),
+        Paseo("🎨", "Cerros de Valparaíso", 0, "De día", "Murales y miradores en los cerros Alegre y Concepción. Subir en ascensor sale unos CLP 1.000 cada uno.", "Cerro Concepción, Valparaíso", Como.TREN),
         Paseo("📖", "La Sebastiana, casa de Neruda", 11000, "Martes a domingo de 10 a 19 en enero", "Se entra por orden de llegada. Lunes cerrado.", "La Sebastiana, Ricardo de Ferrari 692, Valparaíso", Como.TREN),
         Paseo("🚤", "Lancha en el Muelle Prat", 5000, "De día", "Una vuelta por la bahía de Valparaíso. El precio es aproximado.", "Muelle Prat, Valparaíso", Como.TREN),
         Paseo("🏜️", "Dunas de Concón", 0, "Mejor antes de las 11", "Arena alta con vista al mar. Lleven agua y gorra.", "Dunas de Concón, Concón", Como.AUTO),
@@ -55,9 +55,9 @@ object Paseos {
         return listOf(
             Dia(1, "Llegar y estirar las piernas", "Solo si llegan con luz y ganas.", p("Reloj de Flores")),
             Dia(2, "El centro y la playa", "Primero cambien los dólares en la calle Arlegui. Después el parque, y a la tarde la playa.", p("Quinta Vergara", "Museo Palacio Vergara", "Playa Caleta Abarca")),
-            /* tren: 4 viajes en hora pico (4 × 610) + lo que cuesta la tarjeta de más (3.000 con 500 cargados) */
-            Dia(3, "Valparaíso en tren", "Desde la estación Miramar hasta Puerto: ida y vuelta para los dos sale unos CLP 4.940, con la tarjeta del tren. Vayan de día y vuelvan antes de que oscurezca.", p("Cerros de Valparaíso", "La Sebastiana, casa de Neruda"), aparte = 4940),
-            Dia(4, "Las playas del norte, en auto", "Las dunas temprano, antes del calor, y después las playas de vuelta.", p("Dunas de Concón", "Playa Reñaca", "Playa Las Salinas")),
+            /* tren: 4 viajes en hora pico (4 × 610) + una tarjeta cada uno (3.000 con 500 cargados) = unos 7.500; ascensor: 1.000 cada uno */
+            Dia(3, "Valparaíso en tren", "Desde la estación Miramar hasta Puerto. Cuiden el celular en la zona del puerto. Vayan de día y vuelvan antes de que oscurezca.", p("Cerros de Valparaíso", "La Sebastiana, casa de Neruda", "Lancha en el Muelle Prat"), 9500, "tren con tarjeta (7.500) y ascensor (2.000)"),
+            Dia(4, "Las playas del norte, en auto", "Las dunas temprano, antes del calor, y después las playas de vuelta.", p("Dunas de Concón", "Playa Reñaca", "Playa Las Salinas"), 4000, "unas 3 horas de estacionamiento"),
             Dia(5, "Museos y la rueda", "Los dos museos quedan cerca uno del otro. La rueda es más barata antes de las 19.", p("Palacio Rioja", "Museo Fonck", "La Gran Rueda")),
             Dia(6, "La vuelta", "Solo si salen con tiempo.", p("Jardín Botánico Nacional")),
         ).filter { it.dia <= noches + 1 }

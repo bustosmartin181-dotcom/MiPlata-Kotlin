@@ -655,7 +655,7 @@ function seccion(sec) {
       if (f) f.setDate(f.getDate() + n - 1);
       h += `<div class="card"><div class="lab">${f && !isNaN(f) ? `${SEM[f.getDay()]} ${f.getDate()}/${f.getMonth() + 1} · ` : n > 0 ? `Día ${n} · ` : ""}${esc(l[0].t)}</div>${l[0].c ? `<p class="suave chico">${esc(l[0].c)}</p>` : ""}
         ${l.map((x) => `<a class="cot" target="_blank" rel="noopener" href="${esc(x.l)}"><span>${esc(x.i)} ${esc(x.n)}<small class="pdet">🕐 ${esc(x.h)}<br>${esc(x.d)}</small></span><b${x.p === "Gratis" ? ` class="verde"` : ""}>${esc(x.p)}</b></a>`).join("")}
-        ${n > 0 ? `<p class="chico"><b>${l[0].s > 0 ? `Para los dos: ${enMon(l[0].s, "CLP")}` : "Todo gratis"}</b></p>` : ""}</div>`;
+        ${n > 0 ? `<p class="chico"><b>${l[0].s > 0 ? `Para los dos: ${enMon(l[0].s, "CLP")}${l[0].q ? `. Incluye ${esc(l[0].q)}.` : ""}` : "Todo gratis"}</b></p>` : ""}</div>`;
     });
   } else if (sec === "plata") {
     tit = "💰 La plata";

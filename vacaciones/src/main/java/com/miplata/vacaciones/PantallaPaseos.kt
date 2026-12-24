@@ -31,7 +31,7 @@ fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Caja {
             Text("Hacer todo sale ${plata(total)} para los dos", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
-            Text("Son entradas y el tren, sin comida. No está sumado en los gastos del viaje: sale de lo que tienen para salidas.", fontSize = 13.sp, color = k.suave)
+            Text("Son entradas, tren y estacionamiento, sin comida ni nafta. No está sumado en los gastos del viaje: sale de lo que tienen para salidas.", fontSize = 13.sp, color = k.suave)
             Text("Tocá un lugar para ver el camino" + (if (v.alojDir.isNotBlank()) " desde ${v.alojDir}." else ". Si cargás la dirección en Alojamiento, sale desde ahí."), fontSize = 13.sp, color = k.suave)
         }
         dias.forEach { d ->
@@ -41,7 +41,7 @@ fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
                 Text(d.titulo, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
                 Text(d.consejo, fontSize = 13.sp, color = k.suave)
                 d.paseos.forEachIndexed { i, p -> FilaPaseo(p, v, lunes = f?.dayOfWeek?.value == 1, linea = i < d.paseos.lastIndex) }
-                Text(if (d.paraDos == 0) "Todo gratis" else "Para los dos: ${plata(d.paraDos)}" + (if (d.aparte > 0) ", con el tren incluido" else ""),
+                Text(if (d.paraDos == 0) "Todo gratis" else "Para los dos: ${plata(d.paraDos)}" + (if (d.aparte > 0) ". Incluye ${d.aparteDe}." else ""),
                     fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (d.paraDos == 0) k.bien else k.texto)
             }
         }
