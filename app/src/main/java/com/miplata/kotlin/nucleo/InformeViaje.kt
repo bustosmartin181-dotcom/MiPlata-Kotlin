@@ -43,11 +43,37 @@ object InformeViaje {
         return Efectivo(pesos, alla, Math.ceil(alla * porUnidad / 1000.0) * 1000.0, porUnidad, dolaresParaAfuera(v))
     }
 
-    fun texto(v: Vacaciones, hoy: String, app: String = "Mis cosas", pesosAca: Double = 0.0): String = buildString {
+    /** La plata que tienen de verdad: la misma cuenta que el inicio de la app (ver [ParaGastar]).
+        [pesosRuta] = la nafta y los peajes de acá, en pesos. */
+    private fun StringBuilder.loQueTienen(p: ParaGastar.Resultado, antesDeSalir: Boolean, pesosRuta: Double, pesosAca: Double) {
+        val bandera = Divisas.moneda(p.moneda).bandera
+        fun m(n: Double) = moneda(n, p.moneda)
+        appendLine("💰 *PARA GASTAR EN ${RutaPorTramo.pais(p.moneda).uppercase()}: ${m(p.total)}*")
+        appendLine("${m(p.porDia)} por día para los dos")
+        if (p.dolares != 0.0) appendLine("🇺🇸 ${usd(p.dolares)} = ${m(p.dolaresAlla)} (a ${m(p.porDolar)} por dólar)")
+        if (p.local > 0) appendLine("$bandera Los que ya tienen: ${m(p.local)}")
+        else if (p.local < 0) appendLine("💳 Ya pagado allá: −${m(-p.local)}")
+        if (p.comprar > 0) appendLine("$bandera Para comprar antes de salir: +${m(p.comprar)}")
+        if (p.alojamiento > 0) appendLine("🏡 Alojamiento sin pagar: −${m(p.alojamiento)}")
+        if (p.ida > 0) appendLine("🚗 Falta pagar de la ida: −${m(p.ida)}")
+        if (p.vuelta > 0) appendLine("🏁 Guardar para la vuelta: −${m(p.vuelta)}")
+        appendLine()
+        if (!antesDeSalir) return
+        appendLine("💵 *Salir de casa con*")
+        if (p.dolares > 0) appendLine("🇺🇸 ${usd(p.dolares)}")
+        if (p.comprar > 0) appendLine("$bandera ${m(p.comprar)}" + (if (pesosAca > 0) " (comprarlos sale unos ${pesos(Math.round(p.comprar * pesosAca / 1000) * 1000.0)})" else ""))
+        else if (p.local > 0) appendLine("$bandera ${m(p.local)}")
+        if (pesosRuta > 0) appendLine("🇦🇷 ${pesos(pesosRuta)} para la nafta y los peajes de Argentina")
+        appendLine()
+    }
+
+    /** @param pg lo que tienen de verdad. Con eso, el informe no nombra los dólares del plan: serían otro número que el de la app. */
+    fun texto(v: Vacaciones, hoy: String, app: String = "Mis cosas", pesosAca: Double = 0.0,
+              pg: ParaGastar.Resultado? = null, pesosRuta: Double = 0.0): String = buildString {
         val vj = v.viaje
         val sin = v.copy(conTarjeta = false)
         val bandera = Divisas.MONEDAS.firstOrNull { it.codigo == v.moneda && v.moneda != "ARS" && v.moneda != "USD" }?.bandera ?: ""
-        fun dol(pesosSin: Double) = v.dolares(pesosSin)?.takeIf { pesosSin > 0 }?.let { " (${usd(it)})" } ?: ""
+        fun dol(pesosSin: Double) = if (pg != null) "" else v.dolares(pesosSin)?.takeIf { pesosSin > 0 }?.let { " (${usd(it)})" } ?: ""
 
         appendLine("🏖️ *Viaje a ${corto(v.destino)}* $bandera".trimEnd())
         if (v.fechaIda.isNotBlank()) appendLine("📅 Del ${fecha(v.fechaIda)} al ${fecha(v.fechaVuelta)} · ${v.dias} noche${if (v.dias > 1) "s" else ""}" +
@@ -59,11 +85,15 @@ object InformeViaje {
         v.diasHasta(hoy)?.let { if (it > 0) appendLine("⏳ Faltan $it día${if (it > 1) "s" else ""}") }
         appendLine()
 
-        appendLine("💰 *TOTAL DEL VIAJE: ${pesos(v.total)}*${dol(sin.total)}")
-        appendLine("Promedio por día: ${pesos(v.total / v.diasViaje.coerceAtLeast(1))}${dol(sin.total / v.diasViaje.coerceAtLeast(1))} · para 2")
+        if (pg != null) {
+            loQueTienen(pg, v.fechaIda.isEmpty() || hoy < v.fechaIda, pesosRuta, pesosAca)
+            appendLine("🧾 *Todo el viaje sale unos ${pesos(v.total)}*")
+            appendLine("_Es el cálculo de punta a punta, en pesos argentinos${if (v.alojPagado) ", con lo que ya está pagado" else ""}._")
+        } else appendLine("💰 *TOTAL DEL VIAJE: ${pesos(v.total)}*${dol(sin.total)}")
+        if (pg == null) appendLine("Promedio por día: ${pesos(v.total / v.diasViaje.coerceAtLeast(1))}${dol(sin.total / v.diasViaje.coerceAtLeast(1))} · para 2")
         appendLine()
 
-        appendLine("📊 *En qué se va la plata*")
+        appendLine("📊 *En qué se va la plata*" + (if (pg != null) " (lo planeado)" else ""))
         v.desglose().forEach { p ->
             appendLine("${p.icono} ${p.nombre}: ${pesos(p.pesos)}${dol(p.sinTarjeta)}")
             if (p.detalle.isNotBlank()) appendLine("   _${p.detalle}_")
@@ -117,13 +147,13 @@ object InformeViaje {
                     appendLine("• ${p.nombre}: ${if (p.sinPrecio) "sin precio" else moneda(p.monto, p.moneda)}$cuando")
                 }
                 val clp = PeajesRuta.suma(lista, "CLP", vj.idaYVuelta); val ars = PeajesRuta.suma(lista, "ARS", vj.idaYVuelta)
-                appendLine("Llevar en efectivo: ${moneda(clp, "CLP")}" + (if (ars > 0) " + ${pesos(ars)}" else "") + " (precios de ${PeajesRuta.FECHA_PRECIOS})")
+                appendLine((if (pg != null) "Suman: " else "Llevar en efectivo: ") + "${moneda(clp, "CLP")}" + (if (ars > 0) " + ${pesos(ars)}" else "") + " (precios de ${PeajesRuta.FECHA_PRECIOS})")
             } else if (v.costoPeajes > 0) appendLine("🛣️ *Peajes*: ${pesos(v.costoPeajes)}${dol(v.costoPeajes)}")
             appendLine()
         }
 
         /* 💵 la plata para allá */
-        if (v.usaOtraMoneda) {
+        if (pg == null && v.usaOtraMoneda) {
             appendLine("💵 *Plata para allá*")
             listOf("Comida" to "por día", "Salidas" to "por día").forEach { (n, _) ->
                 v.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith(n, true) && it.monto > 0 }?.let { r ->
@@ -137,7 +167,7 @@ object InformeViaje {
         }
 
         /* 💵 plata para separar en efectivo */
-        efectivo(v, pesosAca)?.let { e ->
+        if (pg == null) efectivo(v, pesosAca)?.let { e ->
             appendLine("💵 *Plata para separar en efectivo*")
             appendLine("🇦🇷 Pesos: ${pesos(e.pesos)} (nafta" + (if (e.pesos > v.naftaAca) " + peajes de Argentina" else "") + ")")
             if (e.alla > 0) {
@@ -150,7 +180,8 @@ object InformeViaje {
 
         appendLine("📝 *A tener en cuenta*")
         if (v.dolar > 0) appendLine("• Dólares al oficial del banco (${pesos(v.dolar)}).")
-        if (v.usaOtraMoneda) appendLine(if (v.conTarjeta) "• Los pesos incluyen el 30% de la tarjeta en lo que se paga allá. Pagando con dólares, sale lo de los paréntesis."
+        if (pg != null) appendLine("• El cambio puede variar si los dólares se cambian allá o si se paga con tarjeta.")
+        else if (v.usaOtraMoneda) appendLine(if (v.conTarjeta) "• Los pesos incluyen el 30% de la tarjeta en lo que se paga allá. Pagando con dólares, sale lo de los paréntesis."
             else "• Calculado pagando allá en efectivo (dólares comprados acá).")
         v.alojamiento?.takeIf { it.monto > 0 && it.moneda.ifEmpty { "ARS" } == "ARS" && !it.extranjera }?.let {
             appendLine("• El alojamiento está en pesos como lo mostró la página: sin impuestos agregados.") }

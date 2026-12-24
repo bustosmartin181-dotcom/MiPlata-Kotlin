@@ -23,7 +23,6 @@ import com.miplata.kotlin.nucleo.EnElCamino
 import com.miplata.kotlin.nucleo.EnElCamino.Parada
 import com.miplata.kotlin.nucleo.EnElCamino.Tipo
 import com.miplata.kotlin.nucleo.Fechas
-import com.miplata.kotlin.nucleo.InformeViaje
 import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.ui.CampoMonto
@@ -68,7 +67,6 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
                    /** Lo guardado tal cual, sin la plata del fondo: si no, al anotar un cambio el fondo quedaba fijo. */
                    guardado: Bolsillo = bolsillo) {
     val k = LocalColores.current
-    val ctx = LocalContext.current
     val aPesos = aPesosDelViaje(v)
     val paradas = remember(v) { EnElCamino.paradas(v) }
     val hechas = anotados.withIndex().filter { it.value.parada.isNotEmpty() }.associate { it.value.parada to it }
@@ -146,23 +144,11 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
     }
     if (cambiando) DialogoCambie(monedas, hoy, alGuardar = { c -> alGuardarBolsillo(guardado.copy(cambios = guardado.cambios + c)); cambiando = false },
         alCerrar = { cambiando = false })
-    if (saliendo) DialogoSalgo(monedas, if (bolsillo.inicio.isEmpty() && !bolsillo.contado) sugerido(v, ctx) else EnElCamino.bolsillo(bolsillo.inicio, anotados.salioDe(bolsillo), bolsillo.cambios),
+    if (saliendo) DialogoSalgo(monedas, EnElCamino.bolsillo(bolsillo.inicio, anotados.salioDe(bolsillo), bolsillo.cambios),
         alGuardar = { tienen ->
             val b = guardado.copy(contado = true)
             alGuardarBolsillo(b.copy(inicio = com.miplata.kotlin.nucleo.LoQueQueda.inicioPara(tienen, anotados.salioDe(b), b.cambios))); saliendo = false
         }, alCerrar = { saliendo = false })
-}
-
-/** Con cuánto conviene salir de cada moneda, según el plan (lo mismo que dice "Plata para separar en efectivo"). */
-private fun sugerido(v: Vacaciones, ctx: android.content.Context): Map<String, Double> {
-    val e = InformeViaje.efectivo(v, pesosAca(ctx, v.moneda)) ?: return emptyMap()
-    return buildMap {
-        put("ARS", Math.ceil(e.pesos / 1000.0) * 1000.0)
-        if (v.moneda != "ARS") put(v.moneda, e.alla)
-        val banco = dolarBanco(ctx, v)
-        val libres = if (banco > 0) Math.floor(com.miplata.kotlin.nucleo.PlataLibre.calcular(v, 0.0).libre / banco) else 0.0
-        e.dolares?.let { put("USD", Math.ceil((it + libres) / 10.0) * 10.0) }
-    }
 }
 
 private fun litrosTxt(l: Double) = if (l % 1.0 == 0.0) l.toLong().toString() else "%.1f".format(l).replace('.', ',')

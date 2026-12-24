@@ -263,7 +263,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                     Modifier.weight(1f).fillMaxHeight(), colorMonto = if (cantidadDocumentos > 0) k.texto else faltaColor) { ir(Parte.DOCUMENTOS) }
             }
                 }
-                "compartir" -> { Compartir(v, e.hoy) { ir(Parte.ALOJAMIENTO) } }
+                "compartir" -> { Compartir(v, e.hoy, pg, (salir?.pesosIda ?: 0.0) + (salir?.pesosVuelta ?: 0.0)) { ir(Parte.ALOJAMIENTO) } }
             }
         }
     }
@@ -373,13 +373,13 @@ private fun SinViaje(alEmpezar: () -> Unit) {
 
 /** 📤 Mandar ESTE viaje por WhatsApp (el informe completo). Si falta el precio del alojamiento, avisa antes. */
 @Composable
-fun Compartir(v: Vacaciones, hoy: String, alCargarAlojamiento: () -> Unit) {
+fun Compartir(v: Vacaciones, hoy: String, pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado?, pesosRuta: Double, alCargarAlojamiento: () -> Unit) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     var preguntar by remember { mutableStateOf<Boolean?>(null) }
     val faltaAloj = (v.alojamiento?.monto ?: 0.0) <= 0
     fun mandar(porWhatsApp: Boolean) {
-        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, InformeViaje.texto(v, hoy, "Mis vacaciones", pesosAca(ctx, v.moneda)))
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, InformeViaje.texto(v, hoy, "Mis vacaciones", cuentasEfectivo(ctx, v.moneda).pesosAca, pg, pesosRuta))
         if (porWhatsApp) i.setPackage("com.whatsapp")
         runCatching { ctx.startActivity(if (porWhatsApp) i else Intent.createChooser(i, "Compartir el viaje")) }.onFailure { if (porWhatsApp) mandar(false) }
     }
