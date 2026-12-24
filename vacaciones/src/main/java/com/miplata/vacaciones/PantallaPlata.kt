@@ -64,7 +64,7 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
             if (pg != null) CajaAlla(plata, corta = false) else CajaFaltaPlata(v, alTener)
             if (pg != null && plata.antesDeSalir) CajaFaltaComprar(plata.faltan) { comprando = it }
             CajaComoLlevarla(plata)
-            CajaPesos(plata)
+            CajaPesos(plata, v.moneda)
             anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }?.let { a ->
                 Caja { Fila("✅ Alojamiento, ya pagado", montoMoneda(a.monto, a.moneda), "no hay que guardar nada más para eso", linea = false,
                     montoAbajo = arTxt(a.pesos).takeIf { a.moneda != "ARS" && a.pesos > 0 }) }

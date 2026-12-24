@@ -114,6 +114,18 @@ private fun pais(moneda: String) = com.miplata.kotlin.nucleo.RutaPorTramo.pais(m
 private fun compraTxt(c: PlataDelViaje.Compra) = if (c.moneda == "USD") dolaresTxt(c.monto) else montoMoneda(c.monto, c.moneda)
 private fun nombreDe(moneda: String) = if (moneda == "USD") "Dólares" else if (moneda == "CLP") "Chilenos" else Divisas.moneda(moneda).nombre
 
+/** ⓘ Para qué sirve cada plata. La página de Mariela dice lo mismo (paraQueSirve en app.js). */
+private fun paraQueSirve(moneda: String, alla: String, donde: String): Ayuda {
+    val lugar = pais(alla); val deAlla = nombreDe(alla).lowercase()
+    return when (moneda) {
+        "USD" -> Ayuda("🇺🇸 ¿Para qué sirven los dólares?", "Son la plata para gastar en $lugar." +
+            (if (alla == "CLP") "\n\n📱 Una parte va en Prex, para pagar con el celu." else "") + "\n\n💵 Otra va en billetes, para cambiar allá.")
+        "ARS" -> Ayuda("🇦🇷 ¿Para qué sirven los argentinos?", "⛽ Para la nafta y el peaje de este lado.\n\n🛒 Para comprar los $deAlla.\n\n🔒 El resto queda de respaldo" +
+            (if (donde.isNotEmpty()) " en $donde" else "") + ".\n\nEn $lugar no sirven.")
+        else -> Ayuda("${Divisas.moneda(alla).bandera} ¿Para qué sirven los $deAlla?", "Son efectivo para arrancar: los peajes de ida y la primera noche.\n\nPara la vuelta, cambian dólares allá.")
+    }
+}
+
 /** 🟢 Para gastar allá: solo lo que ya tienen. [corta] = la del inicio, sin los renglones. */
 @Composable
 fun CajaAlla(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
@@ -134,8 +146,9 @@ fun CajaAlla(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
         if (corta) {
             if (plata.faltan.isNotEmpty()) Text("🛒 Falta comprar ${plata.faltan.joinToString(" y ") { compraTxt(it) }} ›", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = k.naranja)
         } else {
-            if (p.dolares != 0.0) Fila("🇺🇸 Dólares: ${dolaresTxt(p.dolares)}", m(p.dolaresAlla), if (plata.donde.isNotEmpty()) "en ${plata.donde}" else "al cambio de hoy, puede variar", montoAbajo = enArDe(p, p.dolaresAlla))
-            if (p.local > 0) Fila("$bandera ${nombreDe(p.moneda)}", m(p.local), "en billetes", montoAbajo = enArDe(p, p.local))
+            if (p.dolares != 0.0) Fila("🇺🇸 Dólares: ${dolaresTxt(p.dolares)}", m(p.dolaresAlla), if (plata.donde.isNotEmpty()) "en ${plata.donde}" else "al cambio de hoy, puede variar",
+                montoAbajo = enArDe(p, p.dolaresAlla), ayuda = paraQueSirve("USD", p.moneda, plata.donde))
+            if (p.local > 0) Fila("$bandera ${nombreDe(p.moneda)}", m(p.local), "en billetes", montoAbajo = enArDe(p, p.local), ayuda = paraQueSirve(p.moneda, p.moneda, plata.donde))
             else if (p.local < 0) Fila("💳 Ya pagado allá", "−" + m(-p.local), "con los dólares o con tarjeta", montoAbajo = enArDe(p, p.local))
             if (p.alojamiento > 0) Fila("🏠 Alojamiento sin pagar", "−" + m(p.alojamiento), montoAbajo = enArDe(p, -p.alojamiento))
             if (p.ruta > 0) Fila("🚗 Guardado para la ruta", "−" + m(p.ruta), when {
@@ -155,7 +168,10 @@ fun CajaFaltaComprar(faltan: List<PlataDelViaje.Compra>, alComprar: (PlataDelVia
         faltan.forEach { c ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${Divisas.moneda(c.moneda).bandera} ${compraTxt(c)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = k.texto)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${Divisas.moneda(c.moneda).bandera} ${compraTxt(c)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = k.texto)
+                        if (c.moneda != "USD") BotonAyuda(paraQueSirve(c.moneda, c.moneda, ""))
+                    }
                     Text(listOfNotNull(if (c.pesos > 0) arTxt(c.pesos) else null, if (c.moneda != "USD") "para la ida y la primera noche" else null).joinToString(", "),
                         fontSize = 13.sp, lineHeight = 17.sp, color = k.suave)
                 }
@@ -195,11 +211,14 @@ fun CajaComoLlevarla(plata: LaPlata) {
 
 /** 🔵 Los pesos argentinos, siempre partidos en para qué son. */
 @Composable
-fun CajaPesos(plata: LaPlata) {
+fun CajaPesos(plata: LaPlata, alla: String) {
     val k = LocalColores.current
     val p = plata.pesos
     Caja(fondo = Brush.linearGradient(listOf(Color(0xFF3B82F6).copy(alpha = if (k.oscuro) 0.24f else 0.15f), k.tarjeta)), relleno = 16.dp) {
-        Text("🇦🇷 TUS PESOS" + (if (plata.donde.isNotEmpty()) " EN ${plata.donde.uppercase()}" else " ARGENTINOS"), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🇦🇷 TUS PESOS" + (if (plata.donde.isNotEmpty()) " EN ${plata.donde.uppercase()}" else " ARGENTINOS"), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+            BotonAyuda(paraQueSirve("ARS", alla, plata.donde))
+        }
         Text(dinero(p.total), fontSize = 30.sp, fontWeight = FontWeight.Black, color = if (p.total < 0) k.rojo else k.texto, maxLines = 1)
         if (p.comprar > 0) Fila("🛒 Para comprar lo que falta", dinero(p.comprar))
         if (p.ruta > 0) Fila("⛽ Nafta y peaje de acá", dinero(p.ruta), if (plata.antesDeSalir) "ida y vuelta, con un margen" else "lo que falta pagar, con un margen")

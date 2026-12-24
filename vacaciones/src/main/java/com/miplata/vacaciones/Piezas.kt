@@ -76,6 +76,17 @@ fun Ayudita() {
     }
 }
 
+/** Una explicación corta, con su título. */
+class Ayuda(val titulo: String, val texto: String)
+
+/** ⓘ para poner al lado de un título, cómoda para el dedo: abre la explicación. */
+@Composable
+fun BotonAyuda(a: Ayuda) {
+    var abierta by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    Box(Modifier.clip(RoundedCornerShape(50)).clickable { abierta = true }.padding(8.dp)) { Ayudita() }
+    if (abierta) VentanaAyuda(a.titulo, a.texto) { abierta = false }
+}
+
 /** La ventanita aclaratoria: qué es ese dato y de dónde sale la cuenta. */
 @Composable
 fun VentanaAyuda(titulo: String, texto: String, alCerrar: () -> Unit) {
@@ -93,6 +104,8 @@ fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Col
          grande: Boolean = false, linea: Boolean = true, izquierda: (@Composable () -> Unit)? = null,
          /** Un renglón chiquito debajo del monto (ej. lo mismo en pesos chilenos). */
          montoAbajo: String? = null,
+         /** Con esto, el título lleva una ⓘ que abre la explicación. */
+         ayuda: Ayuda? = null,
          /** Con esto, el renglón lleva una ✕ al final para sacarlo. */
          alQuitar: (() -> Unit)? = null, alTocar: (() -> Unit)? = null) {
     val k = LocalColores.current
@@ -101,7 +114,10 @@ fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Col
             verticalAlignment = Alignment.CenterVertically) {
             if (izquierda != null) { izquierda(); Spacer(Modifier.width(10.dp)) }
             Column(Modifier.weight(1f)) {
-                Text(titulo, fontSize = 15.sp, color = k.texto, fontWeight = if (grande) FontWeight.Bold else FontWeight.Normal)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(titulo, Modifier.weight(1f, fill = false), fontSize = 15.sp, color = k.texto, fontWeight = if (grande) FontWeight.Bold else FontWeight.Normal)
+                    if (ayuda != null) BotonAyuda(ayuda)
+                }
                 detalle?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp) }
             }
             Spacer(Modifier.width(10.dp))
