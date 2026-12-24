@@ -117,7 +117,12 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
     AvisoActualizacion()
 
     /* 🏡 Llegó un link o una captura desde Airbnb, Booking… (Compartir → Mis vacaciones) */
-    compartido.value?.let { t ->
+    val carga = compartido.value?.let { com.miplata.kotlin.nucleo.CargaViaje.leer(it) }
+    if (carga != null) DialogoCarga(carga, Vacaciones.desde(datos.crudo), alCerrar = { compartido.value = null }) {
+        compartido.value = null
+        pestana = Pestana.VIAJE
+        avisar(datos.cargar(carga))
+    } else compartido.value?.takeIf { !it.startsWith("misvacaciones:") }?.let { t ->
         DialogoLinkCompartido(t, datos.crudo, alCerrar = { compartido.value = null }, alElegir = { i ->
             compartido.value = null
             pestana = Pestana.VIAJE

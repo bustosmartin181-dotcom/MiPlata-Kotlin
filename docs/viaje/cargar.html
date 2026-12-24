@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Cargar en Mis vacaciones</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#ff7a45,#e8487e);color:#fff;text-align:center}
+main{padding:28px;max-width:380px}h1{font-size:26px;margin:8px 0}p{font-size:16px;line-height:1.45}a{display:block;background:#fff;color:#c2305f;font-weight:800;font-size:19px;padding:18px;border-radius:18px;text-decoration:none;margin:22px 0}small{opacity:.92;font-size:14px;line-height:1.4;display:block}</style></head>
+<body><main><div style="font-size:46px">🏖️</div><h1>Los datos del viaje</h1><p id="t">Tocá el botón y la app te muestra lo que va a cargar.</p><a id="b" href="#">Cargar en Mis vacaciones</a>
+<small>Si no pasa nada, primero actualizá Mis vacaciones y volvé a tocar este botón.</small></main>
+<script>
+// Los datos viajan después del # del link: quedan en el teléfono, no se mandan a ningún servidor.
+const m = location.hash.match(/cargar=([A-Za-z0-9_-]+)/), b = document.getElementById("b");
+if (m) b.href = "intent://cargar?cargar=" + m[1] + "#Intent;scheme=misvacaciones;package=com.miplata.vacaciones;end";
+else { b.remove(); document.getElementById("t").textContent = "A este link le faltan los datos. Copialo entero y abrilo de nuevo."; }
+</script></body></html>

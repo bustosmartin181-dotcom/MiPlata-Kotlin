@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
     private val compartido = mutableStateOf<String?>(null)
 
     private fun leerCompartido(i: Intent?) {
+        if (i?.action == Intent.ACTION_VIEW) { i.dataString?.let { compartido.value = it }; return }
         if (i?.action != Intent.ACTION_SEND) return
         if (i.type?.startsWith("image/") == true) {
             @Suppress("DEPRECATION") val u = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
