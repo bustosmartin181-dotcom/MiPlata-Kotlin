@@ -92,7 +92,7 @@ function escuchar() {
   onSnapshot(doc(r, "estado", "viaje"), (d) => { E.viaje = parse(d.get("j")); pintar(); }, fallo);
   onSnapshot(doc(r, "estado", "resumen"), (d) => { E.resumen = parse(d.get("j")); pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "volver"), (d) => { E.volver = parse(d.get("j")); pintarSiQuieto(); const s = $("#volverP"); if (s) s.innerHTML = paraVolverCard(false); }, fallo);
-  onSnapshot(doc(r, "estado", "cambio"), (d) => { E.cambio = parse(d.get("j")); if (pestana === "cambio" && document.activeElement?.id === "cn") pintarResultado(); else pintarSiQuieto(); }, fallo);
+  onSnapshot(doc(r, "estado", "cambio"), (d) => { E.cambio = parse(d.get("j")); if (pestana === "cambio" && escribiendoCambio()) pintarResultado(); else pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "mapa"), (d) => { E.mapa = leerMapa(parse(d.get("j"))); if (pestana === "nafta") pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "tanque"), (d) => { E.tanque = parse(d.get("j")); E.tanqueQuien = d.get("q") || ""; if (pestana === "nafta") pintarSiQuieto(); }, fallo);
   onSnapshot(collection(r, "gente"), (s) => { E.gente = s.docs.map((d) => d.get("n")).filter((x) => x); pintar(); }, fallo);
@@ -279,7 +279,7 @@ function pintarGastos() {
 }
 
 function pintar() {
-  if (pestana === "cambio" && document.activeElement && document.activeElement.id === "cn") return pintarResultado();
+  if (pestana === "cambio" && escribiendoCambio()) return pintarResultado();
   if (!codigo) return pintarSinCodigo();
   if (!yo) return pintarNombre();
   $("#app").innerHTML = cabecera() + cartel() + paraVolverCard(true) + paraGastarCard() + accesos() +
@@ -356,6 +356,8 @@ const pais = (mo) => PAISES[mo] || ["allá", mo, "🌎"];
 let cTexto = localStorage.getItem("cTexto") || "";
 /** En qué se escribe: "alla" (CLP), "usd" (dólares → cuántos chilenos son) o "ars" (pesos argentinos). */
 let modo = localStorage.getItem("cModo") || "alla";
+/** ¿Está escribiendo en alguno de los tres renglones? (no hay que redibujar: se cerraría el teclado) */
+const escribiendoCambio = () => !!document.activeElement?.dataset?.cn;
 /** Dólares escritos con coma o con punto: 1,5 y 1.5 son uno y medio; 1.500 son mil quinientos. */
 const numUsd = (s) => (/^\s*\d+\.\d{1,2}\s*$/.test(s) ? parseFloat(s) : num(s));
 
@@ -393,12 +395,12 @@ function pintarCambio() {
   const c = cambioListo();
   if (!c) return `<div class="card"><div class="lab">💱 EL CAMBIO</div><p class="suave">Todavía no llegaron las cotizaciones. Se mandan solas cuando ${esc(otroNombre())} abre su app Mis vacaciones con internet.</p></div>` + bloqueCamara(null);
   const [, nombreMon, bandera] = pais(c.mon);
-  if (modo === "usd" && (c.mon === "USD" || !(c.porDolarAlla > 0))) modo = "alla";
-  const enQue = [["alla", `${bandera} ${esc(c.mon)}`], ...(c.mon !== "USD" && c.porDolarAlla > 0 ? [["usd", "🇺🇸 USD"]] : []), ["ars", "🇦🇷 Pesos"]];
+  if (modo === "alla" && c.mon === "USD") modo = "usd";
+  const renglones = [["usd", "🇺🇸", "USD", "Dólar"], ...(c.mon === "USD" ? [] : [["alla", bandera, c.mon, nombreMon[0].toUpperCase() + nombreMon.slice(1)]]), ["ars", "🇦🇷", "ARS", "Pesos argentinos"]];
   const unoAllaUsd = c.mon === "USD" ? "" : c.porDolarAlla > 0 ? `<b>${enMon(c.porDolarAlla, c.mon)}</b>` : "";
-  let h = `<div class="card"><div class="lab">${{ ars: "TENGO EN PESOS ARGENTINOS", usd: "TENGO EN DÓLARES", alla: "ALLÁ CUESTA" }[modo]}</div>
-    <div class="mons">${enQue.map(([q, t]) => `<button data-enque="${q}"${q === modo ? ' class="on"' : ""}>${t}</button>`).join("")}</div>
-    <div class="cfila"><span class="cmon">${{ ars: "$", usd: "USD", alla: esc(c.mon) }[modo]}</span><input id="cn" class="grande" inputmode="decimal" placeholder="0" value="${esc(cTexto)}" autocomplete="off"></div>
+  let h = `<div class="card"><div class="lab">ESCRIBÍ EN CUALQUIERA <span class="i" data-i="tres">i</span></div>
+    ${renglones.map(([q, b, cod, nom]) => `<label class="tresr"><span class="tb">${b}</span><span class="tn"><b>${esc(cod)}</b><small>${esc(nom)}</small></span><input data-cn="${q}" class="grande" inputmode="decimal" aria-label="${esc(nom)}" autocomplete="off"></label>`).join("")}
+    <p class="suave chico">1 dólar = ${c.mon !== "USD" && c.porDolarAlla > 0 ? enMon(c.porDolarAlla, c.mon) + " = " : ""}🇦🇷 ${pesos(c.oficial)}</p>
     <div id="cres"></div></div>`;
   h += `<div id="ctabla"></div>`;
   h += bloqueCamara(c);
@@ -428,35 +430,47 @@ function otroNombre() {
   return otros[0] || "quien compartió el viaje";
 }
 
+/** El mismo valor en las tres monedas (igual que Divisas.tres de la app): todo pasa por el dólar. null = falta esa cotización. */
+function tres(n, en, c) {
+  const r = c.mon === "USD" ? 0 : c.porDolarAlla, u = en === "usd" ? n : en === "ars" ? n / c.oficial : r > 0 ? n / r : null;
+  return { usd: u, alla: en === "alla" ? n : u !== null && r > 0 ? u * r : null, ars: en === "ars" ? n : u !== null ? u * c.oficial : null };
+}
+const escritoCambio = () => (modo === "usd" ? numUsd(cTexto) : num(cTexto));
+/** Pone los tres montos sin tocar el renglón en el que se está escribiendo. Sin nada escrito, un ejemplo clarito. */
+function pintarTres(c) {
+  const n = escritoCambio(), t = tres(n || (modo === "usd" ? 10 : 10000), modo, c);
+  document.querySelectorAll("[data-cn]").forEach((i) => {
+    const q = i.dataset.cn, v = t[q], txt = v === null ? "—" : q === "usd" ? nro(v, v < 1000 ? 2 : 0) : miles(v);
+    i.placeholder = txt; i.classList.toggle("larga", txt.length > 10);
+    if (i !== document.activeElement) i.value = n > 0 ? txt : "";
+  });
+}
+
 /** Solo la parte que cambia al escribir (así el teclado no se cierra). */
 function pintarResultado() {
   const c = cambioListo(), r = $("#cres"), tb = $("#ctabla"); if (!c || !r) return;
-  const n = modo === "usd" ? numUsd(cTexto) : num(cTexto);
-  if (modo === "usd") {
-    r.innerHTML = n > 0 ? `<div class="usd alla">= <b>${enMon(n * c.porDolarAlla, c.mon)}</b> <span class="i" data-i="alla">i</span><br><span class="suave">${pais(c.mon)[2]} ${esc(pais(c.mon)[1])}, a ${enMon(c.porDolarAlla, c.mon)} por dólar allá</span>${c.oficial > 0 ? `<br><small class="suave">🇦🇷 ${pesos(n * c.oficial)}</small>` : ""}</div>`
-      : `<p class="suave chico">Escribí cuántos dólares y ves cuántos ${esc(pais(c.mon)[1])} son.</p>`;
-  } else if (modo === "ars") {
+  pintarTres(c);
+  const escrito = escritoCambio(), n = modo === "usd" ? tres(escrito, "usd", c).alla || 0 : escrito;
+  if (c.mon === "USD") r.innerHTML = ""; // el dólar y los pesos ya están arriba
+  else if (modo === "ars") {
     const d = dePesos(n, c);
     const filas = [];
-    if (c.mon === "USD") filas.push(["💵 Comprando dólares en el banco", `a ${pesos(c.oficial)} cada uno`, dolares(d.usd), true]);
-    else {
+    {
       if (d.viaDol > 0) filas.push(["💵 Llevando dólares", `${dolares(d.usd)}, cambiados allá`, enMon(d.viaDol, c.mon), false]);
       if (d.viaAca > 0) filas.push(["🏦 Comprados acá", "en una casa de cambio de Mendoza", enMon(d.viaAca, c.mon), false]);
       const mejor = filas.reduce((a, f) => (a && num(a[2].replace(/\D/g, "")) >= num(f[2].replace(/\D/g, "")) ? a : f), null);
       if (mejor && filas.length > 1) mejor[3] = true;
     }
-    r.innerHTML = n > 0 ? `<div class="lab mt">TE DAN ALLÁ <span class="i" data-i="reves">i</span></div>` + filas.map(fila).join("") + (filas.length > 1 ? pastilla(filas) : "") : `<p class="suave chico">Escribí cuántos pesos tenés.</p>`;
+    r.innerHTML = n > 0 && filas.length > 1 ? `<div class="lab mt">TE DAN ALLÁ <span class="i" data-i="reves">i</span></div>` + filas.map(fila).join("") + (filas.length > 1 ? pastilla(filas) : "") : "";
   } else {
     const k = cuentas(n, c);
     const filas = [];
-    if (c.mon === "USD") filas.push(["💵 Dólares del banco", `a ${pesos(c.oficial)} cada uno`, pesos(k.porDolares), true]);
-    else {
+    {
       if (k.porDolares > 0) filas.push(["💵 Llevando dólares", "dólares del banco, cambiados allá", pesos(k.porDolares), false]);
       if (k.porAca > 0) filas.push([`🏦 ${esc(c.mon)} comprados acá`, `en una casa de cambio de Mendoza${c.acaEstimado ? " (estimado)" : ""}`, pesos(k.porAca), false]);
       if (filas.length > 1) (k.porDolares <= k.porAca ? filas[0] : filas[1])[3] = true; else if (filas.length) filas[0][3] = true;
     }
-    const usd = c.mon !== "USD" && k.usd > 0 ? `<div class="usd">= <b>${dolares(k.usd)}</b> <span class="suave">en dólares, a ${enMon(c.porDolarAlla, c.mon)} por dólar allá</span> <span class="i" data-i="usd">i</span></div>` : "";
-    r.innerHTML = n > 0 ? usd + `<div class="lab mt">TE SALE EN PESOS (EFECTIVO) <span class="i" data-i="pesos">i</span></div>` + filas.map(fila).join("") + (filas.length > 1 ? pastilla(filas) : "") : `<p class="suave chico">Escribí un precio de allá (por ejemplo, un alquiler por noche).</p>`;
+    r.innerHTML = n > 0 && filas.length ? `<div class="lab mt">FORMAS DE PAGARLO (EFECTIVO) <span class="i" data-i="pesos">i</span></div>` + filas.map(fila).join("") + (filas.length > 1 ? pastilla(filas) : "") : "";
   }
   if (tb) tb.innerHTML = modo === "ars" ? "" : tablita(c);
 }
@@ -477,11 +491,11 @@ function tablita(c) {
 /** ⓘ: la cuenta con los números de ese momento. */
 function explicar(que) {
   const c = cambioListo(); if (!c) return;
-  const n = num(cTexto) || (c.mon === "USD" ? 100 : c.porDolarAlla > 300 ? 10000 : 100);
+  const t3 = tres(escritoCambio() || (modo === "usd" ? 10 : 10000), modo, c), n = (c.mon === "USD" ? t3.usd : t3.alla) || 0;
   const k = cuentas(n, c);
   let t = "";
-  if (que === "usd") t = `<p>${enMon(n, c.mon)} ÷ ${nro(c.porDolarAlla)} (lo que dan por cada dólar en una casa de cambio de allá) = <b>${dolares(k.usd)}</b>.</p>`;
-  else if (que === "alla") { const d = numUsd(cTexto); t = `<p>${dolares(d)} × ${nro(c.porDolarAlla)} (lo que dan por cada dólar en una casa de cambio de allá) = <b>${enMon(d * c.porDolarAlla, c.mon)}</b>.</p><p>🇦🇷 En pesos argentinos: ${dolares(d)} × ${pesos(c.oficial)} = ${pesos(d * c.oficial)}.</p>`; }
+  if (que === "tres") t = `<p>Es la misma plata en ${c.mon === "USD" ? "las dos" : "las tres"} monedas. Tocá la que quieras, escribí, y las otras se calculan solas.</p>` +
+    (c.mon !== "USD" && c.porDolarAlla > 0 ? `<p>${pais(c.mon)[2]} Por cada dólar, una casa de cambio de allá da <b>${enMon(c.porDolarAlla, c.mon)}</b>.</p>` : "") + `<p>🇦🇷 Cada dólar cuesta <b>${pesos(c.oficial)}</b> en el banco.</p>`;
   else if (que === "pesos") {
     t = `<p>Lo mismo que cuesta allá, pagado de ${c.mon === "USD" || !k.porAca ? "esta forma" : "dos formas"}:</p>`;
     if (k.porDolares > 0) t += `<p>💵 <b>Llevando dólares:</b> ${c.mon === "USD" ? "" : `${enMon(n, c.mon)} ÷ ${nro(c.porDolarAlla)} = ${dolares(k.usd)}. `}Cada dólar nos costó ${pesos(c.oficial)} → <b>${pesos(k.porDolares)}</b>.</p>`;
@@ -926,13 +940,15 @@ document.addEventListener("click", (e) => {
   else if ((x = el(".ren"))) { const g = E.gastos.get(x.dataset.id); if (g) hoja({ ...g, id: x.dataset.id }); }
   else if ((x = el("[data-plata]"))) paraQueSirve(x.dataset.plata);
   else if ((x = el(".i[data-i]"))) explicar(x.dataset.i);
-  else if ((x = el("[data-enque]"))) { if (modo !== x.dataset.enque) { modo = x.dataset.enque; cTexto = ""; localStorage.setItem("cModo", modo); document.activeElement?.blur(); localStorage.setItem("cTexto", ""); pintar(); } $("#cn").focus(); }
   else if (el("#ccam")) camaraEnVivo().catch((x) => { console.warn(x); $("#cfoto").click(); });
   else if (el("#entrarCod")) { const c = normalizar($("#cod").value); if (!c) return aviso("El código tiene 6 letras y números"); location.hash = c; }
   else if (el("#entrarNom")) { const n = $("#nom").value.trim(); if (!n) return; yo = n; localStorage.setItem("yo", yo); anotarme(); pintar(); }
   else if (el("#cambiarNombre")) { e.preventDefault(); pintarNombre(); }
 });
-document.addEventListener("input", (e) => { if (e.target.id === "cn") { cTexto = e.target.value; localStorage.setItem("cTexto", cTexto); pintarResultado(); } });
+document.addEventListener("input", (e) => { const q = e.target.dataset?.cn; if (q) { modo = q; cTexto = e.target.value; localStorage.setItem("cModo", modo); localStorage.setItem("cTexto", cTexto); pintarResultado(); } });
+/* al tocar un renglón queda vacío para escribir (con lo que valía, clarito); si no se escribe nada, vuelve a como estaba */
+document.addEventListener("focusin", (e) => { const q = e.target.dataset?.cn; if (q) e.target.value = q === modo ? cTexto : ""; });
+document.addEventListener("focusout", (e) => { if (e.target.dataset?.cn) setTimeout(() => { const c = cambioListo(); if (c) pintarTres(c); }); });
 document.addEventListener("change", (e) => { if (e.target.id === "cfoto" && e.target.files[0]) { leerFoto(e.target.files[0]).catch((x) => { console.warn(x); aviso("No pude abrir la foto"); }); e.target.value = ""; } });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "nom") $("#entrarNom").click(); if (e.key === "Enter" && e.target.id === "cod") $("#entrarCod").click(); });
 addEventListener("hashchange", () => location.reload());

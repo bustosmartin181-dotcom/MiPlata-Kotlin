@@ -102,11 +102,21 @@ class DivisasTest {
         assertEquals(950.0, Divisas.porDolarMercado("CLP", c), 1e-6)
     }
 
-    @Test fun dolaresEnLaMonedaDelViaje() {
-        val porDolar = Divisas.porDolarCasa("CLP", cot)
-        assertEquals(931.0, Divisas.dolaresAAlla(1.0, porDolar)!!, 1e-6)
-        assertEquals(93100.0, Divisas.dolaresAAlla(100.0, porDolar)!!, 1e-6)
-        assertNull(Divisas.dolaresAAlla(100.0, 0.0))   // sin cambio cargado no inventa
+    @Test fun losTresValoresDanLoMismoDesdeCualquiera() {
+        val casos = listOf(Divisas.tres(100.0, Divisas.Escribe.DOLARES, 931.0, 1450.0),
+            Divisas.tres(93100.0, Divisas.Escribe.ALLA, 931.0, 1450.0),
+            Divisas.tres(145000.0, Divisas.Escribe.ARGENTINOS, 931.0, 1450.0))
+        casos.forEach { t ->
+            assertEquals(100.0, t.dolares!!, 1e-9); assertEquals(93100.0, t.alla!!, 1e-6); assertEquals(145000.0, t.argentinos!!, 1e-6)
+        }
+    }
+
+    @Test fun losTresValoresSinCotizacionNoInventan() {
+        val sinAlla = Divisas.tres(100.0, Divisas.Escribe.DOLARES, 0.0, 1450.0)
+        assertNull(sinAlla.alla); assertEquals(145000.0, sinAlla.argentinos!!, 1e-6)
+        val desdeAlla = Divisas.tres(5000.0, Divisas.Escribe.ALLA, 0.0, 1450.0)
+        assertEquals(5000.0, desdeAlla.alla!!, 1e-9); assertNull(desdeAlla.dolares); assertNull(desdeAlla.argentinos)
+        assertNull(Divisas.tres(5000.0, Divisas.Escribe.ARGENTINOS, 931.0, 0.0).dolares)
     }
 
     @Test fun aQueMonedaPasanLosDolares() {
