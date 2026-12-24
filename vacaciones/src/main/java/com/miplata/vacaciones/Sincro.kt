@@ -206,6 +206,11 @@ class Sincro private constructor(private val ctx: Context) {
         raiz()?.collection("estado")?.document("bolsillo")?.set(registro(j))?.addOnFailureListener { Log.w(TAG, "bolsillo", it) }
     }
 
+    /** 🛣️ "Ya los tengo" (la plata para volver): lo puede tocar cualquiera de los dos, acá o en la página. */
+    fun subirVolver(j: JsonObject) {
+        raiz()?.collection("estado")?.document("volver")?.set(registro(j))?.addOnFailureListener { Log.w(TAG, "volver", it) }
+    }
+
     /** El plan del viaje: solo lo manda el que lo arma, y espera 2 segundos sin cambios (para no mandar cada letra). */
     fun subirViaje(j: JsonObject) {
         if (!armaElPlan || !activo) return
@@ -344,6 +349,11 @@ class Sincro private constructor(private val ctx: Context) {
             datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to j)) }
             huboCambio()
             ultimosGastos?.let { g -> llegoGastos(g) }
+        }
+        s.documents.firstOrNull { it.id == "volver" }?.let { d ->
+            if (d.metadata.hasPendingWrites()) return@let
+            val j = leer(d.getString("j")) ?: return@let
+            if (j != datos.crudo["volver"]) { datos.ponerVolver(j); huboCambio() }
         }
         s.documents.firstOrNull { it.id == "bolsillo" }?.let { d ->
             if (d.metadata.hasPendingWrites()) return@let

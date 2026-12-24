@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         Pantalla.cargar(applicationContext)
         CotizacionesDelDia.programar(applicationContext)
         PreciosDelDia.programar(applicationContext)
+        AvisoVolver.programar(applicationContext)
         setContent {
             val modo = Pantalla.modo
             val oscuro = when (modo) { ModoPantalla.CLARO -> false; ModoPantalla.OSCURO -> true; ModoPantalla.AUTO -> isSystemInDarkTheme() }

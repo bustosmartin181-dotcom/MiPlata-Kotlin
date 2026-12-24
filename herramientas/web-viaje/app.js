@@ -28,7 +28,7 @@ const mostrar = (c) => c.slice(0, 3) + "-" + c.slice(3);
 let codigo = normalizar(decodeURIComponent(location.hash.slice(1))) || normalizar(localStorage.getItem("codigo"));
 let yo = localStorage.getItem("yo") || "";
 let pestana = localStorage.getItem("pestana2") || "gastos";
-const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, resumen: null, mapa: null, tanque: null, pos: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
+const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, volver: null, resumen: null, mapa: null, tanque: null, pos: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
 const abiertos = JSON.parse(localStorage.getItem("abiertos") || "{}");
 
 const TIPOS = [
@@ -91,6 +91,7 @@ function escuchar() {
   onSnapshot(collection(r, "gastos"), { includeMetadataChanges: true }, leer("gastos"), fallo);
   onSnapshot(doc(r, "estado", "viaje"), (d) => { E.viaje = parse(d.get("j")); pintar(); }, fallo);
   onSnapshot(doc(r, "estado", "resumen"), (d) => { E.resumen = parse(d.get("j")); pintarSiQuieto(); }, fallo);
+  onSnapshot(doc(r, "estado", "volver"), (d) => { E.volver = parse(d.get("j")); pintarSiQuieto(); const s = $("#volverP"); if (s) s.innerHTML = paraVolverCard(false); }, fallo);
   onSnapshot(doc(r, "estado", "cambio"), (d) => { E.cambio = parse(d.get("j")); if (pestana === "cambio" && document.activeElement?.id === "cn") pintarResultado(); else pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "mapa"), (d) => { E.mapa = leerMapa(parse(d.get("j"))); if (pestana === "nafta") pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "tanque"), (d) => { E.tanque = parse(d.get("j")); E.tanqueQuien = d.get("q") || ""; if (pestana === "nafta") pintarSiQuieto(); }, fallo);
@@ -281,7 +282,7 @@ function pintar() {
   if (pestana === "cambio" && document.activeElement && document.activeElement.id === "cn") return pintarResultado();
   if (!codigo) return pintarSinCodigo();
   if (!yo) return pintarNombre();
-  $("#app").innerHTML = cabecera() + cartel() + paraGastarCard() + accesos() +
+  $("#app").innerHTML = cabecera() + cartel() + paraVolverCard(true) + paraGastarCard() + accesos() +
     `<div class="tabs"><button class="${pestana === "gastos" ? "on" : ""}" data-p="gastos">🧾 Gastos</button><button class="${pestana === "cambio" ? "on" : ""}" data-p="cambio">💱 Cambio</button>${E.mapa ? `<button class="${pestana === "nafta" ? "on" : ""}" data-p="nafta">⛽ Nafta</button>` : ""}<button class="${pestana === "lista" ? "on" : ""}" data-p="lista">🧳 Lista</button></div>` +
     (pestana === "lista" ? pintarLista() : pestana === "gastos" ? pintarGastos() : pestana === "nafta" ? pintarNafta() : pintarCambio()) + presupuesto() +
     `<div class="pie">Viaje ${esc(mostrar(codigo))} · sos <b>${esc(yo)}</b> · <a href="#" id="cambiarNombre">cambiar</a></div>`;
@@ -672,6 +673,33 @@ function paraGastar(r) {
   const comprar = viajando || !p.falta ? null : p.falta;
   return { mon: p.mon, usd, loc, r: p.r, comprar, prex: p.prex || 0, alla: !!p.alla, donde: p.donde || "", viajando, ida, vuelta, aloj: p.aloj || 0, total: t, dias, porDia: Math.max(0, t) / dias };
 }
+/** 🛣️ Los últimos días: cuánto guardar para los peajes y la bencina de la vuelta (la misma cuenta que nucleo/ParaVolver.kt). */
+function paraVolver() {
+  const r = E.resumen, v = E.viaje || {}; if (!r || !conMoneda(r)) return null;
+  const vuelve = r.vuelve; if (!vuelve) return null;
+  const quedan = Math.round((new Date(vuelve + "T12:00:00") - new Date(hoy() + "T12:00:00")) / 864e5);
+  if (quedan > 2 || quedan < 0 || (v.ida && hoy() < v.ida)) return null;
+  const hechas = new Set([...E.gastos.values()].map((g) => g.pa).filter((x) => x));
+  const l = (r.paradas || []).filter((x) => x.v && x.mo === r.mon && x.m > 0 && !hechas.has(x.id)); if (!l.length) return null;
+  const n = l.reduce((a, x) => a + x.m, 0), paso = n >= 5000 ? 5000 : n >= 500 ? 500 : 10;
+  return { monto: Math.ceil(n / paso - 1e-9) * paso, mon: r.mon, vuelve, listo: !!(E.volver && E.volver.ok && E.volver.f === vuelve),
+    cuando: quedan === 0 ? "hoy" : quedan === 1 ? "mañana" : "el " + ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"][new Date(vuelve + "T12:00:00").getDay()],
+    para: [l.some((x) => x.t === "peaje") ? "los peajes" : "", l.some((x) => x.t === "nafta") ? "la bencina" : ""].filter((x) => x).join(" y ") };
+}
+/** En el inicio (corta) desaparece con "Ya los tengo"; en La plata queda un renglón para volver atrás. */
+function paraVolverCard(corta) {
+  const a = paraVolver(); if (!a) return "";
+  const m = enMon(a.monto, a.mon), p = paraGastar(E.resumen);
+  if (a.listo) return corta ? "" : `<div class="card volverok"><b>✓ Ya tienen ${m} para volver</b><button data-volver="0">Todavía no</button></div>`;
+  return `<div class="card volver"><small>🛣️ PARA VOLVER ${a.cuando.toUpperCase()}</small><b class="gran">Guarden ${m}</b>${p ? enArDe(p)(a.monto) : enAr(a.monto, a.mon)}
+    <p>En efectivo, para ${a.para} de ${esc(pais(a.mon)[0])}.${corta ? "" : " Ya están separados de lo que gastan por día."}</p><button data-volver="1">✓ Ya los tengo</button></div>`;
+}
+function volverListo(ok) {
+  const a = paraVolver(); if (!a) return;
+  E.volver = { f: a.vuelve, ok }; pintar(); const s = $("#volverP"); if (s) s.innerHTML = paraVolverCard(false);
+  setDoc(doc(raiz(), "estado", "volver"), registro(E.volver)).catch((e) => console.warn(e));
+  aviso(ok ? "✓ Listo, no se los recuerdo más" : "Se los vuelvo a recordar");
+}
 /** ⛽ Nafta y peajes de acá sin pagar, con margen (igual que PlataDelViaje.rutaDeAca). */
 function rutaDeAca(r) {
   const hechas = new Set([...E.gastos.values()].map((g) => g.pa).filter((x) => x));
@@ -723,7 +751,7 @@ function detalleGastar(p) {
       ${comprar > 0 ? fila2("🛒 Para comprar lo que falta", "", pesos(comprar)) : ""}${nafta > 0 ? fila2("⛽ Nafta y peaje de acá", p.viajando ? "lo que falta pagar, con un margen" : "ida y vuelta, con un margen", pesos(nafta)) : ""}
       ${sin >= 0 ? fila2("🔒 Sin tocar", "su respaldo", `<span class="verde">${pesos(sin)}</span>`, "ptotal") : fila2("⚠️ No alcanza", "para todo lo de arriba", `<span class="rojo">faltan ${pesos(-sin)}</span>`, "ptotal")}</details>`;
   }
-  return `<div id="detG">${h}</div>`;
+  return `<div id="detG"><div id="volverP">${paraVolverCard(false)}</div>${h}</div>`;
 }
 /** ⓘ Para qué sirve cada plata: lo mismo que dice la app (paraQueSirve en PlataAlla.kt). */
 const infoPlata = (mo) => ` <span class="i" data-plata="${esc(mo)}">i</span>`;
@@ -876,6 +904,7 @@ document.addEventListener("click", (e) => {
   else if ((x = el("[data-pagar]"))) pagarParada(x.dataset.pagar);
   else if ((x = el(".par[data-par]"))) abrirParada(x.dataset.par);
   else if (el("#parT")) { paradasAbiertas = !paradasAbiertas; localStorage.setItem("paradasAbiertas", paradasAbiertas ? "1" : "0"); pintar(); }
+  else if ((x = el("[data-volver]"))) volverListo(x.dataset.volver === "1");
   else if ((x = el("[data-ver]"))) {
     verUsd = x.dataset.ver === "1"; localStorage.setItem("verUsd", verUsd ? "1" : "0"); pintar();
     const d = $("#detG"), p = d && paraGastar(E.resumen); if (p) d.outerHTML = detalleGastar(p);

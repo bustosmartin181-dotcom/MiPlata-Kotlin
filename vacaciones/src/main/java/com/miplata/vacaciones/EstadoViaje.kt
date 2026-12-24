@@ -56,7 +56,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     private fun montoDe(empieza: String) = g.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith(empieza, true) }?.monto ?: 0.0
     private val vjG = g.viaje ?: Viaje()
     val otrosViajes = Vacaciones.otros(crudo)
-    val hoy: String = Fechas.hoy()
+    var hoy by mutableStateOf(Fechas.hoy())
 
     /* 📍 destino y fechas */
     var destino: String by mutableStateOf(g.destino)

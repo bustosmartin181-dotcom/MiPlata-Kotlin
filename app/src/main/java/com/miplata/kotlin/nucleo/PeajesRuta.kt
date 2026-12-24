@@ -35,13 +35,13 @@ object PeajesRuta {
         "según la última noticia que encontré (El Sol, julio 2026). Si ya cobran, sumalos a mano."
 
     /** El peaje argentino del Cristo Redentor (solo de ida). */
-    val LAS_CUEVAS = Peaje("Las Cuevas (Cristo Redentor)", "Ruta 7 km 1234, Mendoza · $1.900 desde 9/10/2026 (Sitio Andino)", 1_900.0, "ARS", Sentido.IDA, -32.81)
+    val LAS_CUEVAS = Peaje("Las Cuevas (Cristo Redentor)", "Ruta 7 km 1234, Mendoza · $1.900 desde 9/10/2026 (Sitio Andino) · llevá efectivo y tarjeta", 1_900.0, "ARS", Sentido.IDA, -32.81)
 
     /** Mendoza → Cristo Redentor → Ruta 60 → Ruta 5 Norte. De sur a norte. */
     val CRISTO_RUTA5 = listOf(
         LAS_CUEVAS,
         Peaje("Guardia Vieja", "Ruta 60, subiendo a la cordillera", 3_300.0, "CLP", Sentido.VUELTA, -32.90),
-        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_400.0, "CLP", Sentido.AMBOS, -32.80),
+        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_300.0, "CLP", Sentido.AMBOS, -32.80),
         Peaje("Las Vegas", "Ruta 5, Llay Llay", 2_900.0, "CLP", Sentido.AMBOS, -32.84),
         Peaje("El Melón", "Ruta 5, Nogales (túnel El Melón)", 2_900.0, "CLP", Sentido.AMBOS, -32.68),
         Peaje("Pichidangui", "Ruta 5, Los Vilos", 2_900.0, "CLP", Sentido.AMBOS, -32.13),
@@ -50,13 +50,14 @@ object PeajesRuta {
     )
 
     /** Mendoza → Cristo Redentor → Ruta 60 → Las Vegas → Ruta 60 hacia la costa (Viña, Valparaíso, Concón).
-        Diario Los Andes, 2/1/2026. */
+        Los cuatro de la ida según pasoshoy.com (nov 2026) y el MOP; Guardia Vieja, Diario Los Andes, 2/1/2026. */
     val CRISTO_VINA = listOf(
         LAS_CUEVAS,
         Peaje("Guardia Vieja", "Ruta 60, subiendo a la cordillera", 3_300.0, "CLP", Sentido.VUELTA, -32.90),
-        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_400.0, "CLP", Sentido.AMBOS, -32.80),
+        Peaje("Panquehue", "Ruta 60, Autopista Los Andes", 2_300.0, "CLP", Sentido.AMBOS, -32.80),
         Peaje("Las Vegas", "Ruta 5, Llay Llay", 2_900.0, "CLP", Sentido.AMBOS, -32.84),
-        Peaje("Lateral Quillota Poniente", "Ruta 60, bajando a la costa", 2_850.0, "CLP", Sentido.AMBOS, -32.88),
+        Peaje("Quillota", "Ruta 60, bajando a la costa", 5_350.0, "CLP", Sentido.AMBOS, -32.93),
+        Peaje("Troncal Sur (Ruta 68)", "entrando a Viña", 1_100.0, "CLP", Sentido.AMBOS, -33.06),
     )
 
     /** ¿El destino queda en la costa de Valparaíso (Viña, Valparaíso, Concón, Reñaca…)? */
