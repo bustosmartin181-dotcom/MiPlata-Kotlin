@@ -13,12 +13,13 @@ object PlataDelViaje {
      * Lo que conviene comprar antes de salir (vacío = nada, o ya salieron).
      * @param elegido lo que decidieron por moneda (0 = ya lo compraron). Lo que no está ahí, lo sugiere la app: unos pocos de los de allá
      * para arrancar, y los dólares que faltan para llegar a la comida y las salidas del plan (sin tocar los pesos de la nafta).
-     * @param tienen lo que les queda por moneda. @param compraron ya anotaron una compra de la moneda de allá.
+     * @param tienen lo que les queda por moneda.
+     * De la moneda de allá, un "ya lo compraron" vale solo si la tienen: si les quedó en cero (borraron la compra, corrigieron la cuenta), vuelve a faltar.
      */
-    fun faltaComprar(v: Vacaciones, pg: ParaGastar.Resultado, elegido: Map<String, Double>, tienen: Map<String, Double>, compraron: Boolean,
+    fun faltaComprar(v: Vacaciones, pg: ParaGastar.Resultado, elegido: Map<String, Double>, tienen: Map<String, Double>,
                      hechas: Set<String>, precioDolar: Double, precioAlla: Double, hoy: String): List<Compra> {
         if (v.fechaIda.isNotEmpty() && hoy >= v.fechaIda) return emptyList()
-        val alla = Compra(pg.moneda, elegido[pg.moneda] ?: if (compraron || pg.local > 0) 0.0 else ParaGastar.paraArrancar(pg.ida, pg.porDolar), precioAlla)
+        val alla = Compra(pg.moneda, elegido[pg.moneda]?.takeIf { it > 0 } ?: if (pg.local > 0) 0.0 else ParaGastar.paraArrancar(pg.ida, pg.porDolar), precioAlla)
         val dolares = Compra("USD", elegido["USD"] ?: dolaresParaElPlan(v, pg, alla, (tienen["ARS"] ?: 0.0) - rutaDeAca(v, hechas), precioDolar), precioDolar)
         return listOf(dolares, alla).filter { it.monto > 0 }
     }
@@ -39,6 +40,10 @@ object PlataDelViaje {
         c.de == "ARS" && c.a in elegido -> elegido + (c.a to (elegido.getValue(c.a) - c.montoA).coerceAtLeast(0.0))
         else -> elegido
     }
+
+    /** Lo elegido, después de borrar un cambio que no hicieron: lo que se había comprado con pesos vuelve a faltar. */
+    fun trasQuitar(elegido: Map<String, Double>, c: EnElCamino.Cambio): Map<String, Double> =
+        if (c.de == "ARS" && c.a in elegido) elegido + (c.a to elegido.getValue(c.a) + c.montoA) else elegido
 
     /** ⛽ La nafta y los peajes de acá que faltan pagar, ida y vuelta, con un margen y redondeado para arriba.
         El primer tanque no cuenta si va con la tarjeta de Mariela. La página de Mariela hace la misma cuenta (rutaDeAca en app.js). */

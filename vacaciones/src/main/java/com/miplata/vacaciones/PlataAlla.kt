@@ -40,8 +40,6 @@ import com.miplata.kotlin.ui.textoMonto
 /** Lo que les queda por moneda, según lo anotado. */
 fun quedaPorMoneda(b: Bolsillo, anotados: List<Anotado>): Map<String, Double> = EnElCamino.bolsillo(b.inicio, anotados.salioDe(b), b.cambios)
 
-/** ¿Ya anotaron que compraron plata de allá? */
-private fun compraronDeAlla(b: Bolsillo, moneda: String) = b.cambios.any { it.a == moneda } || (b.inicio[moneda] ?: 0.0) > 0
 
 /** null = no aplica (viaje sin otra moneda) o todavía no cargaron dólares ni plata de allá. */
 fun paraGastar(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: List<Anotado>, hoy: String): ParaGastar.Resultado? =
@@ -57,7 +55,7 @@ fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: 
     val tienen = quedaPorMoneda(b, anotados); val hechas = anotados.map { it.parada }.toSet()
     val pg = paraGastar(ctx, v, b, anotados, hoy)
     val precioDolar = LoQueQueda.precioDeCompra("USD", b.cambios, 0.0).takeIf { it > 0 } ?: dolarBanco(ctx, v)
-    val faltan = pg?.let { PlataDelViaje.faltaComprar(v, it, b.falta, tienen, compraronDeAlla(b, v.moneda), hechas, precioDolar, cuentasEfectivo(ctx, v.moneda).pesosAca, hoy) }.orEmpty()
+    val faltan = pg?.let { PlataDelViaje.faltaComprar(v, it, b.falta, tienen, hechas, precioDolar, cuentasEfectivo(ctx, v.moneda).pesosAca, hoy) }.orEmpty()
     return LaPlata(pg, faltan, PlataDelViaje.pesos(v, tienen, faltan, hechas), b.donde, v.fechaIda.isEmpty() || hoy < v.fechaIda, b.prex)
 }
 
@@ -174,13 +172,14 @@ fun CajaFaltaComprar(faltan: List<PlataDelViaje.Compra>, alComprar: (PlataDelVia
 @Composable
 fun CajaComoLlevarla(plata: LaPlata) {
     val p = plata.pg ?: return
-    val ll = PlataDelViaje.comoLlevarla(p, plata.faltan, plata.prex) ?: return
+    val ll = PlataDelViaje.comoLlevarla(p, plata.faltan, plata.prex)
+    if (ll == null && p.moneda != "CLP") return   // dónde sirve cada una lo averiguamos para Chile
     val k = LocalColores.current
-    val antes = plata.antesDeSalir
+    val antes = plata.antesDeSalir && ll != null
     val efectivo = "peajes, ferias y propinas"
     Caja(relleno = 16.dp) {
         Text(if (antes) "🧳 CÓMO LLEVARLA, PARA LOS DOS" else "🧳 CON QUÉ PAGAR", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
-        if (antes) {
+        if (ll != null && antes) {
             if (ll.billetesUsd > 0) Fila("💵 En mano", dolaresTxt(ll.billetesUsd), "para cambiar allá", montoAbajo = enAr(ll.billetesUsd, "USD"))
             if (ll.billetesAlla > 0) Fila("💵 En mano", montoMoneda(ll.billetesAlla, p.moneda), efectivo,
                 /* lo que van a pagar si falta comprarlos; si ya los tienen, lo mismo que dice "Para gastar" */
