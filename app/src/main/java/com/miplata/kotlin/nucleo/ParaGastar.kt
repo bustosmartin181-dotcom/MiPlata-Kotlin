@@ -32,7 +32,7 @@ object ParaGastar {
         que cambiando dólares allá, así que el resto se cambia allá. 0 = no hay peajes. */
     fun paraArrancar(ida: Double): Double {
         if (ida <= 0) return 0.0
-        val n = ida * 1.5
+        val n = ida * 1.25
         val paso = Math.pow(10.0, Math.floor(Math.log10(n.coerceAtLeast(1.0)))) / 2
         return Math.ceil(n / paso - 1e-9) * paso
     }

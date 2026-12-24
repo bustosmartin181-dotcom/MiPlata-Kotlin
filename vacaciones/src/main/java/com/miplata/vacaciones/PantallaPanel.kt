@@ -152,7 +152,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     /* 🏖️ lo que se usa allá, primero y a un toque */
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TiraDelViaje(v, e.hoy) { ir(Parte.DESTINO) }
-        if (pg != null) CajaAlla(plata, corta = true) { ir(Parte.PLATA) } else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
+        if (pg != null) CajaPorDia(plata, corta = true) { ir(Parte.PLATA) } else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
         BotonFuerte("＋ Anotar un gasto") { anotando = true }
         BotonesAlla(listOfNotNull(
             Triple("💱", "Convertir un precio", alConvertir),

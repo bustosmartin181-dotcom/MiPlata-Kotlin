@@ -116,8 +116,8 @@ data class Bolsillo(val inicio: Map<String, Double> = emptyMap(), val cambios: L
                     val falta: Map<String, Double> = emptyMap(),
                     /** 🏦 En qué banco están los pesos y los dólares. */
                     val donde: String = "",
-                    /** 📱 Cuántos dólares piensan llevar en Prex (0 = no lo dijeron). */
-                    val prex: Double = 0.0,
+                    /** 📱 Cuántos dólares piensan llevar en Prex (null = no lo dijeron; 0 = nada). */
+                    val prex: Double? = null,
                     /** Ya cargaron el link con el arranque: volver a tocarlo no reinicia la cuenta. */
                     val arranco: Boolean = false,
                     /** No compran acá la moneda de allá: cambian dólares al cruzar. */
@@ -264,14 +264,14 @@ class Datos(ctx: Context) {
         val cambios = (b["c"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let {
             com.miplata.kotlin.nucleo.EnElCamino.Cambio(t(it, "de"), n(it, "md"), t(it, "a"), n(it, "ma"), t(it, "f")) } }
         return Bolsillo(inicio, cambios, (b["n"] as? JsonPrimitive)?.booleanOrNull == true,
-            (b["f"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }, t(b, "d"), n(b, "x"), (b["a"] as? JsonPrimitive)?.booleanOrNull == true, (b["z"] as? JsonPrimitive)?.booleanOrNull == true)
+            (b["f"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }, t(b, "d"), (b["x"] as? JsonPrimitive)?.doubleOrNull, (b["a"] as? JsonPrimitive)?.booleanOrNull == true, (b["z"] as? JsonPrimitive)?.booleanOrNull == true)
     }
     fun bolsilloAJson(b: Bolsillo): JsonObject = JsonObject(mapOf("i" to JsonObject(b.inicio.mapValues { JsonPrimitive(it.value) }),
         "c" to JsonArray(b.cambios.map { JsonObject(mapOf("de" to JsonPrimitive(it.de), "md" to JsonPrimitive(it.montoDe),
             "a" to JsonPrimitive(it.a), "ma" to JsonPrimitive(it.montoA), "f" to JsonPrimitive(it.fecha))) })) + (if (b.contado) mapOf("n" to JsonPrimitive(true)) else emptyMap()) +
         (if (b.falta.isNotEmpty()) mapOf("f" to JsonObject(b.falta.mapValues { JsonPrimitive(it.value) })) else emptyMap()) +
         (if (b.donde.isNotEmpty()) mapOf("d" to JsonPrimitive(b.donde)) else emptyMap()) +
-        (if (b.prex > 0) mapOf("x" to JsonPrimitive(b.prex)) else emptyMap()) + (if (b.arranco) mapOf("a" to JsonPrimitive(true)) else emptyMap()) +
+        (b.prex?.let { mapOf("x" to JsonPrimitive(it)) } ?: emptyMap()) + (if (b.arranco) mapOf("a" to JsonPrimitive(true)) else emptyMap()) +
         (if (b.cambianAlla) mapOf("z" to JsonPrimitive(true)) else emptyMap()))
     fun guardarBolsillo(destino: String, fechaIda: String, b: Bolsillo) {
         ponerBolsillo(destino, fechaIda, b)
