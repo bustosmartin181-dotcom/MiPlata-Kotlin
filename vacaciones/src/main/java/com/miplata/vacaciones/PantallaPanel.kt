@@ -35,7 +35,7 @@ import com.miplata.kotlin.ui.nivelDe
    y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
 
 /** Las partes del viaje. */
-enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE, PRECIOS, ZONAS }
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE, PRECIOS, ZONAS, PASEOS }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
@@ -115,6 +115,11 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             v.rubros.firstOrNull { it.n.trim().startsWith("Alojamiento", true) }?.let { r ->
                 put("alojNoche", P(r.monto)); put("alojMon", P(r.moneda.ifEmpty { if (r.extranjera) v.moneda else "ARS" })) }
             put("mon", P(v.moneda))
+            put("paseos", kotlinx.serialization.json.JsonArray((com.miplata.kotlin.nucleo.Paseos.itinerario(v.destino, v.dias).flatMap { d -> d.paseos.map { d to it } } +
+                com.miplata.kotlin.nucleo.Paseos.siSobraTiempo(v.destino, v.dias).map { null to it }).map { (d, x) -> kotlinx.serialization.json.buildJsonObject {
+                put("dia", P(d?.dia ?: 0)); put("t", P(d?.titulo ?: "Si les sobra tiempo")); put("c", P(d?.consejo ?: "")); put("s", P(d?.paraDos ?: 0))
+                put("i", P(x.icono)); put("n", P(x.nombre)); put("p", P(x.precio)); put("h", P(x.horario)); put("d", P(x.detalle))
+                put("l", P(com.miplata.kotlin.nucleo.Paseos.camino(x, v.alojDir, v.destino))) } }))
             put("aportesL", kotlinx.serialization.json.JsonArray(aportes.map { ap -> kotlinx.serialization.json.buildJsonObject { put("n", P(ap.n)); put("m", P(Math.round(ap.monto))) } }))
             salir?.let { sc -> put("salir", kotlinx.serialization.json.buildJsonObject {
                 put("alla", P(sc.alla)); put("allaIda", P(Math.round(sc.allaIda))); put("allaVuelta", P(Math.round(sc.allaVuelta)))
@@ -186,6 +191,20 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 }
                 /* 🔎 precios de Viña al día (los junta el robot de GitHub) */
                 "precios" -> { if (com.miplata.kotlin.nucleo.PreciosDestino.sirvePara(e.destino, v.moneda)) TarjetaPrecios(v, precios, e.hoy) { ir(Parte.PRECIOS) } }
+                "paseos" -> {
+                    val paseos = com.miplata.kotlin.nucleo.Paseos.para(v.destino)
+                    if (paseos.isNotEmpty()) Caja(relleno = 12.dp, alTocar = { ir(Parte.PASEOS) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("🎡", fontSize = 24.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Paseos y playa", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
+                                Text("Un itinerario para seguir o no: ${paseos.size} lugares, ${paseos.count { it.gratis }} gratis", fontSize = 12.5.sp, color = k.suave)
+                            }
+                            Text("›", fontSize = 22.sp, color = k.suave)
+                        }
+                    }
+                }
                 "camino" -> {
             if (dia == null) Caja(relleno = 12.dp, alTocar = { ir(Parte.CAMINO) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -376,6 +395,7 @@ fun pesosAca(ctx: android.content.Context, moneda: String): Double =
 /* ↕️ El orden de los bloques del panel (la foto del viaje va siempre arriba). Se guarda en prefs "ajustes"/"panel_orden". */
 val BLOQUES_PANEL = listOf("fondo" to "💰 Fondo del viaje", "mosaicos" to "🗺️ Ruta, alojamiento, gastos y plata",
     "precios" to "🔎 Precios de Viña al día",
+    "paseos" to "🎡 Paseos y playa",
     "mapa" to "🗺️ El mapita y ¿Dónde cargo?", "camino" to "🚗 En el camino", "salir" to "💵 Salí de … con", "lista" to "🧳 Lista y documentos", "compartir" to "📤 Compartir el viaje")
 
 fun ordenPanel(ctx: android.content.Context): List<String> {
