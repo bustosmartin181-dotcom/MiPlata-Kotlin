@@ -139,6 +139,10 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                     put("c", P(q.codigo)); put("q", P(q.queda)); put("p", P(Math.round(q.enPesos))); put("a", P(q.aPrecioDe))
                     put("compraron", P(q.compraron)); put("pagaron", P(Math.round(q.pagaron))) } }))
                 put("cargado", P(bolsillo.inicio.isNotEmpty() || bolsillo.cambios.isNotEmpty())) })
+            /* 📍 las paradas del plan (peajes, cargas), para que Mariela las marque como pagadas desde la página */
+            put("paradas", kotlinx.serialization.json.JsonArray(com.miplata.kotlin.nucleo.EnElCamino.paradas(v).map { pa -> kotlinx.serialization.json.buildJsonObject {
+                put("id", P(pa.id)); put("t", P(pa.tipo.clave)); put("ti", P(pa.titulo)); put("d", P(pa.detalle)); put("m", P(pa.monto))
+                put("mo", P(pa.moneda)); put("l", P(Math.round(pa.litros * 10) / 10.0)); put("v", P(pa.vuelta)) } }))
             put("partes", kotlinx.serialization.json.JsonArray(runCatching { v.desglose() }.getOrDefault(emptyList()).map { pa ->
                 kotlinx.serialization.json.buildJsonObject {
                     put("i", kotlinx.serialization.json.JsonPrimitive(pa.icono)); put("n", kotlinx.serialization.json.JsonPrimitive(pa.nombre))

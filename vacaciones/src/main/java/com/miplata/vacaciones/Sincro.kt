@@ -325,6 +325,10 @@ class Sincro private constructor(private val ctx: Context) {
         val lista = registros(s).map { (id, o) -> Anotado.desde(o).copy(id = id) }.sortedBy { it.id }
             /* lo anotado en la página web sin cotización: se pasa a pesos acá, con las cotizaciones de este teléfono */
             .map { a -> if (a.pesos <= 0 && a.monto > 0 && a.moneda != "ARS") a.copy(pesos = if (a.mariela) pesosConTarjeta(v, a.monto, a.moneda) else aPesos.de(a.monto, a.moneda)) else a }
+            /* 📍 una parada marcada dos veces (de antes del id fijo): queda una sola, la del id fijo si está */
+            .let { l -> l.filter { it.parada.isEmpty() } + l.filter { it.parada.isNotEmpty() }.groupBy { it.parada }.values.map { g ->
+                g.firstOrNull { it.id == com.miplata.kotlin.nucleo.ViajeCompartido.idDeParada(it.parada) } ?: g.last() } }
+            .sortedBy { it.id }
         if (lista != datos.anotados(v.destino, v.fechaIda)) { datos.ponerAnotados(v.destino, v.fechaIda, lista); huboCambio() }
     }
 

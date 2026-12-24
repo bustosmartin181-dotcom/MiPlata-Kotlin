@@ -87,4 +87,10 @@ class ViajeCompartidoTest {
         assertEquals("con Mariela", ViajeCompartido.conQuienes(gente, "Martin"))
         assertEquals("", ViajeCompartido.conQuienes(listOf("Martin"), "martin"))
     }
+
+    @Test fun idDeParadaEsSiempreElMismo() {
+        assertEquals("pa~pi0:Las Cuevas", ViajeCompartido.idDeParada("pi0:Las Cuevas"))
+        assertEquals(ViajeCompartido.idDeParada("usp-ida"), ViajeCompartido.idDeParada("usp-ida"))
+        assertEquals("pa~pi1:A_B", ViajeCompartido.idDeParada("pi1:A/B")) // sin "/" (Firestore no lo acepta en un id)
+    }
 }
