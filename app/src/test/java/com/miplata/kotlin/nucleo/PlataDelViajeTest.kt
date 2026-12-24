@@ -12,7 +12,7 @@ class PlataDelViajeTest {
     private val tienen = mapOf("USD" to 150.0, "ARS" to 700_000.0)
     private fun pg(t: Map<String, Double>) = ParaGastar.calcular(v, t, emptySet(), 1000.0, hoy)!!
     private fun faltan(t: Map<String, Double>, elegido: Map<String, Double> = emptyMap(), dia: String = hoy) =
-        PlataDelViaje.faltaComprar(v, pg(t), elegido, t, (t["CLP"] ?: 0.0) > 0, emptySet(), 1600.0, 1.75, dia)
+        PlataDelViaje.faltaComprar(v, pg(t), elegido, t, emptySet(), 1600.0, 1.75, dia)
 
     @Test fun loQueFaltaComprarNoCuentaHastaComprarlo() {
         val f = faltan(tienen, mapOf("USD" to 40.0)); val antes = PlataDelViaje.pesos(v, tienen, f, emptySet())
@@ -41,6 +41,17 @@ class PlataDelViajeTest {
         assertTrue(faltan(justo).none { it.moneda == "USD" })
         /* ya salieron */
         assertTrue(faltan(tienen, dia = "2028-02-10").isEmpty())
+    }
+
+    @Test fun losDeAllaFaltanMientrasNoLosTengan() {
+        val sugiere = faltan(tienen).first { it.moneda == "CLP" }.monto
+        /* quedó marcado "ya compré" pero no tienen ninguno: sigue faltando */
+        assertEquals(sugiere, faltan(tienen, mapOf("USD" to 0.0, "CLP" to 0.0)).single().monto, 0.0)
+        assertTrue(faltan(tienen + ("CLP" to 5_000.0), mapOf("USD" to 0.0, "CLP" to 0.0)).isEmpty())
+        /* borrar una compra la deja faltando de nuevo */
+        val c = EnElCamino.Cambio("ARS", 64_000.0, "USD", 40.0)
+        assertEquals(mapOf("USD" to 40.0), PlataDelViaje.trasQuitar(PlataDelViaje.trasComprar(mapOf("USD" to 40.0), c, true), c))
+        assertTrue(PlataDelViaje.trasQuitar(emptyMap(), c).isEmpty())
     }
 
     @Test fun reparteEntreLaManoYPrex() {

@@ -717,12 +717,13 @@ function detalleGastar(p) {
 }
 /** 🧳 Qué llevar en la mano y qué en Prex: la misma cuenta que la app (PlataDelViaje.comoLlevarla). Los montos, solo antes de salir. */
 function comoLlevarla(p) {
-  if (!(p.prex > 0)) return "";
+  if (!(p.prex > 0) && p.mon !== "CLP") return "";
+  const antes = !p.viajando && p.prex > 0;   // sin saber cuánto va en Prex, solo dónde sirve cada una
   const compra = (mo) => (p.comprar || []).filter((c) => c.c === mo).reduce((a, c) => a + c.m, 0);
   const usd = Math.max(0, p.usd + compra("USD")), loc = Math.max(0, p.loc + compra(p.mon)), prex = Math.min(p.prex, usd);
   const enPesos = (n, mo) => (mo === "USD" || compra(mo) > 0 ? enAr(n, mo) : enArDe(p)(n));   /* lo que van a pagar; si ya los tienen, lo mismo que arriba */
-  const f = (tit, sub, n, mo) => (p.viajando ? fila2(tit, sub, "") : n > 0 ? fila2(tit, sub, plata(n, mo) + enPesos(n, mo)) : "");
-  return `<div class="card llevar"><div class="lab">🧳 ${p.viajando ? "CON QUÉ PAGAR" : "CÓMO LLEVARLA, PARA LOS DOS"}</div>${p.viajando ? "" : f("💵 En mano", "para cambiar allá", usd - prex, "USD")}${f("💵 En mano", "peajes, ferias y propinas", loc, p.mon)}${f("📱 Con Prex", "súper, restaurantes y negocios", prex, "USD")}${fila2("❓ Preguntá antes", "bencina, tren y museos: puede que no tomen Prex", "")}</div>`;
+  const f = (tit, sub, n, mo) => (!antes ? fila2(tit, sub, "") : n > 0 ? fila2(tit, sub, plata(n, mo) + enPesos(n, mo)) : "");
+  return `<div class="card llevar"><div class="lab">🧳 ${antes ? "CÓMO LLEVARLA, PARA LOS DOS" : "CON QUÉ PAGAR"}</div>${!antes ? "" : f("💵 En mano", "para cambiar allá", usd - prex, "USD")}${f("💵 En mano", "peajes, ferias y propinas", loc, p.mon)}${f("📱 Con Prex", "súper, restaurantes y negocios", prex, "USD")}${fila2("❓ Preguntá antes", "bencina, tren y museos: puede que no tomen Prex", "")}</div>`;
 }
 /** Lo que se busca apurado: cómo llegar y qué hacer. */
 function accesos() {

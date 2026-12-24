@@ -42,10 +42,13 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
                   plata: LaPlata, bolsillo: Bolsillo, anotados: List<Anotado>,
                   /** Anotaron un cambio de plata; true = tocaron "Ya compré". */
                   alCambie: (EnElCamino.Cambio, Boolean) -> Unit,
-                  alTener: (Map<String, Double>) -> Unit) {
+                  alTener: (Map<String, Double>) -> Unit,
+                  /** Borrar un cambio de plata que no hicieron. */
+                  alQuitarCambio: (EnElCamino.Cambio) -> Unit) {
     val pg = plata.pg
     var comprando by remember { mutableStateOf<PlataDelViaje.Compra?>(null) }
     var cambiando by remember { mutableStateOf(false) }
+    var quitando by remember { mutableStateOf<EnElCamino.Cambio?>(null) }
     var corrigiendo by remember { mutableStateOf(false) }
     /* un viaje a otro país con su moneda: ahí la plata se separa por para qué sirve */
     val afuera = pg != null || faltaLaPlata(v, pg)
@@ -70,7 +73,7 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
                 BotonSuave("⇄ Cambié plata", Modifier.weight(1f).fillMaxHeight()) { cambiando = true }
                 BotonSuave("✏️ Corregir lo que tenemos", Modifier.weight(1f).fillMaxHeight()) { corrigiendo = true }
             }
-            Desplegable("📜 Ver todos los pasos") { LosPasos(bolsillo, anotados) }
+            Desplegable("📜 Ver todos los pasos") { LosPasos(bolsillo, anotados) { quitando = it } }
         } else {
             TarjetaDisponible(libre, v, corta = false)
             CajaFondo(fondo, v, hoy)
@@ -130,6 +133,13 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
     }
 
     comprando?.let { c -> DialogoYaCompre(c, plata.donde, hoy, alGuardar = { alCambie(it, true); comprando = null }) { comprando = null } }
+    quitando?.let { c ->
+        AlertDialog(onDismissRequest = { quitando = null }, containerColor = k.tarjeta,
+            title = { Text("¿Borrar esta compra?", fontWeight = FontWeight.Bold) },
+            text = { Text("Se restan ${montoMoneda(c.montoA, c.a)} y vuelven ${montoMoneda(c.montoDe, c.de)}. Borrala solo si no la hiciste de verdad.", fontSize = 15.sp, color = k.texto) },
+            confirmButton = { TextButton(onClick = { alQuitarCambio(c); quitando = null }) { Text("Borrar", color = k.rojo, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onClick = { quitando = null }) { Text("Cancelar") } })
+    }
     if (cambiando) DialogoCambie(listOf("ARS", v.moneda, "USD").distinct(), hoy, alGuardar = { alCambie(it, false); cambiando = false }, alCerrar = { cambiando = false })
     if (corrigiendo) DialogoSalgo(listOf("USD", v.moneda, "ARS"), quedaPorMoneda(bolsillo, anotados), alGuardar = { alTener(it); corrigiendo = false }, alCerrar = { corrigiendo = false })
 
@@ -143,7 +153,7 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
 
 /** 📜 De dónde sale lo que tienen, paso a paso. */
 @Composable
-private fun LosPasos(b: Bolsillo, anotados: List<Anotado>) {
+private fun LosPasos(b: Bolsillo, anotados: List<Anotado>, alQuitar: (EnElCamino.Cambio) -> Unit) {
     val inicio = b.inicio.filter { it.value > 0 }
     if (b.contado) Fila("✏️ Contaron la plata", "", "la cuenta quedó acomodada a lo que tenían")
     else if (inicio.isNotEmpty()) Fila("💰 Arrancaron con", inicio.entries.joinToString(" + ") { montoMoneda(it.value, it.key) })
@@ -151,7 +161,8 @@ private fun LosPasos(b: Bolsillo, anotados: List<Anotado>) {
         val compra = c.de == "ARS" && c.montoA > 0
         Fila(if (compra) "💱 Compraron ${montoMoneda(c.montoA, c.a)}" else "⇄ Cambiaron ${montoMoneda(c.montoDe, c.de)}",
             if (compra) "−" + dinero(c.montoDe) else montoMoneda(c.montoA, c.a),
-            listOfNotNull(c.fecha.takeIf { it.isNotEmpty() }?.let { "el ${Fechas.diaYMes(it)}" }, if (compra) "a ${montoMoneda(c.montoDe / c.montoA, "ARS")} cada uno" else null).joinToString(", "))
+            listOfNotNull(c.fecha.takeIf { it.isNotEmpty() }?.let { "el ${Fechas.diaYMes(it)}" }, if (compra) "a ${montoMoneda(c.montoDe / c.montoA, "ARS")} cada uno" else null).joinToString(", "),
+            alQuitar = { alQuitar(c) })
     }
     val gastos = anotados.delBolsillo().filter { it.monto > 0 }
     gastos.filter { it.esAlojamiento }.forEach { Fila("🏠 Pagaron el alojamiento", "−" + montoMoneda(it.monto, it.moneda), "el ${Fechas.diaYMes(it.fecha)}", montoAbajo = arTxt(it.pesos).takeIf { _ -> it.moneda != "ARS" && it.pesos > 0 }) }

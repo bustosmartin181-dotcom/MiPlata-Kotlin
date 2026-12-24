@@ -27,6 +27,7 @@ fun DialogoCarga(c: CargaViaje, v: Vacaciones, alCerrar: () -> Unit, alCargar: (
                 Text("Cargo esto en tu viaje a ${Ruta.corto(v.destino).substringBefore(',')}:", fontSize = 14.sp, color = k.suave)
                 listOfNotNull(
                     if (c.arranque > 0) "💰 Arrancaron con ${dinero(c.arranque)}" + (if (c.donde.isNotBlank()) " en ${c.donde}" else "") else null,
+                    if (c.arranque <= 0 && c.donde.isNotBlank()) "🏦 La plata está en ${c.donde}" else null,
                     if (c.fechaIda.isNotEmpty()) "📅 Salen el ${Fechas.diaYMes(c.fechaIda)}" + (if (c.noches > 0) ", ${c.noches} noches" else "") else null,
                     if (c.dolares > 0) "💱 Compraron ${montoMoneda(c.dolares, "USD")} por ${dinero(c.pesosPagados)}" else null,
                     if (c.alojTotal > 0) "🏠 Alojamiento: ${montoMoneda(c.alojTotal, "USD")}" + (if (c.alojPagado) ", ya pagado" else "") else null,
@@ -34,7 +35,7 @@ fun DialogoCarga(c: CargaViaje, v: Vacaciones, alCerrar: () -> Unit, alCargar: (
                     c.falta.filter { it.value > 0 }.takeIf { it.isNotEmpty() }?.let { f -> "🛒 Falta comprar: " + f.entries.joinToString(" y ") { montoMoneda(it.value, it.key) } },
                     if (c.prex > 0) "📱 En Prex: ${montoMoneda(c.prex, "USD")}" else null,
                 ).forEach { Text(it, fontSize = 15.sp, color = k.texto) }
-                Text((if (c.arranque > 0) "La cuenta de la plata empieza de nuevo con estos números; los gastos que anotaste quedan. " else "Lo demás queda como está. ") + "Si algo ya estaba cargado, no se repite.", fontSize = 12.5.sp, color = k.suave)
+                Text((if (c.arranque > 0) "La cuenta de la plata empieza de nuevo con estos números; los gastos y las compras que anotaste quedan. " else "Lo demás queda como está. ") + "Si algo ya estaba cargado, no se repite.", fontSize = 12.5.sp, color = k.suave)
             } else Text(if (v.destino.isBlank()) "Estos datos son para el viaje a ${c.lugar}, y todavía no hay ningún viaje abierto."
                 else "Estos datos son para el viaje a ${c.lugar}, pero el viaje abierto es a ${Ruta.corto(v.destino).substringBefore(',')}. Abrí el otro en Ajustes → Mis viajes y tocá el link de nuevo.",
                 fontSize = 14.5.sp, color = k.texto)

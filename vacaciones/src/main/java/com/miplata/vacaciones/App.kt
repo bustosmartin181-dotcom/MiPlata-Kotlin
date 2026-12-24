@@ -215,6 +215,13 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
             if (i >= 0) datos.guardarBolsillo(v.destino, v.fechaIda, b.copy(cambios = b.cambios.filterIndexed { j, _ -> j != i }, falta = faltaba))
         }
     }
+    /* ✕ una compra que no hicieron: la plata vuelve y eso falta de nuevo */
+    fun quitarCambio(c: com.miplata.kotlin.nucleo.EnElCamino.Cambio) {
+        val b = datos.bolsillo(v.destino, v.fechaIda); val i = b.cambios.lastIndexOf(c)
+        if (i < 0) return
+        datos.guardarBolsillo(v.destino, v.fechaIda, b.copy(cambios = b.cambios.filterIndexed { j, _ -> j != i }, falta = com.miplata.kotlin.nucleo.PlataDelViaje.trasQuitar(b.falta, c)))
+        avisar("✓ Borrado")
+    }
     /* 👛 contaron la plata: la cuenta se acomoda para que les quede justo eso */
     fun tenemos(tienen: Map<String, Double>) {
         val b = guardado.copy(contado = true)
@@ -252,7 +259,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     sincro = sincro, alVolver = volver)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(e, v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
-                    alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque, plata = plata, bolsillo = bolsillo, anotados = anotados, alCambie = ::cambie, alTener = ::tenemos)
+                    alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque, plata = plata, bolsillo = bolsillo, anotados = anotados, alCambie = ::cambie, alTener = ::tenemos, alQuitarCambio = ::quitarCambio)
                 Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
                 Parte.PASEOS -> PantallaPaseos(v, volver)
                 Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })
