@@ -20,6 +20,8 @@ data class CargaViaje(
     val donde: String = "",
     /** 🛒 Lo que falta comprar antes de salir, por moneda. */
     val falta: Map<String, Double> = emptyMap(),
+    /** 📱 Cuántos dólares van a llevar en Prex (0 = no se carga). */
+    val prex: Double = 0.0,
 ) {
     fun esPara(v: Vacaciones) = v.destino.contains(lugar, true)
 
@@ -57,6 +59,7 @@ data class CargaViaje(
         "usd" to JsonPrimitive(dolares), "ars" to JsonPrimitive(pesosPagados),
         "aloj" to JsonPrimitive(alojTotal), "pag" to JsonPrimitive(alojPagado), "dir" to JsonPrimitive(alojDir), "f" to JsonPrimitive(fecha),
         "arr" to JsonPrimitive(arranque), "donde" to JsonPrimitive(donde), "falta" to JsonObject(falta.mapValues { JsonPrimitive(it.value) }),
+        "prex" to JsonPrimitive(prex),
     )).toString().toByteArray())
 
     companion object {
@@ -73,7 +76,7 @@ data class CargaViaje(
             CargaViaje(t("lugar"), f("ida"), n("noches").toInt().coerceIn(0, 60), n("usd"), n("ars"), n("aloj"),
                 (o["pag"] as? JsonPrimitive)?.booleanOrNull == true, t("dir").take(120), f("f"),
                 n("arr"), t("donde").take(30), (o["falta"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }
-                    .filter { (c, x) -> Regex("[A-Z]{3}").matches(c) && x.isFinite() && x >= 0 }).takeIf { it.lugar.isNotBlank() }
+                    .filter { (c, x) -> Regex("[A-Z]{3}").matches(c) && x.isFinite() && x >= 0 }, n("prex")).takeIf { it.lugar.isNotBlank() }
         }.getOrNull()
     }
 }

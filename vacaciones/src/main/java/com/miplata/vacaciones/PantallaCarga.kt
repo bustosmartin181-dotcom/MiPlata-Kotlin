@@ -548,7 +548,7 @@ private fun TarjetaConsejo(s: Situacion, c: DondeCargo.Consejo, alLlevar: (Estac
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Cuadro("Cargá", if (c.lleno) "lleno" else "${litrosTxt(c.litros)} L", if (c.lleno) "unos ${litrosTxt(c.litros)} L" else "no más", Modifier.weight(1f))
             val plata = c.litros * s.precioLocal(e)
-            Cuadro("Sale más o menos", if (e.pais == "AR") dinero(plata) else montoMoneda(plata, s.moneda), "en efectivo", Modifier.weight(1f))
+            Cuadro("Sale más o menos", if (e.pais == "AR") dinero(plata) else montoMoneda(plata, s.moneda), (if (e.pais == "AR") null else enAr(plata, s.moneda)) ?: "en efectivo", Modifier.weight(1f))
         }
         Text("💡 " + c.porque, fontSize = 13.5.sp, lineHeight = 18.sp, color = if (k.oscuro) Color(0xFFFFE2A8) else Color(0xFF5A4214),
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (k.oscuro) Color(0xFF3A2E14) else Color(0xFFFFF8EC)).padding(12.dp))

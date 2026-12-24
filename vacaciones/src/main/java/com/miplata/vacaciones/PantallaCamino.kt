@@ -57,6 +57,15 @@ fun aPesosDe(ctx: android.content.Context, v: Vacaciones): APesos {
     return APesos(c.pesosAca.takeIf { it > 0 } ?: v.cambio, c.dolar.takeIf { it > 0 } ?: v.dolar)
 }
 
+/** 🇦🇷 Con qué se pasa a pesos argentinos lo que se muestra en otra moneda. Lo pone App para todas las pantallas. */
+val LocalAPesos = compositionLocalOf<APesos?> { null }
+
+/** "🇦🇷 $ 52.500": lo mismo en pesos argentinos, para poner abajo y en chiquito. null = ya está en pesos, o falta la cotización. */
+@Composable
+fun enAr(n: Double, moneda: String): String? =
+    if (moneda == "ARS" || moneda.isEmpty()) null else LocalAPesos.current?.de(n, moneda)?.takeIf { it != 0.0 }?.let { arTxt(it) }
+fun arTxt(pesos: Double) = "🇦🇷 " + (if (pesos < 0) "−" else "") + dinero(Math.round(Math.abs(pesos)).toDouble())
+
 /** Lo que se está anotando: un gasto nuevo de un tipo, una parada del plan o uno ya anotado ([indice]). */
 private data class Edicion(val tipo: Tipo, val parada: Parada? = null, val indice: Int = -1)
 
@@ -127,10 +136,10 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
                 val t = Tipo.de(a.tipoReal) ?: Tipo.OTRO
                 Fila("${if (a.esAlojamiento) "🏡" else t.icono} ${a.n}", if (a.monto > 0) montoMoneda(a.monto, a.moneda) else "no hizo falta",
                     listOfNotNull(Fechas.diaYMes(a.fecha), a.litros.takeIf { it > 0 }?.let { "${litrosTxt(it)} L" },
-                        if (a.moneda != "ARS" && a.monto > 0) "≈ ${dinero(a.pesos)}" else null,
                         if (a.mariela) "💳 $TARJETA_MARIELA" else null,
                         /* 👫 si viajan de a dos: si ya le llegó al otro */
                         sincro?.let { s -> if (a.id in s.pendientes) "⏳ esperando señal" else "✓ compartido" }).joinToString(" · "),
+                    montoAbajo = arTxt(a.pesos).takeIf { a.moneda != "ARS" && a.pesos > 0 },
                     linea = i > 0, izquierda = caritaDe(a.quien, sincro)) { editando = Edicion(t, paradas.firstOrNull { it.id == a.parada }, i) }
             }
         }
@@ -190,8 +199,8 @@ fun TarjetaProxima(v: Vacaciones, dia: Int?, proxima: Parada?, aPesos: APesos, t
 /** "plan: 9 L ≈ $ 14.400" / "plan: CLP 2.400 en efectivo (≈ $ 4.440)" */
 private fun planTxt(p: Parada, aPesos: APesos): String = when {
     p.tipo == Tipo.NAFTA && p.litros > 0 -> "plan: ${Math.round(p.litros)} L" + (if (p.monto > 0) " ≈ ${montoMoneda(p.monto, p.moneda)}" else "") +
-        if (p.moneda != "ARS" && p.monto > 0) " (≈ ${dinero(aPesos.de(p.monto, p.moneda))})" else ""
-    p.monto > 0 -> "plan: ${montoMoneda(p.monto, p.moneda)} en efectivo" + if (p.moneda != "ARS") " (≈ ${dinero(aPesos.de(p.monto, p.moneda))})" else ""
+        if (p.moneda != "ARS" && p.monto > 0) " (${arTxt(aPesos.de(p.monto, p.moneda))})" else ""
+    p.monto > 0 -> "plan: ${montoMoneda(p.monto, p.moneda)} en efectivo" + if (p.moneda != "ARS") " (${arTxt(aPesos.de(p.monto, p.moneda))})" else ""
     else -> p.detalle
 }
 
@@ -224,8 +233,11 @@ private fun FilaParada(p: Parada, hecha: Anotado?, esProxima: Boolean, aPesos: A
             }
             Spacer(Modifier.width(8.dp))
             when {
-                hecha != null && hecha.monto > 0 -> Text(montoMoneda(hecha.monto, hecha.moneda), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp,
-                    color = if (p.monto > 0 && hecha.pesos > aPesos.de(p.monto, p.moneda) * 1.02) k.rojo else k.bien)
+                hecha != null && hecha.monto > 0 -> Column(horizontalAlignment = Alignment.End) {
+                    Text(montoMoneda(hecha.monto, hecha.moneda), fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp,
+                        color = if (p.monto > 0 && hecha.pesos > aPesos.de(p.monto, p.moneda) * 1.02) k.rojo else k.bien)
+                    if (hecha.moneda != "ARS" && hecha.pesos > 0) Text(arTxt(hecha.pesos), fontSize = 12.sp, color = k.suave)
+                }
                 hecha != null -> Text("—", color = k.suave)
                 esProxima -> Text("ahora", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = k.texto)
                 p.monto > 0 -> Text(montoMoneda(p.monto, p.moneda), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = k.texto)
@@ -257,6 +269,7 @@ private fun TarjetaBolsillo(v: Vacaciones, monedas: List<String>, b: Bolsillo, a
                             maxLines = 1, textAlign = TextAlign.Center)
                         Text(when (m) { "ARS" -> "pesos"; "USD" -> "dólares"; else -> Divisas.moneda(m).nombre.lowercase() }, fontSize = 12.sp,
                             color = k.suave, fontWeight = FontWeight.Bold, maxLines = 1)
+                        enAr(n, m)?.let { Text(it, fontSize = 11.5.sp, color = k.suave, maxLines = 1) }
                     }
                 }
             }
@@ -362,7 +375,7 @@ private fun DialogoReal(ed: Edicion, a: Anotado?, v: Vacaciones, monedas: List<S
                 if (mon != "ARS") Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(k.campo).clickable { camara = true },
                     contentAlignment = Alignment.Center) { Text("📷", fontSize = 22.sp) }
             }
-            if (mon != "ARS" && monto > 0) Text(if (pesos > 0) "≈ ${dinero(pesos)} " + (if (mariela) "con la tarjeta (+30%)" else "en efectivo") else "Falta la cotización: lo anoto sin pasarlo a pesos.",
+            if (mon != "ARS" && monto > 0) Text(if (pesos > 0) "${arTxt(pesos)} " + (if (mariela) "con la tarjeta (+30%)" else "en efectivo") else "Falta la cotización: lo anoto sin pasarlo a pesos.",
                 fontSize = 12.5.sp, color = k.suave)
             QuienPago(mariela, { mariela = it }, vence, { vence = it }, pesos, mon)
             /* cómo te fue contra el plan */

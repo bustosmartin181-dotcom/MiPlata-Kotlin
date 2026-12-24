@@ -48,7 +48,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
                 guia.forEach { n ->
                     Opcion(n.icono, n.nombre.substringBefore(' ').let { if (n.nombre.startsWith("Dándose")) "Gustos" else it },
-                        "${montoMoneda(n.comida + n.salidas, e.moneda)}\npor día", n == elegido, Modifier.weight(1f).fillMaxHeight()) { e.ponerNivel(n, v) }
+                        "${montoMoneda(n.comida + n.salidas, e.moneda)}\npor día" + (enAr(n.comida + n.salidas, e.moneda)?.let { "\n$it" } ?: ""), n == elegido, Modifier.weight(1f).fillMaxHeight()) { e.ponerNivel(n, v) }
                 }
             }
             Text((elegido ?: guia[1]).let { "${it.icono} ${it.nombre}: ${it.detalle}." }, fontSize = 12.5.sp, color = k.suave)
@@ -96,17 +96,18 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             if (anotados.isEmpty()) Text("Cuando estén allá, anotá lo que van gastando y fijate cuánto les queda.", fontSize = 13.sp, color = k.suave)
             anotados.forEachIndexed { i, a ->
                 Fila("${Fechas.diaYMes(a.fecha)} · ${a.n}", if (a.monto > 0) montoMoneda(a.monto, a.moneda) else "no hizo falta",
-                    listOfNotNull(if (a.moneda != "ARS" && a.monto > 0) "≈ ${dinero(a.pesos)}" else null, if (a.mariela) "💳 $TARJETA_MARIELA" else null).joinToString(" · "),
+                    if (a.mariela) "💳 $TARJETA_MARIELA" else null, montoAbajo = arTxt(a.pesos).takeIf { a.moneda != "ARS" && a.pesos > 0 },
                     izquierda = caritaDe(a.quien, sincro)) { anotando = i }
             }
             if (anotados.isNotEmpty()) {
                 val gastado = anotados.delBolsillo().filter { !it.esAlojamiento }.sumOf { it.pesos }
-                anotados.firstOrNull { it.esAlojamiento }?.let { Fila("🏡 Alojamiento pagado", montoMoneda(it.monto, it.moneda), "va aparte: no cuenta en los gastos de allá") }
+                anotados.firstOrNull { it.esAlojamiento }?.let { Fila("🏡 Alojamiento pagado", montoMoneda(it.monto, it.moneda), "va aparte: no cuenta en los gastos de allá", montoAbajo = enAr(it.monto, it.moneda)) }
                 val conMariela = anotados.filter { it.mariela }.sumOf { it.pesos }
                 if (conMariela > 0) Fila("💳 Con la tarjeta de Mariela", dinero(conMariela), "no sale de la plata del viaje: se lo devolvés después")
                 val previsto = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) } + libre.libre
                 if (pg != null) anotados.delBolsillo().filter { !it.esAlojamiento && it.monto > 0 }.groupBy { it.moneda }.forEach { (m, l) ->
-                    Fila("Llevan gastado en ${Divisas.moneda(m).nombre.lowercase()}", montoMoneda(l.sumOf { it.monto }, m), grande = true, linea = false)
+                    Fila("Llevan gastado en ${Divisas.moneda(m).nombre.lowercase()}", montoMoneda(l.sumOf { it.monto }, m), grande = true, linea = false,
+                        montoAbajo = arTxt(l.sumOf { it.pesos }).takeIf { m != "ARS" })
                 } else Fila("Llevan gastado", dinero(gastado), if (previsto > 0) "de ${dinero(previsto)} previstos · quedan ${dinero(previsto - gastado)}" else null,
                     colorMonto = if (gastado <= previsto) k.bien else k.rojo, grande = true, linea = false)
             }
@@ -181,7 +182,7 @@ fun DialogoAnotar(a: Anotado?, monedaViaje: String, v: Vacaciones, hoy: String, 
                     Opcion(d.bandera, c, null, mon == c, Modifier.weight(1f)) { mon = c } }
             }
             CampoMonto(m, { m = it }, "Cuánto", prefijo = Divisas.moneda(mon).simbolo)
-            if (mon != "ARS") Text(if (factor > 0) "≈ ${dinero(aNumero(m) * factor)}" + if (v.conTarjeta || mariela) " con la tarjeta (+30%)" else " en efectivo"
+            if (mon != "ARS") Text(if (factor > 0) arTxt(aNumero(m) * factor) + if (v.conTarjeta || mariela) " con la tarjeta (+30%)" else " en efectivo"
                 else "Falta la cotización: lo anoto, pero sin pasarlo a pesos.", fontSize = 12.5.sp, color = k.suave)
             QuienPago(mariela, { mariela = it }, vence, { vence = it }, aNumero(m) * factor, mon)
         } },

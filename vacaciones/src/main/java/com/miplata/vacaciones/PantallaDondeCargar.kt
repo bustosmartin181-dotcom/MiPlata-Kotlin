@@ -73,7 +73,7 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
                         if (est.pais == "AR") dinero(costo) else montoMoneda(Math.round(costo).toDouble(), s.moneda),
                         (if (p.lleno) "Llená el tanque (≈ ${litrosPlan(p.litros)} L)" else "Cargá ${litrosPlan(p.litros)} L") +
                             " · " + precioTxt(s, est) + "\n" + p.porque + "\n📍 Tocá para ir con Google Maps",
-                        colorMonto = k.bien) { llevarA(ctx, est.lat, est.lon) }
+                        colorMonto = k.bien, montoAbajo = if (est.pais == "AR") null else enAr(costo, s.moneda)) { llevarA(ctx, est.lat, est.lon) }
                 }
                 fin?.let { Fila(it.first, "", it.second, linea = false) }
             }

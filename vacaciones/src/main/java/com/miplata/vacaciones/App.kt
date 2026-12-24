@@ -226,7 +226,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
         if (targetState == Parte.PANEL) (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
         else (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
     }) { p ->
-        Desplazable {
+        CompositionLocalProvider(LocalAPesos provides aPesosDelViaje(v)) { Desplazable {
             when (p) {
                 Parte.PANEL -> PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = { parte = it },
                     alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") },
@@ -259,7 +259,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                 Parte.DONDE -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados.conCarga(a)); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = { parte = Parte.PLATA }, enLaRuta = false)
             }
-        }
+        } }
     }
 }
 

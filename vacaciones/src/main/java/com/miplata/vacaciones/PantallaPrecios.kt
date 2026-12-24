@@ -134,7 +134,7 @@ fun TarjetaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alA
         .clickable(onClick = alAbrir).padding(16.dp)) {
         Text("🔎 PRECIOS DE VIÑA AL DÍA", color = blanco.copy(alpha = 0.9f), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
         Text("Tu día allá: ${clp(dia.total)}", color = blanco, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 4.dp))
-        Text("pesos chilenos, para los dos · ≈ ${dinero(aPesos.de(dia.total, "CLP"))} argentinos", color = blanco.copy(alpha = 0.95f), fontSize = 13.5.sp)
+        Text("pesos chilenos, para los dos · ${arTxt(aPesos.de(dia.total, "CLP"))}", color = blanco.copy(alpha = 0.95f), fontSize = 13.5.sp)
         if (guia != null) {
             val cambio = Math.round((dia.comida / guia - 1) * 100)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,9 +175,9 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
                 "almuerzo afuera (menú del día) y una merienda. Cada cosa usa el precio del medio de lo que publicó la gente este último tiempo. " +
                 "Si de algo no hay precio publicado, se usa un valor de referencia y dice \"estimado\". En Chile, sin internet, se usa lo último que se bajó.")
             dia.renglones.forEach { r ->
-                Fila("${r.icono} ${r.nombre}", clp(r.monto), r.detalle + if (r.todoReal) "" else " · estimado", linea = true)
+                Fila("${r.icono} ${r.nombre}", clp(r.monto), r.detalle + if (r.todoReal) "" else " · estimado", linea = true, montoAbajo = enAr(r.monto, "CLP"))
             }
-            Fila("Total por día", clp(dia.total), grande = true, linea = false, montoAbajo = "≈ ${dinero(aPesos.de(dia.total, "CLP"))}")
+            Fila("Total por día", clp(dia.total), grande = true, linea = false, montoAbajo = arTxt(aPesos.de(dia.total, "CLP")))
         }
         /* ✅ pasar la comida de estos precios al plan (Gastos allá); las salidas no se tocan */
         if (e != null && v.moneda == "CLP") {
@@ -220,6 +220,7 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(clp(it.precio), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.texto)
+                                enAr(it.precio, "CLP")?.let { ar -> Text(ar, fontSize = 12.sp, color = k.suave) }
                                 if (it.max > it.min) Text("${clp(it.min)} a ${clp(it.max)}", fontSize = 11.5.sp, color = k.suave)
                             }
                         }

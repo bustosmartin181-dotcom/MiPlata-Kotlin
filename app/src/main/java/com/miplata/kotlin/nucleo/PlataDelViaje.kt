@@ -52,6 +52,19 @@ object PlataDelViaje {
         val sinTocar: Double get() = total - comprar - ruta
     }
 
+    /** 🧳 Cómo llevar la plata: dólares en billetes, plata de allá en billetes y dólares en Prex. */
+    data class Llevar(val billetesUsd: Double, val billetesAlla: Double, val prex: Double)
+
+    /** Reparte lo que tienen más lo que falta comprar. [prex] = los dólares que van a Prex (nunca más de los que hay). null = no usan Prex.
+        La página de Mariela hace la misma cuenta (comoLlevarla en app.js). */
+    fun comoLlevarla(pg: ParaGastar.Resultado, faltan: List<Compra>, prex: Double): Llevar? {
+        if (prex <= 0) return null
+        val usd = (pg.dolares + faltan.filter { it.moneda == "USD" }.sumOf { it.monto }).coerceAtLeast(0.0)
+        val alla = (pg.local + faltan.filter { it.moneda == pg.moneda }.sumOf { it.monto }).coerceAtLeast(0.0)
+        val enPrex = minOf(prex, usd)
+        return Llevar(usd - enPrex, alla, enPrex)
+    }
+
     fun pesos(v: Vacaciones, tienen: Map<String, Double>, faltan: List<Compra>, hechas: Set<String>) =
         Pesos(tienen["ARS"] ?: 0.0, faltan.sumOf { it.pesos }, rutaDeAca(v, hechas))
 }
