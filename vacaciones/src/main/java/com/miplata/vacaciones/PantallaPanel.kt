@@ -74,7 +74,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     }
     /* 👫 la página de Mariela muestra este mismo resumen (cambia solo si cambia la zona, el nivel, el alojamiento…) */
     val nombreAlojR = LinkAlojamiento.partes(e.nombreAloj).first
-    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, e.linkAloj, queda, libre, plata.pg, plata.faltan, plata.donde, plata.prex, anotados) {
+    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, e.linkAloj, queda, libre, plata.pg, plata.faltan, plata.donde, plata.prex, plata.cambianAlla, anotados) {
         kotlinx.serialization.json.buildJsonObject {
             put("destino", kotlinx.serialization.json.JsonPrimitive(e.destino))
             put("total", kotlinx.serialization.json.JsonPrimitive(Math.round(v.total)))
@@ -122,7 +122,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 put("mon", P(g.moneda)); put("usd", P(g.dolares)); put("loc", P(g.local)); put("r", P(g.porDolar)); put("aloj", P(g.alojamiento)) })
                 put("falta", kotlinx.serialization.json.JsonArray(plata.faltan.map { c -> kotlinx.serialization.json.buildJsonObject {
                     put("c", P(c.moneda)); put("m", P(c.monto)); put("p", P(c.pesos)) } }))
-                put("donde", P(plata.donde)); put("prex", P(plata.prex)) }
+                put("donde", P(plata.donde)); put("prex", P(plata.prex)); put("alla", P(plata.cambianAlla)) }
             put("sueltos", kotlinx.serialization.json.JsonObject(anotados.delBolsillo().filter { !it.esAlojamiento }.groupBy { it.moneda }
                 .mapValues { (_, l) -> kotlinx.serialization.json.JsonPrimitive(l.sumOf { it.monto }) }))
             put("queda", kotlinx.serialization.json.buildJsonObject {

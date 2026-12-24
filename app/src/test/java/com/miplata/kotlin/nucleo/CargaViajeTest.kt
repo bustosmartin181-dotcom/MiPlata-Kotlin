@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CargaViajeTest {
-    private val c = CargaViaje("La Serena", "2028-02-10", 4, 300.0, 450_000.0, 200.0, true, "Calle Falsa 123", "2028-01-05", 900_000.0, "el banco", mapOf("USD" to 70.0), 40.0, mapOf("USD" to 170.0, "ARS" to 300_000.0))
+    private val c = CargaViaje("La Serena", "2028-02-10", 4, 300.0, 450_000.0, 200.0, true, "Calle Falsa 123", "2028-01-05", 900_000.0, "el banco", mapOf("USD" to 70.0), 40.0, mapOf("USD" to 170.0, "ARS" to 300_000.0), true)
     private val v = Vacaciones(dias = 7, destino = "La Serena, Coquimbo, Chile", fechaIda = "2028-02-09", moneda = "CLP", cambio = 1.6, dolar = 1500.0, fuera = true,
         rubros = listOf(Rubro("Viaje", 0.0, false, Viaje()), Rubro("Alojamiento (por noche)", 60_000.0, true, extranjera = true), Rubro("Comida (por día)", 40_000.0, true, extranjera = true)))
 

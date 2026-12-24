@@ -15,11 +15,12 @@ object PlataDelViaje {
      * para arrancar, y los dólares que faltan para llegar a la comida y las salidas del plan (sin tocar los pesos de la nafta).
      * @param tienen lo que les queda por moneda.
      * De la moneda de allá, un "ya lo compraron" vale solo si la tienen: si les quedó en cero (borraron la compra, corrigieron la cuenta), vuelve a faltar.
+     * @param cambianAlla decidieron no comprar acá la moneda de allá: la sacan de los dólares al cruzar.
      */
     fun faltaComprar(v: Vacaciones, pg: ParaGastar.Resultado, elegido: Map<String, Double>, tienen: Map<String, Double>,
-                     hechas: Set<String>, precioDolar: Double, precioAlla: Double, hoy: String): List<Compra> {
+                     hechas: Set<String>, precioDolar: Double, precioAlla: Double, hoy: String, cambianAlla: Boolean = false): List<Compra> {
         if (v.fechaIda.isNotEmpty() && hoy >= v.fechaIda) return emptyList()
-        val alla = Compra(pg.moneda, elegido[pg.moneda]?.takeIf { it > 0 } ?: if (pg.local > 0) 0.0 else ParaGastar.paraArrancar(pg.ida), precioAlla)
+        val alla = Compra(pg.moneda, if (cambianAlla) 0.0 else elegido[pg.moneda]?.takeIf { it > 0 } ?: if (pg.local > 0) 0.0 else ParaGastar.paraArrancar(pg.ida), precioAlla)
         val dolares = Compra("USD", elegido["USD"] ?: dolaresParaElPlan(v, pg, alla, (tienen["ARS"] ?: 0.0) - rutaDeAca(v, hechas), precioDolar), precioDolar)
         return listOf(dolares, alla).filter { it.monto > 0 }
     }

@@ -44,7 +44,9 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
                   alCambie: (EnElCamino.Cambio, Boolean) -> Unit,
                   alTener: (Map<String, Double>) -> Unit,
                   /** Borrar un cambio de plata que no hicieron. */
-                  alQuitarCambio: (EnElCamino.Cambio) -> Unit) {
+                  alQuitarCambio: (EnElCamino.Cambio) -> Unit,
+                  /** Eligieron cambiar dólares al cruzar (true) o comprar acá la plata de allá. */
+                  alCambiarAlla: (Boolean) -> Unit) {
     val pg = plata.pg
     var comprando by remember { mutableStateOf<PlataDelViaje.Compra?>(null) }
     var cambiando by remember { mutableStateOf(false) }
@@ -62,7 +64,7 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (afuera) {
             if (pg != null) CajaAlla(plata, corta = false) else CajaFaltaPlata(v, alTener)
-            if (pg != null && plata.antesDeSalir) CajaFaltaComprar(plata.faltan) { comprando = it }
+            if (pg != null && plata.antesDeSalir) CajaFaltaComprar(plata, alCambiarAlla) { comprando = it }
             CajaComoLlevarla(plata)
             CajaPesos(plata, v.moneda)
             anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }?.let { a ->

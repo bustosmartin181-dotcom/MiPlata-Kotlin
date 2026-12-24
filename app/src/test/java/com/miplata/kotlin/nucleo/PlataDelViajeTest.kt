@@ -48,6 +48,8 @@ class PlataDelViajeTest {
         /* quedó marcado "ya compré" pero no tienen ninguno: sigue faltando */
         assertEquals(sugiere, faltan(tienen, mapOf("USD" to 0.0, "CLP" to 0.0)).single().monto, 0.0)
         assertTrue(faltan(tienen + ("CLP" to 5_000.0), mapOf("USD" to 0.0, "CLP" to 0.0)).isEmpty())
+        /* decidieron cambiar dólares al cruzar: no se compra ninguno acá */
+        assertTrue(PlataDelViaje.faltaComprar(v, pg(tienen), mapOf("USD" to 0.0, "CLP" to 9_000.0), tienen, emptySet(), 1600.0, 1.75, hoy, cambianAlla = true).isEmpty())
         /* borrar una compra la deja faltando de nuevo */
         val c = EnElCamino.Cambio("ARS", 64_000.0, "USD", 40.0)
         assertEquals(mapOf("USD" to 40.0), PlataDelViaje.trasQuitar(PlataDelViaje.trasComprar(mapOf("USD" to 40.0), c, true), c))

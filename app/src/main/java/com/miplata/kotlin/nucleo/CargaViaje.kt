@@ -24,6 +24,8 @@ data class CargaViaje(
     val prex: Double = 0.0,
     /** 🏦 Lo que tenían el día del link, por moneda: solo para reponer una compra de dólares que se haya perdido (ver [compraPerdida]). */
     val tienen: Map<String, Double> = emptyMap(),
+    /** No compran acá la moneda de allá: cambian dólares al cruzar. */
+    val cambianAlla: Boolean = false,
 ) {
     fun esPara(v: Vacaciones) = v.destino.contains(lugar, true)
 
@@ -78,6 +80,7 @@ data class CargaViaje(
         "aloj" to JsonPrimitive(alojTotal), "pag" to JsonPrimitive(alojPagado), "dir" to JsonPrimitive(alojDir), "f" to JsonPrimitive(fecha),
         "arr" to JsonPrimitive(arranque), "donde" to JsonPrimitive(donde), "falta" to JsonObject(falta.mapValues { JsonPrimitive(it.value) }),
         "prex" to JsonPrimitive(prex), "tienen" to JsonObject(tienen.mapValues { JsonPrimitive(it.value) }),
+        "alla" to JsonPrimitive(cambianAlla),
     )).toString().toByteArray())
 
     companion object {
@@ -95,7 +98,8 @@ data class CargaViaje(
             fun f(c: String) = t(c).takeIf { runCatching { java.time.LocalDate.parse(it) }.isSuccess } ?: ""
             CargaViaje(t("lugar"), f("ida"), n("noches").toInt().coerceIn(0, 60), n("usd"), n("ars"), n("aloj"),
                 (o["pag"] as? JsonPrimitive)?.booleanOrNull == true, t("dir").take(120), f("f"),
-                n("arr"), t("donde").take(30), montos("falta"), n("prex"), montos("tienen")).takeIf { it.lugar.isNotBlank() }
+                n("arr"), t("donde").take(30), montos("falta"), n("prex"), montos("tienen"),
+                (o["alla"] as? JsonPrimitive)?.booleanOrNull == true).takeIf { it.lugar.isNotBlank() }
         }.getOrNull()
     }
 }
