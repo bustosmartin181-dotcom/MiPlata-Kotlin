@@ -62,6 +62,11 @@ p.chico{font-size:12.5px;margin:8px 0 0;line-height:1.4}
 .sec-bar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--fondo);padding:12px 0;z-index:2;font-size:18px}
 .sec-bar button{border:0;background:var(--campo);color:var(--texto);border-radius:12px;padding:9px 12px;font-weight:800;font-family:inherit;font-size:14.5px}.sec-bar span{width:70px}
 .mapa{display:block;text-align:center;background:var(--campo);border-radius:14px;padding:12px;margin-top:10px;font-weight:800;color:var(--texto);text-decoration:none}
+.par{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--linea);cursor:pointer}.par:last-of-type{border-bottom:0}
+.pic{width:32px;height:32px;border-radius:50%;background:var(--campo);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}
+.par.hecha .pic{background:var(--verde);color:#fff;font-weight:900}.par.hecha .tx{color:var(--suave)}.par>b{white-space:nowrap}
+.par.prox .pic{box-shadow:0 0 0 2px var(--rosa)}
+.pagar{border:0;border-radius:12px;padding:9px 12px;font-weight:900;font-size:14px;color:#fff;background:linear-gradient(135deg,#12a366,#0e8a57);font-family:inherit;white-space:nowrap}
 .mi{display:inline-flex;width:32px;height:32px;border-radius:10px;align-items:center;justify-content:center;font-size:18px}.suave{color:var(--suave)}
 .it{display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--linea);cursor:pointer;user-select:none}.it:last-of-type{border-bottom:0}
 .ck{width:26px;height:26px;border-radius:7px;border:2px solid var(--linea);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:15px;transition:all .15s}
@@ -106,6 +111,6 @@ p.suave{font-size:13.5px;margin-bottom:10px}
 <body>
 <div id="app"><div class="vacio">Abriendo el viaje…</div></div>
 <div id="aviso"></div>
-<script type="module" src="app.js?v=324"></script>
+<script type="module" src="app.js?v=380"></script>
 </body>
 </html>

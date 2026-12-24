@@ -6,6 +6,10 @@ import kotlinx.serialization.json.*
    Cada cosa (un renglón de la lista, un grupo, un gasto) es un "registro" con su id: así, si los dos cambian cosas distintas
    al mismo tiempo, no se pisan. Lo que se manda por internet lo hace Mis vacaciones (Sincro.kt). */
 object ViajeCompartido {
+    /** 📍 El id del gasto de una parada del plan (un peaje, una carga): siempre el mismo, así si la marcan
+        los dos teléfonos (aunque sea sin señal) queda UN solo gasto y no se descuenta dos veces. */
+    fun idDeParada(parada: String): String = "pa~" + parada.replace('/', '_')
+
 
     /** Letras para el código del viaje: sin 0/O ni 1/I/L, que se confunden al dictarlo. */
     private const val LETRAS_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"

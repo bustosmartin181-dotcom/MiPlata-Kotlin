@@ -213,9 +213,45 @@ function pintarLista() {
   return h;
 }
 
+/* 📍 Las paradas del plan (peajes, cargas de nafta): las manda la app de quien compartió. Marcarla = anotar su gasto
+   con un id FIJO ("pa~" + parada, igual que en la app): si la marcan los dos, aunque sea sin señal, queda uno solo. */
+const idDeParada = (id) => "pa~" + id.replace(/\//g, "_");
+let paradasAbiertas = localStorage.getItem("paradasAbiertas") !== "0";
+function pintarParadas(lista) {
+  const ps = (E.resumen && E.resumen.paradas) || []; if (!ps.length) return "";
+  const pagada = (p) => lista.find((g) => g.pa === p.id);
+  const hechas = ps.filter(pagada).length, proxima = ps.find((p) => !pagada(p));
+  let h = `<div class="card"><div class="gtit" id="parT"><span>📍 LAS PARADAS DEL CAMINO</span><span class="${hechas === ps.length ? "verde" : "suave"}">${hechas} de ${ps.length} ${paradasAbiertas ? "▴" : "▾"}</span></div>`;
+  if (paradasAbiertas) {
+    let vuelta = null;
+    ps.forEach((p) => {
+      if (p.v !== vuelta) { vuelta = p.v; h += `<div class="lab mt">${p.v ? "DE VUELTA" : "DE IDA"}</div>`; }
+      const g = pagada(p), t = tipoDe(p.t);
+      h += `<div class="par${g ? " hecha" : ""}${p === proxima ? " prox" : ""}" data-par="${esc(p.id)}"><span class="pic">${g ? "✓" : t[1]}</span>
+        <div class="tx">${esc(p.ti)}<small>${g ? `${g.q ? esc(g.q) + " · " : ""}${esc(diaYMes(g.f))}` : (p.m > 0 ? "plan: " + monto(p.m, p.mo) + (p.l > 0 ? ` · ${nro(p.l, 1)} L` : "") : esc(p.d))}</small></div>
+        ${g ? `${carita(g.q || "", true)}<b>${monto(g.m, g.mo || "ARS")}</b>` : `<button class="pagar" data-pagar="${esc(p.id)}">✓ Pagado</button>`}</div>`;
+    });
+    h += `<p class="suave chico">Tocá ✓ cuando paguen: se anota con el precio del plan y se ve en los dos teléfonos. Si fue otro monto, tocá la parada y corregilo.</p>`;
+  }
+  return h + `</div>`;
+}
+function pagarParada(id) {
+  const p = ((E.resumen && E.resumen.paradas) || []).find((x) => x.id === id); if (!p) return;
+  const g = { id: idDeParada(p.id), n: p.ti, m: p.m, mo: p.mo, t: p.t, l: p.l, pa: p.id };
+  if (!(p.m > 0)) return hoja({ ...g, nuevaParada: true });
+  guardarGasto(g);
+  if (navigator.vibrate) navigator.vibrate(15);
+  aviso(`✓ ${p.ti}: ${monto(p.m, p.mo)}${E.sinSenal ? " · se manda cuando haya señal" : ""}`);
+}
+function abrirParada(id) {
+  const p = ((E.resumen && E.resumen.paradas) || []).find((x) => x.id === id); if (!p) return;
+  const [gid, g] = [...E.gastos.entries()].find(([, o]) => o.pa === id) || [];
+  if (g) hoja({ ...g, id: gid }); else hoja({ id: idDeParada(p.id), n: p.ti, m: p.m, mo: p.mo, t: p.t, l: p.l, pa: p.id, nuevaParada: true });
+}
+
 function pintarGastos() {
   const lista = gastos();
-  let h = `<div class="card"><div class="lab">ANOTAR UN GASTO</div><div class="tipos">${TIPOS.map(([c, i, n]) => `<button class="tipo" data-t="${c}"><b>${i}</b>${n}</button>`).join("")}</div></div>`;
+  let h = pintarParadas(lista) + `<div class="card"><div class="lab">ANOTAR UN GASTO</div><div class="tipos">${TIPOS.map(([c, i, n]) => `<button class="tipo" data-t="${c}"><b>${i}</b>${n}</button>`).join("")}</div></div>`;
   const suyos = lista.filter((g) => g.tm && g.m > 0), delViaje = lista.filter((g) => !g.tm);
   if (delViaje.length) {
     const porMoneda = {}; monedas().forEach((m) => delViaje.some((g) => (g.mo || "ARS") === m) && (porMoneda[m] = 0)); delViaje.forEach((g) => (porMoneda[g.mo || "ARS"] = (porMoneda[g.mo || "ARS"] || 0) + (g.m || 0)));
@@ -691,7 +727,7 @@ function seccion(sec) {
 
 /* ---------------- la hojita para anotar un gasto ---------------- */
 function hoja(g) {
-  const nuevo = !g.id;
+  const nuevo = !g.id || !!g.nuevaParada;
   const t = tipoDe(g.t || adivinar(g.n || ""));
   const mons = monedas();
   let tm = !!g.tm;
@@ -730,6 +766,9 @@ document.addEventListener("click", (e) => {
   let x;
   if ((x = el(".tabs button"))) { pestana = x.dataset.p; localStorage.setItem("pestana", pestana); pintar(); scrollTo(0, 0); }
   else if ((x = el(".it"))) tildar(x.dataset.id);
+  else if ((x = el("[data-pagar]"))) pagarParada(x.dataset.pagar);
+  else if ((x = el(".par[data-par]"))) abrirParada(x.dataset.par);
+  else if (el("#parT")) { paradasAbiertas = !paradasAbiertas; localStorage.setItem("paradasAbiertas", paradasAbiertas ? "1" : "0"); pintar(); }
   else if ((x = el(".mos[data-sec], .bolsa[data-sec], .disp[data-sec]"))) seccion(x.dataset.sec);
   else if (el("#presT")) { presAbierto = !presAbierto; localStorage.setItem("presAbierto", presAbierto ? "1" : "0"); pintar(); }
   else if ((x = el(".gtit"))) { const g = grupos()[+x.dataset.g]; const comp = g.items.length && g.items.every((i) => i.h); abiertos[g.n] = !(abiertos[g.n] ?? !comp); localStorage.setItem("abiertos", JSON.stringify(abiertos)); pintar(); }

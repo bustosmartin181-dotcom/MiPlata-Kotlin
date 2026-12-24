@@ -88,11 +88,15 @@ fun List<Anotado>.salioDe(b: Bolsillo): List<Pair<String, Double>> = delBolsillo
 
 /** Los gastos con id (los que no tienen reciben uno, en orden) y con el nombre de quien anotó los nuevos. */
 fun conIdsYQuien(viejos: List<Anotado>, nuevos: List<Anotado>, yo: String): List<Anotado> {
-    val ids = com.miplata.kotlin.nucleo.ViajeCompartido.idsEnOrden(nuevos.count { it.id.isEmpty() })
+    val ids = com.miplata.kotlin.nucleo.ViajeCompartido.idsEnOrden(nuevos.count { it.id.isEmpty() && it.parada.isEmpty() })
     var i = 0
     val antes = viejos.map { it.id }.toSet()
     return nuevos.map { a ->
-        val conId = if (a.id.isEmpty()) a.copy(id = ids[i++]) else a
+        val conId = when {
+            a.id.isNotEmpty() -> a
+            a.parada.isNotEmpty() -> a.copy(id = com.miplata.kotlin.nucleo.ViajeCompartido.idDeParada(a.parada)) // 📍 mismo id en los dos teléfonos
+            else -> a.copy(id = ids[i++])
+        }
         if (conId.quien.isEmpty() && conId.id !in antes) conId.copy(quien = yo) else conId
     }
 }
