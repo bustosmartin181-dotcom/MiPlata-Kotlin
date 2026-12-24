@@ -101,4 +101,16 @@ class DivisasTest {
         assertEquals(1500.0, c.oficial, 1e-9)
         assertEquals(950.0, Divisas.porDolarMercado("CLP", c), 1e-6)
     }
+
+    @Test fun dolaresEnLaMonedaDelViaje() {
+        val porDolar = Divisas.porDolarCasa("CLP", cot)
+        assertEquals(931.0, Divisas.dolaresAAlla(1.0, porDolar)!!, 1e-6)
+        assertEquals(93100.0, Divisas.dolaresAAlla(100.0, porDolar)!!, 1e-6)
+        assertNull(Divisas.dolaresAAlla(100.0, 0.0))   // sin cambio cargado no inventa
+    }
+
+    @Test fun aQueMonedaPasanLosDolares() {
+        assertEquals("CLP", Divisas.monedaDeAlla("CLP"))
+        assertNull(Divisas.monedaDeAlla("USD")); assertNull(Divisas.monedaDeAlla("ARS")); assertNull(Divisas.monedaDeAlla(""))
+    }
 }
