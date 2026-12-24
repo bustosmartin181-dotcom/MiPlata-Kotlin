@@ -84,7 +84,7 @@ fun List<Anotado>.delBolsillo(): List<Anotado> = filter { !it.mariela }
 
 /** Lo que salió de la plata que llevan, por moneda, para saber cuánto les queda. */
 fun List<Anotado>.salioDe(b: Bolsillo): List<Pair<String, Double>> = delBolsillo().filter { it.monto > 0 &&
-    (!it.esAlojamiento || com.miplata.kotlin.nucleo.LoQueQueda.descuentaAlojamiento(b.inicio, it.moneda)) }.map { it.moneda to it.monto }
+    (!it.esAlojamiento || b.contado || com.miplata.kotlin.nucleo.LoQueQueda.descuentaAlojamiento(b.inicio, it.moneda)) }.map { it.moneda to it.monto }
 
 /** Los gastos con id (los que no tienen reciben uno, en orden) y con el nombre de quien anotó los nuevos. */
 fun conIdsYQuien(viejos: List<Anotado>, nuevos: List<Anotado>, yo: String): List<Anotado> {
@@ -101,10 +101,19 @@ fun conIdsYQuien(viejos: List<Anotado>, nuevos: List<Anotado>, yo: String): List
     }
 }
 
+/** ⛽ Suma una carga hecha en Nafta. Si esa parada ya estaba marcada hoy (la marcó el otro con el precio del plan), la corrige en vez de repetirla. */
+fun List<Anotado>.conCarga(a: Anotado): List<Anotado> {
+    val antes = firstOrNull { a.parada.isNotEmpty() && it.parada == a.parada } ?: return this + a
+    if (antes.fecha != a.fecha) return this + a.copy(parada = "")
+    return map { if (it === antes) a.copy(id = antes.id, quien = antes.quien) else it }
+}
+
 /** La plata en efectivo con la que salen (por moneda) y lo que cambiaron en el camino. */
-data class Bolsillo(val inicio: Map<String, Double> = emptyMap(), val cambios: List<com.miplata.kotlin.nucleo.EnElCamino.Cambio> = emptyList())
+data class Bolsillo(val inicio: Map<String, Double> = emptyMap(), val cambios: List<com.miplata.kotlin.nucleo.EnElCamino.Cambio> = emptyList(),
+                    /** Corrigieron contando la plata: [inicio] ya está ajustado a los cambios y a todo lo anotado, alojamiento incluido. */
+                    val contado: Boolean = false)
 /** 👛 Si todavía no cargaron "Con cuánto salimos", arrancan con la plata del fondo, en pesos (los dólares se compran con esa plata). */
-fun Bolsillo.conFondo(fondo: Double): Bolsillo = if (inicio.isEmpty() && fondo > 0) copy(inicio = mapOf("ARS" to fondo)) else this
+fun Bolsillo.conFondo(fondo: Double): Bolsillo = if (inicio.isEmpty() && !contado && fondo > 0) copy(inicio = mapOf("ARS" to fondo)) else this
 
 class Datos(ctx: Context) {
     private val archivo = File(ctx.filesDir, "viajes.json")
@@ -200,7 +209,8 @@ class Datos(ctx: Context) {
         if (Vacaciones.otros(crudo).none { it.destino == antes.destino && it.fechaIda == antes.fechaIda }) mudarFecha(v.destino, antes.fechaIda, v.fechaIda)
         guardarViaje(v)
         val b = bolsillo(v.destino, v.fechaIda)
-        val (cambios, compra) = c.compra(b.inicio, b.cambios)
+        /* si ya contaron la plata a mano, esa cuenta manda: no se suma otra compra */
+        val (cambios, compra) = if (b.contado) b.cambios to com.miplata.kotlin.nucleo.CargaViaje.Compra.NO_TOCADA else c.compra(b.inicio, b.cambios)
         if (cambios != b.cambios) guardarBolsillo(v.destino, v.fechaIda, b.copy(cambios = cambios))
         if (c.alojPagado && c.alojTotal > 0) {
             val lista = anotados(v.destino, v.fechaIda)
@@ -227,11 +237,11 @@ class Datos(ctx: Context) {
         val inicio = (b["i"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.doubleOrNull ?: 0.0 }
         val cambios = (b["c"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let {
             com.miplata.kotlin.nucleo.EnElCamino.Cambio(t(it, "de"), n(it, "md"), t(it, "a"), n(it, "ma"), t(it, "f")) } }
-        return Bolsillo(inicio, cambios)
+        return Bolsillo(inicio, cambios, (b["n"] as? JsonPrimitive)?.booleanOrNull == true)
     }
     fun bolsilloAJson(b: Bolsillo): JsonObject = JsonObject(mapOf("i" to JsonObject(b.inicio.mapValues { JsonPrimitive(it.value) }),
         "c" to JsonArray(b.cambios.map { JsonObject(mapOf("de" to JsonPrimitive(it.de), "md" to JsonPrimitive(it.montoDe),
-            "a" to JsonPrimitive(it.a), "ma" to JsonPrimitive(it.montoA), "f" to JsonPrimitive(it.fecha))) })))
+            "a" to JsonPrimitive(it.a), "ma" to JsonPrimitive(it.montoA), "f" to JsonPrimitive(it.fecha))) })) + (if (b.contado) mapOf("n" to JsonPrimitive(true)) else emptyMap()))
     fun guardarBolsillo(destino: String, fechaIda: String, b: Bolsillo) {
         ponerBolsillo(destino, fechaIda, b)
         sincro?.takeIf { it.activo }?.subirBolsillo(bolsilloAJson(b))

@@ -103,6 +103,8 @@ p.suave{font-size:13.5px;margin-bottom:10px}
 #aviso{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#1b2230;color:#fff;padding:11px 16px;border-radius:14px;font-size:14px;opacity:0;transition:all .2s;z-index:30;pointer-events:none;max-width:90vw;text-align:center}
 #aviso.on{opacity:1;transform:translate(-50%,0)}
 @keyframes ap{from{opacity:0}}@keyframes sube{from{transform:translateY(40%)}}
+.gastar{background:linear-gradient(110deg,#12a36630,var(--tarjeta));cursor:pointer;padding:16px}.gastar small{display:block;font-size:12.5px;font-weight:800;color:var(--suave)}.gastar b{display:block;font-size:35px;font-weight:900;line-height:1.2}.gastar strong{font-size:16px}.gastar em{display:block;font-style:normal;font-size:13.5px;color:var(--suave);margin-top:6px;line-height:1.35}
+.accesos{display:flex;gap:10px;margin-bottom:10px}.accesos>*{flex:1;display:flex;align-items:center;gap:9px;text-align:left;background:var(--tarjeta);border:1px solid var(--linea);border-radius:18px;padding:12px;font-size:15px;font-weight:700;line-height:1.2;font-family:inherit;color:var(--texto);text-decoration:none;cursor:pointer}.accesos i{font-style:normal;font-size:23px}
 .disp{background:linear-gradient(135deg,#12a36626,#12a3660d);border:1px solid #12a36655;border-radius:16px;padding:12px;margin-top:10px}.disp[data-sec]{cursor:pointer}.disp small{display:block;font-size:13.5px;font-weight:800}.disp b{display:block;font-size:28px;font-weight:900;line-height:1.2}.disp em{display:block;font-style:normal;font-size:13px;color:var(--suave);line-height:1.4}.disp em.rojo{color:#d6336c}
 .hpago{margin:2px 0 12px}.hpago small{display:block;font-size:13px;color:var(--suave);font-weight:700;margin-bottom:6px}.pago{display:flex;gap:8px}.pago button{flex:1;border:2px solid transparent;background:var(--campo);color:var(--texto);border-radius:14px;padding:11px 6px;font-weight:800;font-size:14px;font-family:inherit}.pago button.on{border-color:var(--rosa)}
 #hvl{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px}#hvl[hidden]{display:none}#hvl input{margin:0;width:auto;flex:1}
@@ -111,6 +113,6 @@ p.suave{font-size:13.5px;margin-bottom:10px}
 <body>
 <div id="app"><div class="vacio">Abriendo el viaje…</div></div>
 <div id="aviso"></div>
-<script type="module" src="app.js?v=380"></script>
+<script type="module" src="app.js?v=390"></script>
 </body>
 </html>

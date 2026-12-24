@@ -30,6 +30,13 @@ object LoQueQueda {
         lo que llevan al salir ya no tiene lo que pagaron antes. */
     fun descuentaAlojamiento(inicio: Map<String, Double>, moneda: String): Boolean = moneda == "ARS" || (inicio[moneda] ?: 0.0) <= 0
 
+    /** ✏️ "Corregir lo que tenemos": con qué tendrían que haber arrancado para que, después de los [cambios] y los [gastos],
+        les quede justo lo que contaron en [tienen]. Así lo corregido nunca cuenta dos veces una compra de dólares. */
+    fun inicioPara(tienen: Map<String, Double>, gastos: List<Pair<String, Double>>, cambios: List<EnElCamino.Cambio>): Map<String, Double> {
+        val movido = EnElCamino.bolsillo(emptyMap(), gastos, cambios)
+        return (tienen.keys + movido.keys).associateWith { (tienen[it] ?: 0.0) - (movido[it] ?: 0.0) }
+    }
+
     fun calcular(inicio: Map<String, Double>, gastos: List<Pair<String, Double>>, cambios: List<EnElCamino.Cambio>,
                  dolarHoy: Double, porUnidadHoy: Map<String, Double> = emptyMap()): Resultado {
         val queda = EnElCamino.bolsillo(inicio, gastos, cambios)

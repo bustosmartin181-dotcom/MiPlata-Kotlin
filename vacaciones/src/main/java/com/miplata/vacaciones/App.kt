@@ -100,7 +100,7 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
         Box(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
             when (pestana) {
                 Pestana.VIAJE -> if (!listo) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    else key(datos.vuelta) { MiViaje(datos, aguinaldo, ::avisar) }
+                    else key(datos.vuelta) { MiViaje(datos, aguinaldo, ::avisar, alConvertir = { pestana = Pestana.CAMBIO }) }
                 Pestana.CAMBIO -> Desplazable { PantallaCambio(Vacaciones.desde(datos.crudo).moneda, alAnotar = { n, monto, mon, pesos ->
                     val v = Vacaciones.desde(datos.crudo)
                     if (v.destino.isBlank()) avisar("Primero armá el viaje en Mi viaje")
@@ -148,7 +148,7 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
 
 /** Mi viaje: el panel y sus 5 partes. Cada parte vuelve al panel con ← o con el botón Atrás del teléfono. */
 @Composable
-private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) {
+private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, alConvertir: () -> Unit) {
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
     val e = remember { EstadoViaje(datos.crudo, ctx, alcance) { datos.guardarViaje(it) } }
@@ -200,6 +200,12 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
     fun captura() = elegirCaptura.launch("image/*")
     val volver = { parte = Parte.PANEL }
     val precios = rememberPrecios()
+    val guardado = datos.bolsillo(v.destino, v.fechaIda)
+    val bolsillo = guardado.conFondo(datos.fondo.total)
+    val pg = paraGastar(ctx, v, bolsillo, anotados, e.hoy)
+    val pesosAparte = quedaPorMoneda(bolsillo, anotados)["ARS"] ?: 0.0
+    fun anotar(l: List<Anotado>) { datos.guardarAnotados(v.destino, v.fechaIda, l); anotados = datos.anotados(v.destino, v.fechaIda) }
+    fun cambie(c: com.miplata.kotlin.nucleo.EnElCamino.Cambio) { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(cambios = guardado.cambios + c)); avisar("✓ Anotado") }
 
     AnimatedContent(parte, Modifier.fillMaxSize(), label = "parte", transitionSpec = {
         if (targetState == Parte.PANEL) (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
@@ -211,30 +217,31 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit) 
                     alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") },
                     alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") },
                     anotados = anotados, alAnotarProxima = { abrirProxima = true; parte = Parte.CAMINO },
-                    lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = datos.bolsillo(v.destino, v.fechaIda).conFondo(datos.fondo.total))
+                    lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = bolsillo,
+                    pg = pg, alAnotar = { anotar(anotados + it) }, alConvertir = alConvertir)
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS },
                     pagado = anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }, alPagar = ::pagarAlojamiento)
-                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS }, fondo = datos.fondo.total)
+                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS }, fondo = datos.fondo.total, pg = pg, pesosAparte = pesosAparte)
                 Parte.CAMINO -> {
                     val prox = abrirProxima
                     LaunchedEffect(Unit) { abrirProxima = false }
                     PantallaCamino(v, e.hoy, anotados, alGuardar = { l -> datos.guardarAnotados(v.destino, v.fechaIda, l); anotados = datos.anotados(v.destino, v.fechaIda) },
-                        bolsillo = datos.bolsillo(v.destino, v.fechaIda).conFondo(datos.fondo.total), alGuardarBolsillo = { datos.guardarBolsillo(v.destino, v.fechaIda, it) },
+                        bolsillo = bolsillo, guardado = guardado, alGuardarBolsillo = { datos.guardarBolsillo(v.destino, v.fechaIda, it) },
                         alVolver = volver, abrirProxima = prox, sincro = sincro)
                 }
                 Parte.LISTA -> PantallaLista(datos.lista(v.fuera, e.enAuto, v.moneda), v.diasHasta(e.hoy),
                     com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(','), alCambiar = { datos.guardarLista(it) }, alVolver = volver, sincro = sincro)
-                Parte.CARGA -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },
+                Parte.CARGA -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados.conCarga(a)); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = volver)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(e, v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
-                    alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque)
+                    alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque, pg = pg, pesosAparte = pesosAparte, alCambie = ::cambie)
                 Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
                 Parte.PASEOS -> PantallaPaseos(v, volver)
                 Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })
-                Parte.DONDE -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados + a); anotados = datos.anotados(v.destino, v.fechaIda) },
+                Parte.DONDE -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados.conCarga(a)); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = { parte = Parte.PLATA }, enLaRuta = false)
             }
         }

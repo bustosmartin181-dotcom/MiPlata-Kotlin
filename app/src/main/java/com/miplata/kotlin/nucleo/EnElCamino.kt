@@ -63,6 +63,18 @@ object EnElCamino {
         return r
     }
 
+    /** ⛽ A qué parada del plan corresponde una carga anotada desde la pantalla Nafta ("" = a ninguna).
+        Así, si el otro la marca en su teléfono, no queda anotada dos veces. */
+    fun paradaDeCarga(paradas: List<Parada>, moneda: String, ida: Boolean, estacion: String): String {
+        val id = when {
+            moneda != "ARS" -> "alla"
+            !ida -> "usp-vuelta"
+            estacion.contains("uspallata", true) -> "usp-ida"
+            else -> SALIDA
+        }
+        return if (paradas.any { it.id == id && it.tipo == Tipo.NAFTA }) id else ""
+    }
+
     /** Un rubro de "Plan vs. real", en pesos. */
     data class Rubro(val clave: String, val icono: String, val nombre: String, val plan: Double, val real: Double) {
         val sobra: Double get() = plan - real

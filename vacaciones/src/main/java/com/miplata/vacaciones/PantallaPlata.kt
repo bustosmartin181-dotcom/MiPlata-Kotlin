@@ -41,7 +41,10 @@ private val COLORES_APORTE = listOf(Color(0xFFFF7A59), Color(0xFFA66BFF), Color(
 @Composable
 fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double?, hoy: String, alCambiar: (Fondo) -> Unit, alVolver: () -> Unit,
                   alDondeCargar: (() -> Unit)? = null, precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null,
-                  alTanque: (Boolean) -> Unit = { e.tanqueMariela = it }) {
+                  alTanque: (Boolean) -> Unit = { e.tanqueMariela = it },
+                  pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado? = null, pesosAparte: Double = 0.0,
+                  alCambie: (com.miplata.kotlin.nucleo.EnElCamino.Cambio) -> Unit = {}) {
+    var compre by remember { mutableStateOf(false) }
     val k = LocalColores.current
     var detalle by remember { mutableStateOf<Vacaciones.Parte?>(null) }   // 🔍 la ventanita de Comida o Salidas
     var editando by remember { mutableStateOf<Int?>(null) }   // índice del aporte; -1 = uno nuevo
@@ -55,9 +58,15 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
     val salir = remember(v, alojEnAlla, libre, banco) {
         SalirCon.calcular(v, alojEnAlla, porDolarAlla(ctxS, v.moneda, cotizacionesGuardadas(ctxS)), pesosAca(ctxS, v.moneda))?.conLibre(libre.libre, banco) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TarjetaDisponible(libre, v, corta = false)
+        if (pg != null) {
+            CajaAlla(pg, pesosAparte, corta = false)
+            if (v.fechaIda.isEmpty() || hoy < v.fechaIda) SalirConLoQueTienen(pg, v, (salir?.pesosIda ?: 0.0) + (salir?.pesosVuelta ?: 0.0)) { compre = true }
+            /* ya salieron y no anotaron la compra de los de allá: se puede anotar igual */
+            else if (pg.local <= 0) BotonSuave("＋ Anotar los ${Divisas.moneda(pg.moneda).nombre.lowercase()} que compraste") { compre = true }
+        } else TarjetaDisponible(libre, v, corta = false)
+        if (compre && pg != null) DialogoCompreAlla(v, pg.comprar, hoy, alGuardar = { alCambie(it); compre = false }) { compre = false }
         TarjetaPrimerTanque(v, e.tanqueMariela, alTanque)
-        if (salir != null && salir.allaTotal + (salir.alojDolares ?: 0.0) > 0) {
+        if (pg == null && salir != null && salir.allaTotal + (salir.alojDolares ?: 0.0) > 0) {
             SalirConCaja(salir, Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }, banco,
                 Ruta.corto(v.destino).substringBefore(',').ifBlank { "destino" }, conImprevistos = v.imprevistos > 0)
             AlojamientoEnQue(salir, v) { alojEnAlla = it; guardarAlojEnAlla(ctxS, it) }
@@ -251,7 +260,7 @@ private fun SalirConDolares(s: SalirCon.Resultado, desde: String, banco: Double,
             Text(listOfNotNull(s.alojDolares?.let { "alojamiento ${dolaresTxt(it)}" },
                 s.dolaresResto?.takeIf { it > 0.5 }?.let { (if (conImprevistos) "comida, salidas e imprevistos " else "comida y salidas ") + dolaresTxt(it) },
                 s.dolaresLibres.takeIf { it >= 1 }?.let { "libre ${dolaresTxt(it)}" }).joinToString(" + ") +
-                " · los cambiás en $destino", fontSize = 12.5.sp, color = blanco.copy(alpha = 0.95f), lineHeight = 16.sp)
+                " · para cambiar en $destino o pagar con tarjeta", fontSize = 12.5.sp, color = blanco.copy(alpha = 0.95f), lineHeight = 16.sp)
         }
         if (s.allaTotal > 0) Bloque {
             Titulo(montoMoneda(s.allaTotal, s.alla), "${Divisas.moneda(s.alla).bandera} solo la ruta")

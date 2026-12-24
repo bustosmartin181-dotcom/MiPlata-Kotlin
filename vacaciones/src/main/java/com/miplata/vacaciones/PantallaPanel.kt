@@ -42,7 +42,8 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                   alCambiarDeViaje: (Int?) -> Unit, alBorrar: () -> Unit, alImportar: (Vacaciones) -> Unit = {},
                   anotados: List<Anotado> = emptyList(), alAnotarProxima: () -> Unit = {},
                   lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null,
-                  precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null, aportes: List<Aporte> = emptyList(), bolsillo: Bolsillo = Bolsillo()) {
+                  precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null, aportes: List<Aporte> = emptyList(), bolsillo: Bolsillo = Bolsillo(),
+                  pg: com.miplata.kotlin.nucleo.ParaGastar.Resultado? = null, alAnotar: (Anotado) -> Unit = {}, alConvertir: () -> Unit = {}) {
     val k = LocalColores.current
     var ordenando by remember { mutableStateOf(false) }
 
@@ -51,15 +52,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
 
     if (e.destino.isBlank()) { SinViaje { ir(Parte.DESTINO) }; return }
 
-    /* 🚗 durante el viaje, arriba de todo va "En el camino" con lo próximo que toca */
     val dia = EnElCamino.diaDelViaje(v, e.hoy)
-    if (dia != null) {
-        val paradas = remember(v) { EnElCamino.paradas(v) }
-        val hechas = anotados.map { it.parada }.toSet()
-        val proxima = paradas.firstOrNull { it.id !in hechas }
-        TarjetaProxima(v, dia, proxima, aPesosDelViaje(v), todasHechas = paradas.isNotEmpty() && proxima == null,
-            alVerTodo = { ir(Parte.CAMINO) }, alAnotar = alAnotarProxima)
-    } else Heroe(e, v) { ir(Parte.DESTINO) }
     val viajeT = v.rubros.filter { it.viaje != null }.sumOf { v.totalRubro(it) }
     val alojT = v.rubros.filter { it.n == ALOJ }.sumOf { v.totalRubro(it) }
     val gastosT = v.rubros.filter { it.viaje == null && it.n != ALOJ }.sumOf { v.totalRubro(it) }
@@ -85,7 +78,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     }
     /* 👫 la página de Mariela muestra este mismo resumen (cambia solo si cambia la zona, el nivel, el alojamiento…) */
     val nombreAlojR = LinkAlojamiento.partes(e.nombreAloj).first
-    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, salir, e.linkAloj, queda, libre) {
+    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, salir, e.linkAloj, queda, libre, pg, anotados) {
         kotlinx.serialization.json.buildJsonObject {
             put("destino", kotlinx.serialization.json.JsonPrimitive(e.destino))
             put("total", kotlinx.serialization.json.JsonPrimitive(Math.round(v.total)))
@@ -133,6 +126,12 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 put("comida", P(Math.round(libre.comida))); put("salidas", P(Math.round(libre.salidas))); put("otros", P(Math.round(libre.otros)))
                 put("libre", P(Math.round(libre.libre))); put("impr", P(Math.round(libre.imprevistos))); put("tanque", P(Math.round(libre.tanque)))
                 put("falta", P(Math.round(libre.falta))); put("alla", P(if (v.fuera && v.moneda != "ARS" && v.cambio > 0) Math.round(libre.disponible / v.cambio) else 0)) })
+            /* 🏖️ para gastar allá: la misma cuenta que acá. "sueltos" = lo ya descontado por moneda, para que la página
+               pueda restar sola lo que se marque después (aunque esta app esté cerrada) */
+            pg?.let { g -> put("pg", kotlinx.serialization.json.buildJsonObject {
+                put("mon", P(g.moneda)); put("usd", P(g.dolares)); put("loc", P(g.local)); put("r", P(g.porDolar)); put("comprar", P(g.comprar)); put("aloj", P(g.alojamiento)) }) }
+            put("sueltos", kotlinx.serialization.json.JsonObject(anotados.delBolsillo().filter { !it.esAlojamiento }.groupBy { it.moneda }
+                .mapValues { (_, l) -> kotlinx.serialization.json.JsonPrimitive(l.sumOf { it.monto }) }))
             put("queda", kotlinx.serialization.json.buildJsonObject {
                 put("total", P(Math.round(queda.totalPesos)))
                 put("m", kotlinx.serialization.json.JsonArray(queda.monedas.map { q -> kotlinx.serialization.json.buildJsonObject {
@@ -142,7 +141,8 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             /* 📍 las paradas del plan (peajes, cargas), para que Mariela las marque como pagadas desde la página */
             put("paradas", kotlinx.serialization.json.JsonArray(com.miplata.kotlin.nucleo.EnElCamino.paradas(v).map { pa -> kotlinx.serialization.json.buildJsonObject {
                 put("id", P(pa.id)); put("t", P(pa.tipo.clave)); put("ti", P(pa.titulo)); put("d", P(pa.detalle)); put("m", P(pa.monto))
-                put("mo", P(pa.moneda)); put("l", P(Math.round(pa.litros * 10) / 10.0)); put("v", P(pa.vuelta)) } }))
+                put("mo", P(pa.moneda)); put("l", P(Math.round(pa.litros * 10) / 10.0)); put("v", P(pa.vuelta))
+                if (pa.id == com.miplata.kotlin.nucleo.EnElCamino.SALIDA && v.tanqueMariela) put("tm", P(true)) } }))
             put("partes", kotlinx.serialization.json.JsonArray(runCatching { v.desglose() }.getOrDefault(emptyList()).map { pa ->
                 kotlinx.serialization.json.buildJsonObject {
                     put("i", kotlinx.serialization.json.JsonPrimitive(pa.icono)); put("n", kotlinx.serialization.json.JsonPrimitive(pa.nombre))
@@ -153,12 +153,45 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     LaunchedEffect(resumen, sincro) { runCatching { sincro?.subirResumen(resumen) } }
     val ctxOrden = androidx.compose.ui.platform.LocalContext.current
     var orden by remember { mutableStateOf(ordenPanel(ctxOrden)) }
-    Spacer(Modifier.height(12.dp))
+    var anotando by remember { mutableStateOf(false) }
+    var antesDeSalir by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val enlaces = androidx.compose.ui.platform.LocalUriHandler.current
+    /* 🏖️ lo que se usa allá, primero y a un toque */
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TiraDelViaje(v, e.hoy) { ir(Parte.DESTINO) }
+        if (pg != null) CajaAlla(pg, 0.0, corta = true) { ir(Parte.PLATA) } else TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
+        BotonFuerte("＋ Anotar un gasto") { anotando = true }
+        BotonesAlla(listOfNotNull(
+            Triple("💱", "Convertir un precio", alConvertir),
+            Triple("🏠", "Ir al alojamiento", {
+                val ciudad = Ruta.corto(e.destino).substringBefore(',')
+                val a = v.alojDir.trim()
+                val q = if (a.isNotBlank()) a + (if (a.contains(ciudad, true)) "" else ", $ciudad") else if (v.alojLat != 0.0) "${v.alojLat},${v.alojLon}" else ""
+                if (q.isBlank()) ir(Parte.ALOJAMIENTO)
+                else { runCatching { enlaces.openUri("https://www.google.com/maps/search/?api=1&query=" + android.net.Uri.encode(q)) }; Unit }
+            }),
+            Triple("🛣️", if (e.enAuto) "Peajes y paradas" else "Plan y gastos", { ir(Parte.CAMINO) }),
+            if (e.enAuto) Triple("⛽", "Nafta", { ir(Parte.CARGA) }) else null,
+            if (com.miplata.kotlin.nucleo.Paseos.para(v.destino).isNotEmpty()) Triple("🎡", "Paseos y playa", { ir(Parte.PASEOS) }) else null,
+            Triple("📇", "Documentos", { ir(Parte.DOCUMENTOS) })))
+        Caja(relleno = 16.dp, alTocar = { antesDeSalir = !antesDeSalir }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🧳 Antes de salir", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.texto)
+                    Text("fondo, cuentas, precios, lista y lo demás", fontSize = 13.sp, color = k.suave)
+                }
+                Text(if (antesDeSalir) "▴" else "▾", fontSize = 18.sp, color = k.texto)
+            }
+        }
+    }
+    if (anotando) DialogoAnotar(null, e.moneda, v, e.hoy, alGuardar = { alAnotar(it); anotando = false }, alQuitar = null, alCerrar = { anotando = false })
+    if (!antesDeSalir) return
+    Spacer(Modifier.height(10.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Heroe(e, v) { ir(Parte.DESTINO) }
         orden.forEach { bloque ->
             when (bloque) {
-                "fondo" -> { TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
-                    FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) }
+                "fondo" -> { FondoCorto(v.total, fondo, cantidadAportes) { ir(Parte.PLATA) }
                     if (fondo > 0) TarjetaQueda(queda, bolsillo.cambios.isNotEmpty()) { ir(Parte.CAMINO) } }
                 /* 🗺️ el mapita con el autito y ⛽ ¿Dónde cargo? (solo viajes en auto) */
                 "mapa" -> { if (e.enAuto) TarjetaMapita(v, e.hoy, sincro) { ir(Parte.CARGA) } }
@@ -195,35 +228,8 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                 }
                 /* 🔎 precios de Viña al día (los junta el robot de GitHub) */
                 "precios" -> { if (com.miplata.kotlin.nucleo.PreciosDestino.sirvePara(e.destino, v.moneda)) TarjetaPrecios(v, precios, e.hoy) { ir(Parte.PRECIOS) } }
-                "paseos" -> {
-                    val paseos = com.miplata.kotlin.nucleo.Paseos.para(v.destino)
-                    if (paseos.isNotEmpty()) Caja(relleno = 12.dp, alTocar = { ir(Parte.PASEOS) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("🎡", fontSize = 24.sp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Paseos y playa", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
-                                Text("Un itinerario para seguir o no: ${paseos.size} lugares, ${paseos.count { it.gratis }} gratis", fontSize = 12.5.sp, color = k.suave)
-                            }
-                            Text("›", fontSize = 22.sp, color = k.suave)
-                        }
-                    }
-                }
-                "camino" -> {
-            if (dia == null) Caja(relleno = 12.dp, alTocar = { ir(Parte.CAMINO) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🚗", fontSize = 24.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("En el camino", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
-                        Text("Para el viaje: anotás lo real y lo comparás con el plan", fontSize = 12.5.sp, color = k.suave)
-                    }
-                    Text("›", fontSize = 22.sp, color = k.suave)
-                }
-            }
-                }
                 "salir" -> {
-            if (dia == null && salir != null && (salir.allaTotal > 0 || salir.dolaresTotal > 0.5)) {
+            if (dia == null && pg == null && salir != null && (salir.allaTotal > 0 || salir.dolaresTotal > 0.5)) {
                 val conDolares = !salir.alojEnAlla && salir.dolaresTotal > 0.5
                 Caja(relleno = 12.dp, alTocar = { ir(Parte.PLATA) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -399,8 +405,7 @@ fun pesosAca(ctx: android.content.Context, moneda: String): Double =
 /* ↕️ El orden de los bloques del panel (la foto del viaje va siempre arriba). Se guarda en prefs "ajustes"/"panel_orden". */
 val BLOQUES_PANEL = listOf("fondo" to "💰 Fondo del viaje", "mosaicos" to "🗺️ Ruta, alojamiento, gastos y plata",
     "precios" to "🔎 Precios de Viña al día",
-    "paseos" to "🎡 Paseos y playa",
-    "mapa" to "🗺️ El mapita y ¿Dónde cargo?", "camino" to "🚗 En el camino", "salir" to "💵 Salí de … con", "lista" to "🧳 Lista y documentos", "compartir" to "📤 Compartir el viaje")
+    "mapa" to "🗺️ El mapita y ¿Dónde cargo?", "salir" to "💵 Salí de … con", "lista" to "🧳 Lista y documentos", "compartir" to "📤 Compartir el viaje")
 
 fun ordenPanel(ctx: android.content.Context): List<String> {
     val guardado = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE).getString("panel_orden", null)

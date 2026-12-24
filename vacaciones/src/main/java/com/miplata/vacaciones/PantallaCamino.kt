@@ -64,7 +64,9 @@ private data class Edicion(val tipo: Tipo, val parada: Parada? = null, val indic
 @Composable
 fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuardar: (List<Anotado>) -> Unit,
                    bolsillo: Bolsillo, alGuardarBolsillo: (Bolsillo) -> Unit, alVolver: () -> Unit, abrirProxima: Boolean = false,
-                   sincro: Sincro? = null) {
+                   sincro: Sincro? = null,
+                   /** Lo guardado tal cual, sin la plata del fondo: si no, al anotar un cambio el fondo quedaba fijo. */
+                   guardado: Bolsillo = bolsillo) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     val aPesos = aPesosDelViaje(v)
@@ -142,10 +144,13 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
             alQuitar = if (ed.indice >= 0) ({ alGuardar(anotados.filterIndexed { j, _ -> j != ed.indice }); editando = null }) else null,
             alCerrar = { editando = null })
     }
-    if (cambiando) DialogoCambie(v, monedas, hoy, alGuardar = { c -> alGuardarBolsillo(bolsillo.copy(cambios = bolsillo.cambios + c)); cambiando = false },
+    if (cambiando) DialogoCambie(monedas, hoy, alGuardar = { c -> alGuardarBolsillo(guardado.copy(cambios = guardado.cambios + c)); cambiando = false },
         alCerrar = { cambiando = false })
-    if (saliendo) DialogoSalgo(v, monedas, bolsillo.inicio.ifEmpty { sugerido(v, ctx) },
-        alGuardar = { alGuardarBolsillo(bolsillo.copy(inicio = it)); saliendo = false }, alCerrar = { saliendo = false })
+    if (saliendo) DialogoSalgo(monedas, if (bolsillo.inicio.isEmpty() && !bolsillo.contado) sugerido(v, ctx) else EnElCamino.bolsillo(bolsillo.inicio, anotados.salioDe(bolsillo), bolsillo.cambios),
+        alGuardar = { tienen ->
+            val b = guardado.copy(contado = true)
+            alGuardarBolsillo(b.copy(inicio = com.miplata.kotlin.nucleo.LoQueQueda.inicioPara(tienen, anotados.salioDe(b), b.cambios))); saliendo = false
+        }, alCerrar = { saliendo = false })
 }
 
 /** Con cuánto conviene salir de cada moneda, según el plan (lo mismo que dice "Plata para separar en efectivo"). */
@@ -250,12 +255,11 @@ private fun TarjetaBolsillo(v: Vacaciones, monedas: List<String>, b: Bolsillo, a
     val k = LocalColores.current
     Caja {
         Etiqueta("👛 Plata en el bolsillo", ayuda = "Es el efectivo que les tendría que quedar de cada moneda:\n\n" +
-            "con lo que salieron (lo cargás en \"Con cuánto salimos\")\n+ lo que recibieron al cambiar plata\n− lo que dieron al cambiar\n− todo lo que anotaron en esa moneda (menos lo de la tarjeta de Mariela).\n\n" +
-            "Si en \"Con cuánto salimos\" cargás dólares, poné los que llevan de verdad: ahí ya no descuento el alojamiento pagado antes.\n\n" +
-            "Si no coincide con lo que tienen en la billetera, seguramente falta anotar algún gasto.")
-        if (b.inicio.isEmpty()) {
+            "la plata del fondo\n+ lo que recibieron al cambiar plata\n− lo que dieron al cambiar\n− todo lo que anotaron en esa moneda (menos lo de la tarjeta de Mariela).\n\n" +
+            "Si no coincide con lo que tienen, contá la plata y ponela en \"Corregir lo que tenemos\": la app acomoda la cuenta sola.")
+        if (b.inicio.isEmpty() && !b.contado) {
             Text("Cargá con cuánta plata en efectivo salen de cada moneda y te voy diciendo cuánto les queda.", fontSize = 13.sp, color = k.suave)
-            BotonFuerte("💵 Con cuánto salimos") { alSalgo() }
+            BotonFuerte("💵 Cuánta plata tenemos") { alSalgo() }
         } else {
             val queda = EnElCamino.bolsillo(b.inicio, anotados.salioDe(b), b.cambios)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,7 +276,7 @@ private fun TarjetaBolsillo(v: Vacaciones, monedas: List<String>, b: Bolsillo, a
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BotonSuave("💱 Cambié plata", Modifier.weight(1f)) { alCambie() }
-                BotonSuave("✏️ Con cuánto salimos", Modifier.weight(1f)) { alSalgo() }
+                BotonSuave("✏️ Corregir lo que tenemos", Modifier.weight(1f)) { alSalgo() }
             }
             if (b.cambios.isNotEmpty()) Text(b.cambios.joinToString("\n") { "💱 ${Fechas.diaYMes(it.fecha)}: ${montoMoneda(it.montoDe, it.de)} → ${montoMoneda(it.montoA, it.a)}" },
                 fontSize = 12.sp, color = k.suave)
@@ -408,12 +412,12 @@ private fun DialogoReal(ed: Edicion, a: Anotado?, v: Vacaciones, monedas: List<S
 
 /** 💱 Cambiaron plata en el camino (ej: dólares por pesos chilenos en Viña). */
 @Composable
-private fun DialogoCambie(v: Vacaciones, monedas: List<String>, hoy: String, alGuardar: (EnElCamino.Cambio) -> Unit, alCerrar: () -> Unit) {
+fun DialogoCambie(monedas: List<String>, hoy: String, alGuardar: (EnElCamino.Cambio) -> Unit, alCerrar: () -> Unit, sugerido: EnElCamino.Cambio? = null) {
     val k = LocalColores.current
-    var de by remember { mutableStateOf(if ("USD" in monedas) "USD" else "ARS") }
-    var a by remember { mutableStateOf(monedas.firstOrNull { it != "ARS" && it != "USD" } ?: "ARS") }
-    var md by remember { mutableStateOf("") }
-    var ma by remember { mutableStateOf("") }
+    var de by remember { mutableStateOf(sugerido?.de ?: if ("USD" in monedas) "USD" else "ARS") }
+    var a by remember { mutableStateOf(sugerido?.a ?: monedas.firstOrNull { it != "ARS" && it != "USD" } ?: "ARS") }
+    var md by remember { mutableStateOf(sugerido?.montoDe?.takeIf { it > 0 }?.let { textoMonto(it) } ?: "") }
+    var ma by remember { mutableStateOf(sugerido?.montoA?.takeIf { it > 0 }?.let { textoMonto(it) } ?: "") }
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
         title = { Text("💱 Cambié plata", fontWeight = FontWeight.Bold) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -431,15 +435,15 @@ private fun DialogoCambie(v: Vacaciones, monedas: List<String>, hoy: String, alG
         dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
 }
 
-/** 💵 Con cuánto efectivo salen de cada moneda (viene completado con lo que sugiere el plan). */
+/** 💵 Lo que tienen ahora de cada moneda (viene completado con lo que calcula la app). */
 @Composable
-private fun DialogoSalgo(v: Vacaciones, monedas: List<String>, inicial: Map<String, Double>, alGuardar: (Map<String, Double>) -> Unit, alCerrar: () -> Unit) {
+private fun DialogoSalgo(monedas: List<String>, inicial: Map<String, Double>, alGuardar: (Map<String, Double>) -> Unit, alCerrar: () -> Unit) {
     val k = LocalColores.current
     val valores = remember { mutableStateMapOf<String, String>().apply { monedas.forEach { put(it, inicial[it]?.let { n -> textoMonto(Math.round(n).toDouble()) } ?: "") } } }
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
-        title = { Text("💵 Con cuánto salimos", fontWeight = FontWeight.Bold) },
+        title = { Text("💵 Cuánta plata tenemos", fontWeight = FontWeight.Bold) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("El efectivo que llevan de cada moneda al salir. Viene completado con lo que sugiere el plan: corregilo con lo que lleven de verdad.",
+            Text("Contá lo que tienen AHORA de cada moneda y ponelo acá. No hace falta restar nada: lo que ya compraron o pagaron lo tiene en cuenta la app.",
                 fontSize = 13.sp, color = k.suave)
             monedas.forEach { c ->
                 CampoMonto(valores[c] ?: "", { valores[c] = it }, when (c) { "ARS" -> "Pesos"; "USD" -> "Dólares"; else -> Divisas.moneda(c).nombre },
