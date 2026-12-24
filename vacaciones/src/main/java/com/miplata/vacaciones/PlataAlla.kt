@@ -120,9 +120,9 @@ private fun paraQueSirve(moneda: String, alla: String, donde: String): Ayuda {
     return when (moneda) {
         "USD" -> Ayuda("🇺🇸 ¿Para qué sirven los dólares?", "Son la plata para gastar en $lugar." +
             (if (alla == "CLP") "\n\n📱 Una parte va en Prex, para pagar con el celu." else "") + "\n\n💵 Otra va en billetes, para cambiar allá.")
-        "ARS" -> Ayuda("🇦🇷 ¿Para qué sirven los argentinos?", "⛽ Para la nafta y el peaje de este lado.\n\n🛒 Para comprar los $deAlla.\n\n🔒 El resto queda de respaldo" +
+        "ARS" -> Ayuda("🇦🇷 ¿Para qué sirven los argentinos?", "⛽ Para la nafta y el peaje de este lado.\n\n🇺🇸 Para comprar dólares. Con los dólares, allá sacan los $deAlla.\n\n🔒 El resto queda de respaldo" +
             (if (donde.isNotEmpty()) " en $donde" else "") + ".\n\nEn $lugar no sirven.")
-        else -> Ayuda("${Divisas.moneda(alla).bandera} ¿Para qué sirven los $deAlla?", "Son efectivo para arrancar: los peajes de ida y la primera noche.\n\nPara la vuelta, cambian dólares allá.")
+        else -> Ayuda("${Divisas.moneda(alla).bandera} ¿Para qué sirven los $deAlla?", "🛣️ Para los peajes de ida, que se pagan en efectivo.\n\n🛒 Con pesos argentinos, comprá solo esos pocos: salen más caros.\n\n💵 Los demás, cambiando dólares allá.")
     }
 }
 
@@ -172,7 +172,7 @@ fun CajaFaltaComprar(faltan: List<PlataDelViaje.Compra>, alComprar: (PlataDelVia
                         Text("${Divisas.moneda(c.moneda).bandera} ${compraTxt(c)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = k.texto)
                         if (c.moneda != "USD") BotonAyuda(paraQueSirve(c.moneda, c.moneda, ""))
                     }
-                    Text(listOfNotNull(if (c.pesos > 0) arTxt(c.pesos) else null, if (c.moneda != "USD") "para la ida y la primera noche" else null).joinToString(", "),
+                    Text(listOfNotNull(if (c.pesos > 0) arTxt(c.pesos) else null, if (c.moneda != "USD") "para los peajes de ida" else null).joinToString(", "),
                         fontSize = 13.sp, lineHeight = 17.sp, color = k.suave)
                 }
                 Spacer(Modifier.width(10.dp))

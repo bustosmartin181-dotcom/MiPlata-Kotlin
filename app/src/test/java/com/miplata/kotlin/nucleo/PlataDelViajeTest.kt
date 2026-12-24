@@ -82,6 +82,6 @@ class PlataDelViajeTest {
         assertEquals(mapOf("USD" to 0.0), PlataDelViaje.trasComprar(e, c("ARS", "USD", 100.0), false))
         assertEquals(mapOf("USD" to 0.0), PlataDelViaje.trasComprar(e, c("ARS", "USD", 30.0), true))
         assertEquals(e, PlataDelViaje.trasComprar(e, c("USD", "CLP", 5_000.0), false))
-        assertEquals(30_000.0, ParaGastar.paraArrancar(8_150.0, 995.0), 0.0)
+        assertEquals(15_000.0, ParaGastar.paraArrancar(8_150.0), 0.0); assertEquals(0.0, ParaGastar.paraArrancar(0.0), 0.0)
     }
 }

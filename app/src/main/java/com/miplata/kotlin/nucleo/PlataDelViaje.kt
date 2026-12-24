@@ -19,7 +19,7 @@ object PlataDelViaje {
     fun faltaComprar(v: Vacaciones, pg: ParaGastar.Resultado, elegido: Map<String, Double>, tienen: Map<String, Double>,
                      hechas: Set<String>, precioDolar: Double, precioAlla: Double, hoy: String): List<Compra> {
         if (v.fechaIda.isNotEmpty() && hoy >= v.fechaIda) return emptyList()
-        val alla = Compra(pg.moneda, elegido[pg.moneda]?.takeIf { it > 0 } ?: if (pg.local > 0) 0.0 else ParaGastar.paraArrancar(pg.ida, pg.porDolar), precioAlla)
+        val alla = Compra(pg.moneda, elegido[pg.moneda]?.takeIf { it > 0 } ?: if (pg.local > 0) 0.0 else ParaGastar.paraArrancar(pg.ida), precioAlla)
         val dolares = Compra("USD", elegido["USD"] ?: dolaresParaElPlan(v, pg, alla, (tienen["ARS"] ?: 0.0) - rutaDeAca(v, hechas), precioDolar), precioDolar)
         return listOf(dolares, alla).filter { it.monto > 0 }
     }

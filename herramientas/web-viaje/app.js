@@ -704,7 +704,7 @@ function detalleGastar(p) {
     ${p.loc > 0 ? fila2(`${f} ${p.mon === "CLP" ? "Chilenos" : esc(p.mon)}${infoPlata(p.mon)}`, "en billetes", m(p.loc) + ar(p.loc)) : p.loc < 0 ? fila2("💳 Ya pagado allá", "con los dólares o con tarjeta", "−" + m(-p.loc) + ar(p.loc)) : ""}
     ${p.aloj > 0 ? fila2("🏠 Alojamiento sin pagar", "", "−" + m(p.aloj) + ar(-p.aloj)) : ""}
     ${p.ida + p.vuelta > 0 ? fila2("🚗 Guardado para la ruta", ruta, "−" + m(p.ida + p.vuelta) + ar(-p.ida - p.vuelta)) : ""}</div>`;
-  if (p.comprar) h += `<div class="card comprar"><div class="lab">🛒 FALTA COMPRAR</div>${p.comprar.length ? p.comprar.map((c) => fila2(`${c.c === "USD" ? "🇺🇸" : f} <b>${plata(c.m, c.c)}</b>${c.c === "USD" ? "" : infoPlata(c.c)}`, [c.p > 0 ? `🇦🇷 ${pesos(c.p)}` : "", c.c === "USD" ? "" : "para la ida y la primera noche"].filter((x) => x).join(", "), "")).join("") + `<p class="suave chico">Cuando lo compren, ${esc(otroNombre())} toca "Ya compré" en su app y se suma solo.</p>` : `<b class="verde">✓ Nada. Ya compraron todo.</b>`}</div>`;
+  if (p.comprar) h += `<div class="card comprar"><div class="lab">🛒 FALTA COMPRAR</div>${p.comprar.length ? p.comprar.map((c) => fila2(`${c.c === "USD" ? "🇺🇸" : f} <b>${plata(c.m, c.c)}</b>${c.c === "USD" ? "" : infoPlata(c.c)}`, [c.p > 0 ? `🇦🇷 ${pesos(c.p)}` : "", c.c === "USD" ? "" : "para los peajes de ida"].filter((x) => x).join(", "), "")).join("") + `<p class="suave chico">Cuando lo compren, ${esc(otroNombre())} toca "Ya compré" en su app y se suma solo.</p>` : `<b class="verde">✓ Nada. Ya compraron todo.</b>`}</div>`;
   h += comoLlevarla(p);
   const q = quedaAhora(r), ars = q && q.cargado && q.m.find((x) => x.c === "ARS");
   if (ars) {
@@ -721,8 +721,8 @@ function paraQueSirve(mo) {
   const p = paraGastar(E.resumen); if (!p) return;
   const lugar = esc(pais(p.mon)[0]), nom = p.mon === "CLP" ? "chilenos" : esc(p.mon);
   if (mo === "USD") modal("🇺🇸 ¿Para qué sirven los dólares?", `<p>Son la plata para gastar en ${lugar}.</p>${p.mon === "CLP" ? "<p>📱 Una parte va en Prex, para pagar con el celu.</p>" : ""}<p>💵 Otra va en billetes, para cambiar allá.</p>`);
-  else if (mo === "ARS") modal("🇦🇷 ¿Para qué sirven los argentinos?", `<p>⛽ Para la nafta y el peaje de este lado.</p><p>🛒 Para comprar los ${nom}.</p><p>🔒 El resto queda de respaldo${p.donde ? ` en ${esc(p.donde)}` : ""}.</p><p>En ${lugar} no sirven.</p>`);
-  else modal(`${pais(p.mon)[2]} ¿Para qué sirven los ${nom}?`, `<p>Son efectivo para arrancar: los peajes de ida y la primera noche.</p><p>Para la vuelta, cambian dólares allá.</p>`);
+  else if (mo === "ARS") modal("🇦🇷 ¿Para qué sirven los argentinos?", `<p>⛽ Para la nafta y el peaje de este lado.</p><p>🇺🇸 Para comprar dólares. Con los dólares, allá sacan los ${nom}.</p><p>🔒 El resto queda de respaldo${p.donde ? ` en ${esc(p.donde)}` : ""}.</p><p>En ${lugar} no sirven.</p>`);
+  else modal(`${pais(p.mon)[2]} ¿Para qué sirven los ${nom}?`, `<p>🛣️ Para los peajes de ida, que se pagan en efectivo.</p><p>🛒 Con pesos argentinos, comprá solo esos pocos: salen más caros.</p><p>💵 Los demás, cambiando dólares allá.</p>`);
 }
 /** 🧳 Qué llevar en la mano y qué en Prex: la misma cuenta que la app (PlataDelViaje.comoLlevarla). Los montos, solo antes de salir. */
 function comoLlevarla(p) {

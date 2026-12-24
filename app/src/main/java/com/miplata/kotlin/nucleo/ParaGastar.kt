@@ -4,8 +4,6 @@ package com.miplata.kotlin.nucleo
    los dólares que les quedan + los de allá que tienen − lo que falta pagar de la ruta allá (peajes y bencina).
    Lo que todavía falta comprar no cuenta (PlataDelViaje), y los pesos argentinos van aparte: allá no sirven. La página de Mariela hace esta misma cuenta (paraGastar en app.js). */
 object ParaGastar {
-    /** Para la primera noche, además de los peajes de la ida. */
-    private const val PRIMERA_NOCHE_USD = 20.0
 
     /**
      * @param dolares / [local] lo que les queda de cada moneda ([local] puede ser negativo: pagaron allá con los dólares o con tarjeta).
@@ -30,10 +28,12 @@ object ParaGastar {
         return ida.sumOf { it.monto } to vuelta.sumOf { it.monto }
     }
 
-    /** Pocos, solo para arrancar: los peajes de la ida y algo para la primera noche, redondeado para arriba. */
-    fun paraArrancar(ida: Double, porDolar: Double): Double {
-        val n = ida + PRIMERA_NOCHE_USD * porDolar
-        val paso = Math.pow(10.0, Math.floor(Math.log10(n.coerceAtLeast(1.0))))
+    /** Los pocos que conviene comprar acá: los peajes de la ida con un margen, redondeado para arriba. Con pesos argentinos salen más caros
+        que cambiando dólares allá, así que el resto se cambia allá. 0 = no hay peajes. */
+    fun paraArrancar(ida: Double): Double {
+        if (ida <= 0) return 0.0
+        val n = ida * 1.5
+        val paso = Math.pow(10.0, Math.floor(Math.log10(n.coerceAtLeast(1.0)))) / 2
         return Math.ceil(n / paso - 1e-9) * paso
     }
 
