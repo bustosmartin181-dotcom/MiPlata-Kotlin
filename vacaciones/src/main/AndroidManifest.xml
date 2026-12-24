@@ -46,6 +46,13 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="image/*" />
             </intent-filter>
+            <!-- 📥 Los datos del viaje que llegan listos en un link (docs/viaje/cargar.html). Siempre pregunta antes de cargarlos. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="misvacaciones" android:host="cargar" />
+            </intent-filter>
         </activity>
         <service android:name=".Seguimiento" android:exported="false" android:foregroundServiceType="location" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.archivos"

@@ -585,7 +585,7 @@ function presupuesto() {
       (r.auto ? mos("🗺️", "#3B82F6", "La ruta", r.viaje, [r.km > 0 ? miles(r.km) + " km" : "", r.peajes > 0 ? r.peajes + " peajes" : ""].filter((x) => x).join(" · "), "ruta") : mos("✈️", "#3B82F6", "El viaje", r.viaje, "pasajes", "ruta")) +
       mos("🏠", "#F59E0B", "Alojamiento", r.aloj, [r.alojPag ? "✓ pagado" : "", r.alojNom, r.noches ? r.noches + " noches" : ""].filter((x) => x).join(" · "), "aloj") +
       mos("🧾", "#D946EF", "Gastos allá", r.gastos, [r.nivel, r.dias ? r.dias + " días" : ""].filter((x) => x).join(" · "), "gastos") +
-      `<div class="mos" data-sec="plata"><span class="mi" style="background:#10B98122">💰</span><small>La plata</small><b class="${sobra >= 0 ? "verde" : "rojo"}">${r.fondo > 0 ? (sobra >= 0 ? "+" : "−") + pesos(Math.abs(sobra)) : "—"}</b><em>${r.fondo > 0 ? (sobra >= 0 ? "les sobra" : "falta juntar") : "falta el fondo"}</em><span class="ver">Ver ›</span></div></div>
+      `<div class="mos" data-sec="plata"><span class="mi" style="background:#10B98122">💰</span><small>La plata</small><b class="${sobra >= 0 ? "verde" : "rojo"}">${r.fondo > 0 ? (sobra >= 0 ? "+" : "−") + pesos(Math.abs(sobra)) : "—"}</b><em>${r.fondo > 0 ? (sobra >= 0 ? "les sobra" : "falta juntar") : "falta el fondo"}</em><span class="ver">Ver ›</span></div></div>${(r.paseos || []).length ? `<div class="bolsa" data-sec="paseos"><div class="btit"><span>🎡 Paseos y playa</span><b>Ver ›</b></div></div>` : ""}
       ${(r.partes || []).length ? `<div class="lab mt">EN QUÉ SE VA LA PLATA</div>` + r.partes.map((x) => `<div class="cot"><span>${esc(x.i)} ${esc(x.n)}<small class="pdet">${esc(x.d || "")}</small></span><b>${pesos(x.m)}</b></div>`).join("") + `<div class="cot ptotal"><span>Todo el viaje</span><b>${pesos(r.total)}</b></div>` : ""}
       <p class="suave chico">Son los mismos números que ve ${esc(otroNombre())} en su app (en efectivo). Si cambia algo, se actualiza solo.</p>`;
   }
@@ -646,6 +646,17 @@ function seccion(sec) {
     h += `<div class="card"><div class="ptot"><div><small>${esc(r.nivel || "")}${r.dias ? ` · ${r.dias} días` : ""}</small><b>Lo planeado</b></div><div class="der"><small>Total</small><b>${pesos(gs.reduce((a, x) => a + x.m, 0))}</b></div></div>
       ${gs.map((x) => fila2(`${esc(x.i)} ${esc(x.n)}`, esc(x.d), pesos(x.m))).join("")}</div>
       <div class="card"><p class="suave chico" style="margin:0">🧾 Lo que ya gastaron está en la pestaña <b>Gastos</b>, y lo podés anotar vos también.</p></div>`;
+  } else if (sec === "paseos") {
+    tit = "🎡 Paseos y playa";
+    h += `<div class="card"><p class="suave chico" style="margin:0">Ideas para cada día: nada es obligatorio y no está sumado en los gastos. Tocá un lugar para ver el camino. Los precios son por persona.</p></div>`;
+    const ida = (E.viaje || {}).ida, SEM = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+    [...new Set((r.paseos || []).map((x) => x.dia))].forEach((n) => {
+      const l = r.paseos.filter((x) => x.dia === n), f = n > 0 && ida ? new Date(ida + "T12:00:00") : null;
+      if (f) f.setDate(f.getDate() + n - 1);
+      h += `<div class="card"><div class="lab">${f && !isNaN(f) ? `${SEM[f.getDay()]} ${f.getDate()}/${f.getMonth() + 1} · ` : n > 0 ? `Día ${n} · ` : ""}${esc(l[0].t)}</div>${l[0].c ? `<p class="suave chico">${esc(l[0].c)}</p>` : ""}
+        ${l.map((x) => `<a class="cot" target="_blank" rel="noopener" href="${esc(x.l)}"><span>${esc(x.i)} ${esc(x.n)}<small class="pdet">🕐 ${esc(x.h)}<br>${esc(x.d)}</small></span><b${x.p === "Gratis" ? ` class="verde"` : ""}>${esc(x.p)}</b></a>`).join("")}
+        ${n > 0 ? `<p class="chico"><b>${l[0].s > 0 ? `Para los dos: ${enMon(l[0].s, "CLP")}${l[0].q ? `. Incluye ${esc(l[0].q)}.` : ""}` : "Todo gratis"}</b></p>` : ""}</div>`;
+    });
   } else if (sec === "plata") {
     tit = "💰 La plata";
     const sobra = (r.fondo || 0) - r.total;

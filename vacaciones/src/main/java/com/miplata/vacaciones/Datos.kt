@@ -189,6 +189,30 @@ class Datos(ctx: Context) {
             (if (mudaBolsillo) mapOf("bolsillo" to JsonObject(bolsillos - de + (a to bolsillos[de]!!))) else emptyMap())) }
     }
 
+    /** 📥 Carga en el viaje abierto los datos que llegaron en un link. No duplica nada. Devuelve qué hizo, para avisar. */
+    fun cargar(c: com.miplata.kotlin.nucleo.CargaViaje): String {
+        val antes = Vacaciones.desde(crudo)
+        val v = c.enElViaje(antes)
+        if (Vacaciones.otros(crudo).none { it.destino == antes.destino && it.fechaIda == antes.fechaIda }) mudarFecha(v.destino, antes.fechaIda, v.fechaIda)
+        guardarViaje(v)
+        val b = bolsillo(v.destino, v.fechaIda)
+        val (cambios, compra) = c.compra(b.inicio, b.cambios)
+        if (cambios != b.cambios) guardarBolsillo(v.destino, v.fechaIda, b.copy(cambios = cambios))
+        if (c.alojPagado && c.alojTotal > 0) {
+            val lista = anotados(v.destino, v.fechaIda)
+            val precio = com.miplata.kotlin.nucleo.LoQueQueda.precioDeCompra("USD", cambios, v.dolar).takeIf { it > 0 } ?: v.dolar
+            val viejo = lista.firstOrNull { it.esAlojamiento }
+            val pago = (viejo ?: Anotado("Alojamiento", 0.0, "USD", 0.0, c.fecha.ifEmpty { com.miplata.kotlin.nucleo.Fechas.hoy() },
+                com.miplata.kotlin.nucleo.EnElCamino.Tipo.OTRO.clave, parada = com.miplata.kotlin.nucleo.EnElCamino.ALOJAMIENTO))
+                .copy(monto = c.alojTotal, moneda = "USD", pesos = c.alojTotal * precio)
+            val nueva = lista.filter { !it.esAlojamiento } + pago
+            if (nueva != lista) guardarAnotados(v.destino, v.fechaIda, nueva)
+        }
+        vuelta++
+        return if (c.dolares > 0 && compra == com.miplata.kotlin.nucleo.CargaViaje.Compra.NO_TOCADA)
+            "✓ Cargado. Ya tenías otros dólares cargados: esos no los toqué" else "✓ Listo, ya está todo cargado"
+    }
+
     /* 👛 La plata en el bolsillo de cada viaje: con cuánto salen y los cambios de moneda que hicieron */
     fun bolsillo(destino: String, fechaIda: String): Bolsillo =
         bolsilloDe((crudo["bolsillo"] as? JsonObject)?.get(claveViaje(destino, fechaIda)) as? JsonObject)
