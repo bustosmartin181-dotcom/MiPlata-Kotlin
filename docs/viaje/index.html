@@ -28,7 +28,7 @@ body{background:var(--fondo);color:var(--texto);font-family:system-ui,-apple-sys
 @media (prefers-color-scheme:dark){.cren.mejor{background:#123527;border-color:#1f6b4a}.mons button.on{background:#3a1a28;color:#ff9cc0}}
 .pasti{display:inline-block;background:var(--verde);color:#fff;border-radius:20px;padding:6px 12px;font-size:13px;font-weight:800;margin-top:4px}
 .rev{width:100%;border:1px dashed var(--linea);background:none;color:var(--suave);border-radius:12px;padding:9px;font-family:inherit;font-size:13.5px;font-weight:700;margin-top:10px}
-.i{display:inline-flex;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;align-items:center;justify-content:center;font-size:11px;font-weight:900;font-style:italic;font-family:Georgia,serif;cursor:pointer;vertical-align:middle;margin-left:4px;color:var(--rosa)}
+.i[data-plata]{position:relative}.i[data-plata]::after{content:"";position:absolute;inset:-11px}.i{display:inline-flex;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;align-items:center;justify-content:center;font-size:11px;font-weight:900;font-style:italic;font-family:Georgia,serif;cursor:pointer;vertical-align:middle;margin-left:4px;color:var(--rosa)}
 .tabla{width:100%;border-collapse:collapse;font-size:14.5px}.tabla th{text-align:left;color:var(--suave);font-size:12px;padding:4px 2px}.tabla td{padding:8px 2px;border-top:1px solid var(--linea)}.tabla td:last-child,.tabla th:last-child{text-align:right}
 p.chico{font-size:12.5px;margin:8px 0 0;line-height:1.4}
 .pasos{padding-left:22px;line-height:1.5;font-size:14.5px}.pasos li{margin-bottom:6px}
@@ -116,6 +116,6 @@ small.arg,.gastar small.arg,.gastar2 small.arg,.pdet small.arg{display:block;fon
 <body>
 <div id="app"><div class="vacio">Abriendo el viaje…</div></div>
 <div id="aviso"></div>
-<script type="module" src="app.js?v=412"></script>
+<script type="module" src="app.js?v=413"></script>
 </body>
 </html>
