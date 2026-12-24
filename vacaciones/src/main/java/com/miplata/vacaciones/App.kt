@@ -260,7 +260,9 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(e, v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
                     alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque, plata = plata, bolsillo = bolsillo, anotados = anotados, alCambie = ::cambie, alTener = ::tenemos, alQuitarCambio = ::quitarCambio,
-                    alCambiarAlla = { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(cambianAlla = it)) })
+                    alCambiarAlla = { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(cambianAlla = it)) },
+                    alFaltar = { m, n -> datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(falta = guardado.falta + (m to n), cambianAlla = if (m == v.moneda) n <= 0 else guardado.cambianAlla)); avisar("✓ Guardado") },
+                    alPrex = { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(prex = it)); avisar("✓ Guardado") })
                 Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
                 Parte.PASEOS -> PantallaPaseos(v, volver)
                 Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })

@@ -34,7 +34,7 @@ import com.miplata.kotlin.ui.dolaresTxt
 import com.miplata.kotlin.ui.montoMoneda
 import com.miplata.kotlin.ui.textoMonto
 
-/* 🏖️ "Para gastar en Chile": la única cuenta de cuánto pueden gastar allá, en chilenos y con lo que tienen de verdad
+/* 🏖️ Lo que tienen (igual que el banco), cómo lo llevan y cuánto da por día en Chile: una sola cuenta, con lo que tienen de verdad
    (nucleo/ParaGastar). La usan el panel, La plata y Gastos; la página de Mariela muestra la misma. */
 
 /** Lo que les queda por moneda, según lo anotado. */
@@ -48,7 +48,7 @@ fun paraGastar(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotado
 
 /** Todo lo que muestra "La plata": lo de allá ([pg]), lo que falta comprar y los pesos partidos. */
 class LaPlata(val pg: ParaGastar.Resultado?, val faltan: List<PlataDelViaje.Compra>, val pesos: PlataDelViaje.Pesos, val donde: String, val antesDeSalir: Boolean,
-              /** 📱 Los dólares que piensan llevar en Prex (0 = no lo dijeron). */
+              /** 📱 Los dólares que van en Prex: los que eligieron o, para Chile, los que sugiere la app. */
               val prex: Double = 0.0,
               /** No compran acá la moneda de allá: cambian dólares al cruzar. */
               val cambianAlla: Boolean = false)
@@ -57,8 +57,9 @@ fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: 
     val tienen = quedaPorMoneda(b, anotados); val hechas = anotados.map { it.parada }.toSet()
     val pg = paraGastar(ctx, v, b, anotados, hoy)
     val precioDolar = LoQueQueda.precioDeCompra("USD", b.cambios, 0.0).takeIf { it > 0 } ?: dolarBanco(ctx, v)
-    val faltan = pg?.let { PlataDelViaje.faltaComprar(v, it, b.falta, tienen, hechas, precioDolar, cuentasEfectivo(ctx, v.moneda).pesosAca, hoy, b.cambianAlla) }.orEmpty()
-    return LaPlata(pg, faltan, PlataDelViaje.pesos(v, tienen, faltan, hechas), b.donde, v.fechaIda.isEmpty() || hoy < v.fechaIda, b.prex, b.cambianAlla && (pg?.local ?: 0.0) <= 0)
+    val faltan = pg?.let { PlataDelViaje.faltaComprar(v, it, b.falta, precioDolar, cuentasEfectivo(ctx, v.moneda).pesosAca, hoy, b.cambianAlla) }.orEmpty()
+    return LaPlata(pg, faltan, PlataDelViaje.pesos(v, tienen, faltan, hechas), b.donde, v.fechaIda.isEmpty() || hoy < v.fechaIda,
+        PlataDelViaje.enPrex(b.prex ?: 0.0.takeIf { v.moneda != "CLP" }, pg?.dolares ?: 0.0), b.cambianAlla && (pg?.local ?: 0.0) <= 0)
 }
 
 /** 🇦🇷 Un monto de allá de "Para gastar" en pesos argentinos: sale de los dólares, así que va al dólar oficial y al cambio de esa cuenta. */
@@ -103,7 +104,7 @@ fun CajaFaltaPlata(v: Vacaciones, alTener: (Map<String, Double>) -> Unit) {
     val k = LocalColores.current
     var abierto by remember { mutableStateOf(false) }
     Caja(relleno = 16.dp) {
-        Text("PARA GASTAR EN ${pais(v.moneda).uppercase()}", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+        Text("🏦 LO QUE TENÉS", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
         Text("Falta cargar cuánta plata tienen", fontSize = 20.sp, fontWeight = FontWeight.Black, color = k.texto)
         Text("No tengo anotados dólares ni plata de ${pais(v.moneda)}. Poné lo que tienen y te digo cuánto pueden gastar por día.", fontSize = 14.sp, lineHeight = 19.sp, color = k.suave)
         BotonFuerte("Poner lo que tenemos") { abierto = true }
@@ -128,53 +129,108 @@ private fun paraQueSirve(moneda: String, alla: String, donde: String): Ayuda {
     }
 }
 
-/** 🟢 Para gastar allá: solo lo que ya tienen. [corta] = la del inicio, sin los renglones. */
+/** 📅 Cuánto da por día allá. El botón CLP | US$ cambia solo esta caja. [corta] = la del inicio, con lo que tienen en un renglón. */
 @Composable
-fun CajaAlla(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
+fun CajaPorDia(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
     val p = plata.pg ?: return
     val k = LocalColores.current
     val enDolares = VerEn.dolares(LocalContext.current)
     fun m(n: Double) = if (enDolares) dolaresTxt(n / p.porDolar) else montoMoneda(p.redondo(n), p.moneda)
-    val bandera = Divisas.moneda(p.moneda).bandera
+    val dias = "${p.dias} día${if (p.dias > 1) "s" else ""}"
     Caja(fondo = Brush.linearGradient(listOf(k.bien.copy(alpha = if (k.oscuro) 0.24f else 0.17f), k.tarjeta)), relleno = 16.dp, alTocar = alTocar) {
+        if (corta) Text("🏦 Tenés " + tienenTxt(plata), fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Black, color = k.texto)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$bandera PARA GASTAR EN ${pais(p.moneda).uppercase()}", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+            Text("📅 PARA GASTAR POR DÍA", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
             BotonMoneda(p.moneda)
         }
-        Text(m(p.total), fontSize = 36.sp, fontWeight = FontWeight.Black, color = if (p.total < 0) k.rojo else k.texto, maxLines = 1)
-        enArDe(p, p.total)?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave) }
-        Text("${m(p.porDia)} por día para los dos, ${p.dias} día${if (p.dias > 1) "s" else ""}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
-        enArDe(p, p.porDia)?.let { Text("$it por día", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = k.suave) }
+        if (p.total < 0) Text("No alcanza: faltan ${m(-p.total)}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = k.rojo)
+        else {
+            Text(m(p.porDia), fontSize = 34.sp, fontWeight = FontWeight.Black, color = k.texto, maxLines = 1)
+            enArDe(p, p.porDia)?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave) }
+            Text("para los dos, en ${pais(p.moneda)}, $dias", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
+        }
         if (corta) {
             if (plata.faltan.isNotEmpty()) Text("🛒 Falta comprar ${plata.faltan.joinToString(" y ") { compraTxt(it) }} ›", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = k.naranja)
         } else {
-            if (p.dolares != 0.0) Fila("🇺🇸 Dólares: ${dolaresTxt(p.dolares)}", m(p.dolaresAlla), if (plata.donde.isNotEmpty()) "en ${plata.donde}" else "al cambio de hoy, puede variar",
-                montoAbajo = enArDe(p, p.dolaresAlla), ayuda = paraQueSirve("USD", p.moneda, plata.donde))
-            if (p.local > 0) Fila("$bandera ${nombreDe(p.moneda)}", m(p.local), "en billetes", montoAbajo = enArDe(p, p.local), ayuda = paraQueSirve(p.moneda, p.moneda, plata.donde))
-            else if (p.local < 0) Fila("💳 Ya pagado allá", "−" + m(-p.local), "con los dólares o con tarjeta", montoAbajo = enArDe(p, p.local))
-            if (p.alojamiento > 0) Fila("🏠 Alojamiento sin pagar", "−" + m(p.alojamiento), montoAbajo = enArDe(p, -p.alojamiento))
-            if (p.ruta > 0) Fila("🚗 Guardado para la ruta", "−" + m(p.ruta), when {
-                p.ida > 0 && p.vuelta > 0 -> "peajes de ${pais(p.moneda)} y bencina para volver"; p.vuelta > 0 -> "bencina y peajes para volver"; else -> "peajes de ${pais(p.moneda)}" }, linea = false, montoAbajo = enArDe(p, -p.ruta))
+            val separa = listOfNotNull(if (p.ruta > 0) "${m(p.ruta)} para " + (if (p.vuelta > 0) "peajes y bencina de ${pais(p.moneda)}" else "peajes de ${pais(p.moneda)}") else null,
+                if (p.alojamiento > 0) "${m(p.alojamiento)} del alojamiento sin pagar" else null)
+            if (separa.isNotEmpty()) Text("Ya separé ${separa.joinToString(" y ")}.", fontSize = 13.5.sp, lineHeight = 18.sp, color = k.suave)
         }
+    }
+}
+
+private fun tienenTxt(plata: LaPlata): String {
+    val p = plata.pg ?: return ""
+    val l = listOfNotNull(dolaresTxt(p.dolares).takeIf { p.dolares != 0.0 }, montoMoneda(p.local, p.moneda).takeIf { p.local > 0 }, dinero(plata.pesos.total).takeIf { plata.pesos.total != 0.0 })
+    return if (l.size < 2) l.joinToString() else l.dropLast(1).joinToString(", ") + " y " + l.last()
+}
+
+/** Un número que se corrige tocándolo. */
+@Composable
+private fun Corregible(titulo: String, monto: String, abajo: String?, detalle: String?, ayuda: Ayuda?, linea: Boolean, alTocar: () -> Unit) {
+    val k = LocalColores.current
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(titulo, Modifier.weight(1f, fill = false), fontSize = 15.5.sp, color = k.texto)
+                    if (ayuda != null) BotonAyuda(ayuda)
+                }
+                if (detalle != null) Text(detalle, fontSize = 12.5.sp, lineHeight = 16.sp, color = k.suave)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = alTocar).padding(horizontal = 6.dp, vertical = 5.dp), horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(monto, fontSize = 21.sp, fontWeight = FontWeight.Black, color = k.texto, maxLines = 1)
+                    Text(" ✎", fontSize = 15.sp, color = k.suave)
+                }
+                if (abajo != null) Text(abajo, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
+            }
+        }
+        if (linea) Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
+    }
+}
+
+/** 🏦 Lo que tienen, igual que el banco, y lo que falta comprar. Cada número se corrige tocándolo.
+    [alTener] recibe la moneda y cuánto tienen; [alFaltar], cuánto quieren comprar de la moneda de allá. */
+@Composable
+fun CajaLoQueTenes(plata: LaPlata, alTener: (String, Double) -> Unit, alFaltar: (String, Double) -> Unit, alCambiarAlla: (Boolean) -> Unit, alComprar: (PlataDelViaje.Compra) -> Unit) {
+    val p = plata.pg ?: return
+    val k = LocalColores.current
+    val alla = p.moneda
+    var tocada by remember { mutableStateOf<String?>(null) }
+    var falta by remember { mutableStateOf<PlataDelViaje.Compra?>(null) }
+    Caja(relleno = 16.dp) {
+        Text("🏦 LO QUE TENÉS", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+        Text("Si un número no es ese, tocalo y corregilo.", fontSize = 13.sp, color = k.suave)
+        Corregible("🇺🇸 Dólares", dolaresTxt(p.dolares), enAr(p.dolares, "USD"), null, paraQueSirve("USD", alla, plata.donde), true) { tocada = "USD" }
+        Corregible("🇦🇷 Argentinos", dinero(plata.pesos.total), null, null, paraQueSirve("ARS", alla, plata.donde), true) { tocada = "ARS" }
+        Corregible("${Divisas.moneda(alla).bandera} ${nombreDe(alla)}", (if (p.local < 0) "−" else "") + montoMoneda(Math.abs(p.local), alla), enAr(p.local, alla),
+            if (p.local < 0) "ya pagado allá, con dólares o tarjeta" else null, paraQueSirve(alla, alla, plata.donde), false) { tocada = alla }
+        if (plata.antesDeSalir) FaltaComprar(plata, alCambiarAlla, { falta = it }, alComprar)
+    }
+    tocada?.let { mon ->
+        val hay = when (mon) { "USD" -> p.dolares; "ARS" -> plata.pesos.total; else -> p.local }
+        DialogoNumero("${Divisas.moneda(mon).bandera} ¿Cuánto tenés ahora?", if (mon == "ARS") "Argentinos" else nombreDe(mon), mon, hay, "Poné lo mismo que ves en el banco o en la mano.",
+            alGuardar = { alTener(mon, it); tocada = null }) { tocada = null }
+    }
+    falta?.let { c ->
+        DialogoNumero("${Divisas.moneda(c.moneda).bandera} ¿Cuánto vas a comprar?", nombreDe(c.moneda), c.moneda, c.monto, "Si no vas a comprar, poné 0.",
+            alGuardar = { alFaltar(c.moneda, it); falta = null }) { falta = null }
     }
 }
 
 /** 🛒 Falta comprar: no está contado hasta que tocan "Ya compré". */
 @Composable
-fun CajaFaltaComprar(plata: LaPlata, alCambiarAlla: (Boolean) -> Unit, alComprar: (PlataDelViaje.Compra) -> Unit) {
-    val faltan = plata.faltan; val alla = plata.pg?.moneda ?: ""
+private fun FaltaComprar(plata: LaPlata, alCambiarAlla: (Boolean) -> Unit, alCorregir: (PlataDelViaje.Compra) -> Unit, alComprar: (PlataDelViaje.Compra) -> Unit) {
+    val alla = plata.pg?.moneda ?: return
     val k = LocalColores.current
-    val fondo = k.naranja.copy(alpha = if (k.oscuro) 0.16f else 0.11f)
-    Caja(fondo = Brush.linearGradient(listOf(fondo, fondo)), relleno = 16.dp) {
-        Text("🛒 FALTA COMPRAR", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
-        if (faltan.isEmpty()) Text(if (plata.cambianAlla) "✓ Nada para comprar acá." else "✓ Nada. Ya compraron todo.", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.bien)
-        faltan.forEach { c ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${Divisas.moneda(c.moneda).bandera} ${compraTxt(c)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = k.texto)
-                        if (c.moneda != "USD") BotonAyuda(paraQueSirve(c.moneda, c.moneda, ""))
-                    }
+    plata.faltan.forEach { c ->
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.naranja.copy(alpha = if (k.oscuro) 0.16f else 0.11f)).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { alCorregir(c) }) {
+                    Text("🛒 Falta comprar", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = k.naranja)
+                    Text("${compraTxt(c)} ✎", fontSize = 18.sp, fontWeight = FontWeight.Black, color = k.texto)
                     Text(listOfNotNull(if (c.pesos > 0) arTxt(c.pesos) else null, if (c.moneda != "USD") "para los peajes de ida" else null).joinToString(", "),
                         fontSize = 13.sp, lineHeight = 17.sp, color = k.suave)
                 }
@@ -186,55 +242,63 @@ fun CajaFaltaComprar(plata: LaPlata, alCambiarAlla: (Boolean) -> Unit, alComprar
             if (c.moneda == alla) Text("Mejor cambio dólares al cruzar ›", Modifier.clip(RoundedCornerShape(10.dp)).clickable { alCambiarAlla(true) }.padding(vertical = 8.dp),
                 fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
         }
-        if (plata.cambianAlla) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${Divisas.moneda(alla).bandera} ${nombreDe(alla)}: cambian dólares al cruzar", Modifier.weight(1f, fill = false), fontSize = 14.5.sp, lineHeight = 19.sp, color = k.texto)
-            BotonAyuda(paraQueSirve(alla, alla, ""))
-            Text("Volver", Modifier.clip(RoundedCornerShape(10.dp)).clickable { alCambiarAlla(false) }.padding(10.dp), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
-        }
+    }
+    if (plata.cambianAlla) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Los ${nombreDe(alla).lowercase()} los sacás cambiando dólares al cruzar.", Modifier.weight(1f), fontSize = 13.5.sp, lineHeight = 18.sp, color = k.suave)
+        Text("Volver", Modifier.clip(RoundedCornerShape(10.dp)).clickable { alCambiarAlla(false) }.padding(10.dp), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
     }
 }
 
-/** 🧳 Cómo llevarla: qué va en la mano y qué en Prex. Los montos salen antes de viajar; allá queda dónde sirve cada una. */
+/** 🧳 Cómo lo llevan: qué va en Prex y qué en la mano. Se toca el de Prex y lo de la mano sale solo.
+    Los montos salen antes de viajar; allá queda dónde sirve cada una. */
 @Composable
-fun CajaComoLlevarla(plata: LaPlata) {
+fun CajaComoLlevarla(plata: LaPlata, alPrex: (Double) -> Unit) {
     val p = plata.pg ?: return
-    val ll = PlataDelViaje.comoLlevarla(p, plata.faltan, plata.prex)
-    if (ll == null && p.moneda != "CLP") return   // dónde sirve cada una lo averiguamos para Chile
+    if (plata.prex <= 0 && p.moneda != "CLP") return   // dónde sirve cada una lo averiguamos para Chile
+    val ll = PlataDelViaje.comoLlevarla(p, plata.prex)
     val k = LocalColores.current
-    val antes = plata.antesDeSalir && ll != null
-    val efectivo = "peajes, ferias y propinas"
+    var tocado by remember { mutableStateOf(false) }
+    val antes = plata.antesDeSalir && p.dolares > 0
     Caja(relleno = 16.dp) {
-        Text(if (antes) "🧳 CÓMO LLEVARLA, PARA LOS DOS" else "🧳 CON QUÉ PAGAR", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
-        if (ll != null && antes) {
-            if (ll.billetesUsd > 0) Fila("💵 En mano", dolaresTxt(ll.billetesUsd), "para cambiar allá", montoAbajo = enAr(ll.billetesUsd, "USD"))
-            if (ll.billetesAlla > 0) Fila("💵 En mano", montoMoneda(ll.billetesAlla, p.moneda), efectivo,
-                /* lo que van a pagar si falta comprarlos; si ya los tienen, lo mismo que dice "Para gastar" */
-                montoAbajo = if (plata.faltan.any { it.moneda == p.moneda }) enAr(ll.billetesAlla, p.moneda) else enArDe(p, ll.billetesAlla))
-            if (ll.prex > 0) Fila("📱 Con Prex", dolaresTxt(ll.prex), "súper, restaurantes y negocios", montoAbajo = enAr(ll.prex, "USD"))
+        Text(if (antes) "🧳 CÓMO LO LLEVÁS" else "🧳 CON QUÉ PAGAR", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+        if (antes) {
+            Corregible("📱 En Prex", dolaresTxt(ll.prex), enAr(ll.prex, "USD"), "súper, restaurantes y negocios", null, true) { tocado = true }
+            Fila("💵 En mano", dolaresTxt(ll.billetesUsd), "para cambiar allá", montoAbajo = enAr(ll.billetesUsd, "USD"), grande = true)
+            if (ll.billetesAlla > 0) Fila("💵 En mano", montoMoneda(ll.billetesAlla, p.moneda), "peajes, ferias y propinas", montoAbajo = enAr(ll.billetesAlla, p.moneda), grande = true)
         } else {
-            Fila("💵 En mano", "", efectivo)
+            Fila("💵 En mano", "", "peajes, ferias y propinas")
             Fila("📱 Con Prex", "", "súper, restaurantes y negocios")
         }
         Fila("❓ Preguntá antes", "", "bencina, tren y museos: puede que no tomen Prex", linea = false)
     }
+    if (tocado) DialogoNumero("📱 ¿Cuántos dólares van en Prex?", "Dólares", "USD", ll.prex, "El resto de los ${dolaresTxt(p.dolares)} queda en mano.",
+        alGuardar = { alPrex(it.coerceAtMost(p.dolares)); tocado = false }) { tocado = false }
 }
 
-/** 🔵 Los pesos argentinos, siempre partidos en para qué son. */
+/** 🇦🇷 Los pesos argentinos, partidos en para qué son. Va plegado. */
 @Composable
-fun CajaPesos(plata: LaPlata, alla: String) {
+fun ParaQueSonLosPesos(plata: LaPlata) {
     val k = LocalColores.current
     val p = plata.pesos
-    Caja(fondo = Brush.linearGradient(listOf(Color(0xFF3B82F6).copy(alpha = if (k.oscuro) 0.24f else 0.15f), k.tarjeta)), relleno = 16.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("🇦🇷 TUS PESOS" + (if (plata.donde.isNotEmpty()) " EN ${plata.donde.uppercase()}" else " ARGENTINOS"), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
-            BotonAyuda(paraQueSirve("ARS", alla, plata.donde))
-        }
-        Text(dinero(p.total), fontSize = 30.sp, fontWeight = FontWeight.Black, color = if (p.total < 0) k.rojo else k.texto, maxLines = 1)
-        if (p.comprar > 0) Fila("🛒 Para comprar lo que falta", dinero(p.comprar))
-        if (p.ruta > 0) Fila("⛽ Nafta y peaje de acá", dinero(p.ruta), if (plata.antesDeSalir) "ida y vuelta, con un margen" else "lo que falta pagar, con un margen")
-        if (p.sinTocar >= 0) Fila("🔒 Sin tocar", dinero(p.sinTocar), "su respaldo", colorMonto = k.bien, grande = true, linea = false)
-        else Fila("⚠️ No alcanza", "faltan " + dinero(-p.sinTocar), "para todo lo de arriba", colorMonto = k.rojo, linea = false)
-    }
+    if (p.comprar > 0) Fila("🛒 Para comprar lo que falta", dinero(p.comprar))
+    if (p.ruta > 0) Fila("⛽ Nafta y peaje de acá", dinero(p.ruta), if (plata.antesDeSalir) "ida y vuelta, con un margen" else "lo que falta pagar, con un margen")
+    if (p.sinTocar >= 0) Fila("🔒 Sin tocar", dinero(p.sinTocar), "su respaldo", colorMonto = k.bien, grande = true, linea = false)
+    else Fila("⚠️ No alcanza", "faltan " + dinero(-p.sinTocar), "para todo lo de arriba", colorMonto = k.rojo, linea = false)
+}
+
+/** ✎ Corregir un solo número. */
+@Composable
+private fun DialogoNumero(titulo: String, etiqueta: String, moneda: String, valor: Double, texto: String, alGuardar: (Double) -> Unit, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    var t by remember { mutableStateOf(textoMonto(Math.round(valor).toDouble().coerceAtLeast(0.0))) }
+    AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
+        title = { Text(titulo, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(texto, fontSize = 14.sp, color = k.suave)
+            CampoMonto(t, { t = it }, etiqueta, prefijo = Divisas.moneda(moneda).simbolo)
+        } },
+        confirmButton = { TextButton(onClick = { alGuardar(aNumero(t)) }) { Text("Guardar", fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } })
 }
 
 /** "Ya compré": viene todo puesto y se corrige solo si fue distinto. */

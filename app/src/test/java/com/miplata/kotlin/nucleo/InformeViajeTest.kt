@@ -32,8 +32,8 @@ class InformeViajeTest {
         val t = InformeViaje.texto(v, "2026-12-15", "Mis vacaciones", 1.8, pg, faltan, p, "el banco")
         println(t)
         fun n(x: Double) = "%,d".format(Math.round(x)).replace(',', '.')
-        listOf("PARA GASTAR EN CHILE: CLP ${n(pg.redondo(pg.total))}", "CLP ${n(pg.redondo(pg.porDia))} por día", "Falta comprar", "US$ 70: unos $ 112.000", "CLP 20.000: unos $ 36.000",
-            "Pesos argentinos en el banco: $ 600.000", "lo que falta: $ 148.000", "Sin tocar, de respaldo: $ ${n(p.sinTocar)}", "Todo el viaje sale").forEach { assertTrue("falta: $it", it in t) }
+        listOf("LO QUE TIENEN en el banco", "🇺🇸 US$ 200\n", "🇦🇷 $ 600.000\n", "🇨🇱 CLP 0\n", "PARA GASTAR POR DÍA: US$ ${n(pg.porDia / 1000)}* (CLP ${n(pg.redondo(pg.porDia))})", "Falta comprar", "US$ 70: unos $ 112.000", "CLP 20.000: unos $ 36.000",
+            "lo que falta: $ 148.000", "Sin tocar, de respaldo: $ ${n(p.sinTocar)}", "Todo el viaje sale").forEach { assertTrue("falta: $it", it in t) }
         assertFalse("Dólares a comprar" in t); assertFalse("Llevar en efectivo" in t); assertFalse("paréntesis" in t)
         assertTrue("ya compraron todo" in InformeViaje.texto(v, "2026-12-15", pg = pg))
         /* ya de viaje no se habla de comprar */

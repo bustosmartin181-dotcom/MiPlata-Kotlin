@@ -49,13 +49,15 @@ object InformeViaje {
         val bandera = Divisas.moneda(p.moneda).bandera
         val en = if (donde.isBlank()) "" else " en $donde"
         fun m(n: Double) = moneda(p.redondo(n), p.moneda)
-        appendLine("💰 *PARA GASTAR EN ${RutaPorTramo.pais(p.moneda).uppercase()}: ${m(p.total)}*")
-        appendLine("${m(p.porDia)} por día para los dos, ${p.dias} día${if (p.dias > 1) "s" else ""}")
-        if (p.dolares != 0.0) appendLine("🇺🇸 ${usd(p.dolares)}$en = ${m(p.dolaresAlla)}")
-        if (p.local > 0) appendLine("$bandera En billetes: ${m(p.local)}")
-        else if (p.local < 0) appendLine("💳 Ya pagado allá: −${m(-p.local)}")
-        if (p.alojamiento > 0) appendLine("🏡 Alojamiento sin pagar: −${m(p.alojamiento)}")
-        if (p.ruta > 0) appendLine("🚗 Guardado para la ruta: −${m(p.ruta)}")
+        /* igual que el banco: cada moneda con lo que hay */
+        appendLine("🏦 *LO QUE TIENEN$en*")
+        appendLine("🇺🇸 ${usd(p.dolares)}")
+        if (aca != null) appendLine("🇦🇷 ${pesos(aca.total)}")
+        if (p.local >= 0) appendLine("$bandera ${m(p.local)}") else appendLine("💳 Ya pagado allá: ${m(-p.local)}")
+        appendLine()
+        appendLine("📅 *PARA GASTAR POR DÍA: ${usd(p.porDia / p.porDolar)}* (${m(p.porDia)})")
+        appendLine("para los dos, ${p.dias} día${if (p.dias > 1) "s" else ""}" + (if (p.ruta > 0) ". Ya separé ${usd(p.ruta / p.porDolar)} para la ruta en ${RutaPorTramo.pais(p.moneda)}" else ""))
+        if (p.alojamiento > 0) appendLine("🏡 También separé el alojamiento sin pagar: ${m(p.alojamiento)}")
         appendLine()
         if (faltan != null) {
             if (faltan.isEmpty()) appendLine("🛒 *Falta comprar:* nada, ya compraron todo")
@@ -66,7 +68,7 @@ object InformeViaje {
             appendLine()
         }
         if (aca != null && aca.total > 0) {
-            appendLine("🇦🇷 *Pesos argentinos$en: ${pesos(aca.total)}*")
+            appendLine("🇦🇷 *Para qué son los pesos argentinos*")
             if (aca.comprar > 0) appendLine("🛒 Para comprar lo que falta: ${pesos(aca.comprar)}")
             if (aca.ruta > 0) appendLine("⛽ Nafta y peaje de acá: ${pesos(aca.ruta)}")
             appendLine(if (aca.sinTocar >= 0) "🔒 Sin tocar, de respaldo: ${pesos(aca.sinTocar)}" else "⚠️ Faltan ${pesos(-aca.sinTocar)}")

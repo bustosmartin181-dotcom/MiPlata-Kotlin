@@ -29,7 +29,7 @@ import com.miplata.kotlin.ui.dolaresTxt
 import com.miplata.kotlin.ui.montoMoneda
 import com.miplata.kotlin.ui.textoMonto
 
-/* 💰 5 · La plata: qué tienen y para qué sirve (para gastar allá, falta comprar y los pesos partidos). Abajo, plegado: los pasos,
+/* 💰 5 · La plata: lo que tienen igual que el banco, cómo lo llevan y cuánto da por día. Abajo, plegado: los pasos,
    quién puso cuánto y lo que sale el viaje según el plan. Tu aguinaldo se lee solo de Mi plata;
    lo de tu pareja (u otro ahorro) se carga acá, sin tocar tus cuentas de Mi plata. */
 
@@ -46,35 +46,36 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
                   /** Borrar un cambio de plata que no hicieron. */
                   alQuitarCambio: (EnElCamino.Cambio) -> Unit,
                   /** Eligieron cambiar dólares al cruzar (true) o comprar acá la plata de allá. */
-                  alCambiarAlla: (Boolean) -> Unit) {
+                  alCambiarAlla: (Boolean) -> Unit,
+                  /** Corrigieron cuánto van a comprar de una moneda (0 = nada). */
+                  alFaltar: (String, Double) -> Unit,
+                  /** Corrigieron cuántos dólares van en Prex. */
+                  alPrex: (Double) -> Unit) {
     val pg = plata.pg
     var comprando by remember { mutableStateOf<PlataDelViaje.Compra?>(null) }
     var cambiando by remember { mutableStateOf(false) }
     var quitando by remember { mutableStateOf<EnElCamino.Cambio?>(null) }
-    var corrigiendo by remember { mutableStateOf(false) }
     /* un viaje a otro país con su moneda: ahí la plata se separa por para qué sirve */
     val afuera = pg != null || faltaLaPlata(v, pg)
     val k = LocalColores.current
     var detalle by remember { mutableStateOf<Vacaciones.Parte?>(null) }   // 🔍 la ventanita de Comida o Salidas
     var editando by remember { mutableStateOf<Int?>(null) }   // índice del aporte; -1 = uno nuevo
 
-    Cabecera("La plata", if (afuera) "Qué tenés y para qué sirve" else "¿alcanza para todo?", alVolver)
+    Cabecera("La plata", if (afuera) "Lo que tenés y cómo lo llevás" else "¿alcanza para todo?", alVolver)
     val ctxS = androidx.compose.ui.platform.LocalContext.current
     val libre = remember(v, fondo.total) { com.miplata.kotlin.nucleo.PlataLibre.calcular(v, fondo.total) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (afuera) {
-            if (pg != null) CajaAlla(plata, corta = false) else CajaFaltaPlata(v, alTener)
-            if (pg != null && plata.antesDeSalir) CajaFaltaComprar(plata, alCambiarAlla) { comprando = it }
-            CajaComoLlevarla(plata)
-            CajaPesos(plata, v.moneda)
+            if (pg == null) CajaFaltaPlata(v, alTener)
+            else CajaLoQueTenes(plata, alTener = { m, n -> alTener(quedaPorMoneda(bolsillo, anotados) + (m to n)) }, alFaltar = alFaltar, alCambiarAlla = alCambiarAlla) { comprando = it }
+            CajaComoLlevarla(plata, alPrex)
+            CajaPorDia(plata, corta = false)
+            if (pg != null) Desplegable("🇦🇷 Para qué son los pesos argentinos") { ParaQueSonLosPesos(plata) }
             anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }?.let { a ->
                 Caja { Fila("✅ Alojamiento, ya pagado", montoMoneda(a.monto, a.moneda), "no hay que guardar nada más para eso", linea = false,
                     montoAbajo = arTxt(a.pesos).takeIf { a.moneda != "ARS" && a.pesos > 0 }) }
             }
-            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BotonSuave("⇄ Cambié plata", Modifier.weight(1f).fillMaxHeight()) { cambiando = true }
-                BotonSuave("✏️ Corregir lo que tenemos", Modifier.weight(1f).fillMaxHeight()) { corrigiendo = true }
-            }
+            BotonSuave("⇄ Cambié plata") { cambiando = true }
             Desplegable("📜 Ver todos los pasos") { LosPasos(bolsillo, anotados) { quitando = it } }
         } else {
             TarjetaDisponible(libre, v, corta = false)
@@ -143,7 +144,6 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
             dismissButton = { TextButton(onClick = { quitando = null }) { Text("Cancelar") } })
     }
     if (cambiando) DialogoCambie(listOf("ARS", v.moneda, "USD").distinct(), hoy, alGuardar = { alCambie(it, false); cambiando = false }, alCerrar = { cambiando = false })
-    if (corrigiendo) DialogoSalgo(listOf("USD", v.moneda, "ARS"), quedaPorMoneda(bolsillo, anotados), alGuardar = { alTener(it); corrigiendo = false }, alCerrar = { corrigiendo = false })
 
     editando?.let { i ->
         val actual = fondo.aportes.getOrNull(i)
