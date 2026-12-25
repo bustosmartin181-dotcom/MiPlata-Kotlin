@@ -13,6 +13,7 @@ import com.miplata.kotlin.nucleo.GuiaGastos
 import com.miplata.kotlin.nucleo.LinkAlojamiento
 import com.miplata.kotlin.nucleo.NaftaRuta
 import com.miplata.kotlin.nucleo.OpcionAlojamiento
+import com.miplata.kotlin.nucleo.PaisesRuta
 import com.miplata.kotlin.nucleo.PeajesArgentina
 import com.miplata.kotlin.nucleo.PeajesChile
 import com.miplata.kotlin.nucleo.PeajesRuta
@@ -55,6 +56,10 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     val g: Vacaciones = Vacaciones.desde(crudo)
     private fun montoDe(empieza: String) = g.rubros.firstOrNull { it.viaje == null && it.n.trim().startsWith(empieza, true) }?.monto ?: 0.0
     private val vjG = g.viaje ?: Viaje()
+    /* 🌎 lo que hay en el medio: países, pasos y balsas (ver nucleo/PaisesRuta y Balsas) */
+    var paises by mutableStateOf(g.paises)
+    var pasos by mutableStateOf(g.pasos)
+    var balsas by mutableStateOf(g.balsas)
     val otrosViajes = Vacaciones.otros(crudo)
     var hoy by mutableStateOf(Fechas.hoy())
 
@@ -160,7 +165,23 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
             dolar = cot?.oficial ?: g.dolar, conTarjeta = conTarjeta && !efectivo,
             linkAloj = linkAloj, nombreAloj = nombreAloj, alojLat = alojLat, alojLon = alojLon, alojBuscado = alojBuscado, tarifas = g.tarifas, guia = g.guia, guiaMoneda = g.guiaMoneda,
             tanqueMariela = tanqueMariela, impQuitados = if (imp > 0) 0 else impQuitados,
-            alojPagado = alojPagado, alojDir = alojDir.trim())
+            alojPagado = alojPagado, alojDir = alojDir.trim(), compartido = g.compartido,
+            paises = if (enAuto) paises else emptyList(), pasos = if (enAuto) pasos else emptyList(),
+            balsas = if (enAuto) balsas.map { b -> b.copy(porUnidad = enPesosHoy(b.moneda).takeIf { it > 0 } ?: b.porUnidad) } else emptyList())
+    }
+
+    /** Cuántos pesos vale hoy 1 de esa moneda (en efectivo si se eligió así; 0 = no hay cotización). */
+    private fun enPesosHoy(m: String): Double = if (m == "ARS") 1.0
+        else (if (efectivo) pesosEfectivo(ctx, m, cot).takeIf { it > 0 } else null) ?: cot?.pesos(m) ?: 0.0
+
+    /** ⛴️ Corregir a mano lo que sale una balsa (en su moneda, un cruce). */
+    fun ponerBalsa(i: Int, monto: Double) { balsas = balsas.mapIndexed { j, b -> if (j == i) b.copy(monto = monto) else b } }
+
+    /** 🛏️ Si hay noches en el camino y no se cargó cuánto salen, arranca con un estimado (se puede corregir). */
+    private fun completarNoche() {
+        val dolar = cot?.oficial ?: return
+        if (ViajeRuta.diasManejo(horasIda, horasMax) > 1 && aNumero(nochePaso) <= 0 && dolar > 0)
+            nochePaso = textoMonto(Math.round(ViajeRuta.NOCHE_USD * dolar / 1000) * 1000.0)
     }
 
     /** Cuánto te dan por dólar allá (para decir cuántos dólares llevar). */
@@ -213,7 +234,8 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     /* ---------------- 🗺️ la ruta ---------------- */
 
     /** Cambió a dónde o desde dónde van: la ruta hay que medirla de nuevo. */
-    fun olvidarRuta() { kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null }
+    fun olvidarRuta() { kmIda = 0.0; horasIda = 0.0; etapas = emptyList(); huecos = emptyList(); descansos = emptyList(); ruta = null
+        paises = emptyList(); pasos = emptyList(); balsas = emptyList(); kmAr = 0.0; frontera = "" }
 
     /** ¿Hace falta medir la ruta al entrar a "La ruta"? */
     val faltaMedir: Boolean get() = enAuto && destino.isNotBlank() && !calculando &&
@@ -231,7 +253,13 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
             lugarDestino = res.hasta   // queda guardado el punto medido (antes, con el nombre solo, podía caer en otro lugar)
             midioFrontera = true
             val fr = withContext(Dispatchers.Default) { runCatching { PeajesRuta.frontera(NaftaRuta.adelgazar(res.puntos, 1.0), res.kmIda) }.getOrNull() }
-            kmAr = fr?.second ?: 0.0; frontera = fr?.first?.nombre ?: ""
+            val cruces = withContext(Dispatchers.Default) { runCatching { PaisesRuta.tramos(res.puntos, res.kmIda) to PaisesRuta.fronteras(res.puntos, res.kmIda) }.getOrNull() }
+            paises = cruces?.first.orEmpty(); pasos = cruces?.second.orEmpty()
+            /* el precio que se corrigió a mano se queda si la balsa es la misma */
+            balsas = res.balsas.map { b -> balsas.firstOrNull { it.nombre == b.nombre && it.monto > 0 }?.let { b.copy(monto = it.monto) } ?: b }
+            /* a Chile por el Cristo Redentor, como siempre; por otro lado (o a otro país) lo dice el mapa de países */
+            kmAr = fr?.second ?: if (paises.size > 1) PaisesRuta.kmEn("AR", paises) else 0.0
+            frontera = fr?.first?.nombre ?: pasos.lastOrNull() ?: ""
             /* los peajes por los que pasa la ruta: los de Argentina (hoja fija, ubicación aproximada) y los de Chile (MOP) */
             peajesRuta = withContext(Dispatchers.Default) {
                 val ar = runCatching { PeajesArgentina.enRuta(res.puntos).map { it.nombre } }.getOrDefault(emptyList())
@@ -247,6 +275,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
                 ?: if (fr != null || peajesRuta.any { PeajesChile.buscar(it) != null } || destino.contains("Chile", true) || Ruta.destinoChileno(destino) != null) "CL" else null
             if (pais != null) { fuera = pais != "AR"; moneda = Divisas.dePais(pais) }
             if (fuera && moneda == "CLP" && aNumero(precioAfuera) <= 0) precioAfuera = textoMonto(PeajesRuta.BENCINA_CL)
+            completarNoche()
             calculando = false
             if (aNumero(precioLitro) <= 0 && res.puntos.isNotEmpty()) {
                 avisoNafta = "Buscando el precio de la súper en el camino…"
@@ -261,7 +290,7 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
 
     /** Con otras horas al volante cambian los días y dónde dormís (los km son los mismos). */
     fun cambiarHoras(h: Int) {
-        horasMax = h
+        horasMax = h; completarNoche()
         val res = ruta ?: return
         alcance.launch {
             val e = withContext(Dispatchers.IO) { ViajeRuta.cortes(res.kmIda, ViajeRuta.diasManejo(res.horasIda, h)).map { km ->
@@ -343,10 +372,10 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     fun quitarAlojamiento() { linkAloj = ""; nombreAloj = ""; alojDir = ""; alojLat = 0.0; alojLon = 0.0; alojBuscado = false; resumenLectura = null }
 
     /** 🤖 Las 6 opciones más baratas según la IA. */
-    fun buscarAlojamientos(fechaVuelta: String) {
+    fun buscarAlojamientos(llegada: String, fechaVuelta: String) {
         buscandoAloj = true; avisoAloj = null; opciones = emptyList()
         alcance.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Gemini.buscarAlojamientos(ctx, destino.trim(), fechaIda, fechaVuelta, dias, conMascota) } }
+            val r = withContext(Dispatchers.IO) { runCatching { Gemini.buscarAlojamientos(ctx, destino.trim(), llegada, fechaVuelta, dias, conMascota) } }
             buscandoAloj = false
             r.onSuccess { opciones = it }.onFailure { avisoAloj = it.message ?: "No se pudo buscar" }
         }

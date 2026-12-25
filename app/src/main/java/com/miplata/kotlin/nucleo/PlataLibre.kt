@@ -28,6 +28,6 @@ object PlataLibre {
         val comida = rubro("Comida"); val salidas = rubro("Salidas")
         val otros = v.rubros.filter { it.viaje == null }.sumOf { v.totalRubro(it) } - comida - salidas - rubro("Alojamiento")
         return Resultado(liberado - tanque, tanque, libre, comida, salidas, otros.coerceAtLeast(0.0),
-            if (fondo > 0) (-sobra).coerceAtLeast(0.0) else 0.0, if (fondo > 0) (sobra - liberado).coerceAtLeast(0.0) else 0.0, v.dias)
+            if (fondo > 0) (-sobra).coerceAtLeast(0.0) else 0.0, if (fondo > 0) (sobra - liberado).coerceAtLeast(0.0) else 0.0, v.diasViaje)
     }
 }

@@ -169,6 +169,8 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             if (e.enAuto) Triple("⛽", "Nafta", { ir(Parte.CARGA) }) else null,
             if (com.miplata.kotlin.nucleo.Paseos.para(v.destino).isNotEmpty()) Triple("🎡", "Paseos y playa", { ir(Parte.PASEOS) }) else null,
             Triple("📇", "Documentos", { ir(Parte.DOCUMENTOS) })))
+        /* 🗺️ medir la ruta, siempre a la vista (adentro de "Antes de salir" no se encontraba) */
+        if (e.enAuto) FilaLaRuta(e) { ir(Parte.RUTA) }
         Caja(relleno = 16.dp, alTocar = { antesDeSalir = !antesDeSalir }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -184,6 +186,10 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     Spacer(Modifier.height(10.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Heroe(e, v) { ir(Parte.DESTINO) }
+        Caja(relleno = 14.dp, alTocar = { alCambiarDeViaje(null) }) {
+            Text("🧭 ¿Cuánto sale ir a otro lado?", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = k.texto)
+            Text("Armá otro viaje para calcular. Este queda guardado, tal como está.", fontSize = 13.sp, color = k.suave)
+        }
         orden.forEach { bloque ->
             when (bloque) {
                 /* en un viaje a otro país, la plata ya está arriba separada por para qué sirve: el fondo en pesos confundía */
@@ -280,6 +286,40 @@ private fun Heroe(e: EstadoViaje, v: Vacaciones, alTocar: () -> Unit) {
             Text(if (v.total > 0) dinero(v.total) else "$ —", color = blanco, fontSize = 30.sp, fontWeight = FontWeight.Black)
             Text("  todo el viaje", color = blanco.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 5.dp))
         }
+    }
+}
+
+/** 🗺️ Un renglón en el inicio: cuántos km son y el botón para medir la ruta. Sin medir, un botón grande. */
+@Composable
+private fun FilaLaRuta(e: EstadoViaje, alAbrir: () -> Unit) {
+    val k = LocalColores.current
+    if (e.kmIda <= 0) {
+        BotonFuerte(if (e.calculando) "Midiendo la ruta…" else "📍 Medir la ruta", cargando = e.calculando) { e.calcularRuta(); alAbrir() }
+        return
+    }
+    Caja(relleno = 12.dp, alTocar = alAbrir) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("🗺️ La ruta", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.texto)
+                Text(if (e.calculando) "Midiendo el camino…" else "${kmTxt(e.kmIda)} km de ida", fontSize = 13.sp, color = k.suave)
+            }
+            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(k.campo).clickable(enabled = !e.calculando) { e.calcularRuta(); alAbrir() }
+                .padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text("📍 Medir la ruta", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = k.verde)
+            }
+        }
+    }
+}
+
+/** 🧪 Está abierto un viaje que no es el compartido: lo dice y deja volver con un toque. */
+@Composable
+fun CartelDePrueba(destino: String, conQuien: String, alVolver: () -> Unit) {
+    val k = LocalColores.current
+    Spacer(Modifier.height(10.dp))
+    Caja(relleno = 14.dp, alTocar = alVolver) {
+        Text("🧪 Este viaje es de prueba", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = k.texto)
+        Text((if (conQuien.isBlank()) "Lo compartido" else conQuien) + " sigue viendo $destino: acá podés tocar lo que quieras.", fontSize = 13.sp, color = k.suave)
+        Text("↩️ Volver a $destino", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = k.verde, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

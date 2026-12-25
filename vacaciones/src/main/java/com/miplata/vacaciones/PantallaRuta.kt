@@ -19,12 +19,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miplata.kotlin.nucleo.Divisas
 import com.miplata.kotlin.nucleo.Fechas
+import com.miplata.kotlin.nucleo.PaisesRuta
 import com.miplata.kotlin.nucleo.PeajesArgentina
 import com.miplata.kotlin.nucleo.PeajesChile
 import com.miplata.kotlin.nucleo.PeajesRuta
 import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.RutaPorTramo
 import com.miplata.kotlin.nucleo.Vacaciones
+import com.miplata.kotlin.nucleo.ViajeLargo
 import com.miplata.kotlin.nucleo.ViajeRuta
 import com.miplata.kotlin.ui.CampoMonto
 import com.miplata.kotlin.ui.CampoNumero
@@ -60,6 +62,9 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
     val mon = Divisas.moneda(e.moneda)
     Cabecera("La ruta", if (iyv) "ida y vuelta en auto" else "solo ida, en auto", alVolver)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (e.kmIda > 0) BotonSuave("🔄 Volver a medir la ruta", cargando = e.calculando) { e.calcularRuta() }
+        else BotonFuerte(if (e.calculando) "Midiendo la ruta…" else "📍 Medir la ruta", cargando = e.calculando) { e.calcularRuta() }
+
         /* ---- el camino ---- */
         Caja {
             Etiqueta("El camino")
@@ -74,7 +79,12 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                     if (aNumero(e.precioLitro) > 0) "nafta ${dinero(aNumero(e.precioLitro))}/L" else null).joinToString(" · "))
                 if (e.kmIda > 0 && v.diasManejoIda > 1) e.etapas.forEachIndexed { i, lugar ->
                     add(lugar to "fin del día ${i + 1} de manejo: duermen acá") }
-                if (e.fuera && e.frontera.isNotBlank()) add(e.frontera to "${kmTxt(Math.round(e.kmAr).toDouble())} km · frontera 🇦🇷→${mon.bandera}")
+                /* 🌎 cruza otro país para llegar: los pasos, uno por uno, con los km que van hasta ahí */
+                if (v.paisesDePaso.isNotEmpty()) e.paises.zipWithNext().forEachIndexed { i, (a, b) ->
+                    add((e.pasos.getOrNull(i) ?: "Frontera") to "km ${kmTxt(e.paises.take(i + 1).sumOf { it.km })} · ${PaisesRuta.nombre(a.pais)} → ${PaisesRuta.nombre(b.pais)}")
+                    e.balsas.forEach { bal -> if (b.pais != "AR" && Divisas.dePais(b.pais) == bal.moneda) add("⛴️ Balsa" to bal.nombre) }
+                }
+                else if (e.fuera && e.frontera.isNotBlank()) add(e.frontera to "${kmTxt(Math.round(e.kmAr).toDouble())} km · frontera 🇦🇷→${mon.bandera}")
                 val (pI, _) = PeajesRuta.cantidad(v.peajesDelCamino.orEmpty().filter { it.moneda != "ARS" })
                 if (e.fuera && pI > 0) add((if (e.moneda == "CLP") "Rutas de Chile" else "Rutas de allá") to "$pI peajes de ida")
                 add(Ruta.corto(e.destino) to if (e.kmIda > 0) "${kmTxt(e.kmIda)} km de ida" +
@@ -102,18 +112,58 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 fontSize = 12.5.sp, color = k.suave)
         }
 
-        BotonSuave(if (e.kmIda > 0) "🔄 Volver a medir la ruta" else "📍 Medir la ruta", cargando = e.calculando) { e.calcularRuta() }
+        /* 🧳 la ruta sola no es lo que sale el viaje: el total, con dormir y comer */
+        if (e.kmIda > 0 && v.nochesPaso > 0) Caja {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🧳 Todo el viaje", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.texto)
+                    Text("${v.diasViaje} días: ruta, dormir, comer y paseos", fontSize = 13.sp, color = k.suave)
+                }
+                Text(dinero(v.total), fontSize = 20.sp, fontWeight = FontWeight.Black, color = k.texto)
+            }
+            val sin = listOfNotNull("alojamiento".takeIf { aNumero(e.aloj) <= 0 }, "comida".takeIf { aNumero(e.comida) <= 0 })
+            if (sin.isNotEmpty()) Text("⚠️ Todavía falta cargar: ${sin.joinToString(" y ")}.", fontSize = 13.sp, color = k.naranja)
+        }
+
+        /* ---- 🧭 lo que hay que resolver antes de salir (solo si el camino tiene algo especial) ---- */
+        val falta = if (e.calculando) emptyList() else ViajeLargo.hacenFalta(v)
+        if (falta.isNotEmpty()) Caja {
+            Etiqueta("Qué hace falta para este viaje")
+            falta.forEach { c ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Text(c.icono, fontSize = 20.sp); Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(c.titulo, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (c.ojo) k.naranja else k.texto)
+                        Text(c.detalle, fontSize = 13.sp, color = k.suave, lineHeight = 18.sp)
+                    }
+                }
+            }
+        }
+        if (e.balsas.isNotEmpty()) Caja {
+            Etiqueta("⛴️ Balsas del camino")
+            e.balsas.forEachIndexed { i, b ->
+                CampoMonto(textoMonto(b.monto), { e.ponerBalsa(i, aNumero(it)) }, "${b.nombre.substringBefore(" (")}: un cruce", prefijo = Divisas.moneda(b.moneda).simbolo)
+                if (b.monto > 0 && v.balsas.getOrNull(i)?.pesos == 0.0) Text("Falta el cambio de esa moneda: traelo en Cambio.", fontSize = 12.5.sp, color = k.naranja)
+            }
+            if (iyv) Text("Se suma dos veces: ida y vuelta.", fontSize = 12.5.sp, color = k.suave)
+        }
+        if (e.kmIda > 0 && v.nochesPaso > 0) Caja {
+            Etiqueta("🛏️ Dormir en el camino")
+            CampoMonto(e.nochePaso, { e.nochePaso = it }, "Una noche para los dos (son ${v.nochesPaso})")
+            Text("Si no lo cambiaste, es un estimado: unos US$ ${ViajeRuta.NOCHE_USD.toInt()} la noche.", fontSize = 12.5.sp, color = k.suave)
+        }
 
         if (e.kmIda > 0) {
             Desplegable("⛽ El auto y la nafta") {
                 CampoNumero(e.kml, { e.kml = it }, "¿Cuántos km hace con 1 litro?", "km/l")
                 CampoMonto(e.precioLitro, { e.precioLitro = it }, "Litro de súper en Argentina")
-                if (v.naftaPartida) CampoNumero(e.tanque, { e.tanque = it }, "¿Cuántos litros entran en el tanque?", "L")
+                CampoNumero(e.tanque, { e.tanque = it }, "¿Cuántos litros entran en el tanque?", "L")
                 if (v.naftaPartida) CampoMonto(e.precioAfuera, { e.precioAfuera = it },
                     if (e.moneda == "CLP") "Litro de bencina 93 en Chile" else "Litro de nafta allá", prefijo = mon.simbolo)
                 if (v.naftaPartida && e.frontera == PeajesRuta.CRISTO_REDENTOR.nombre && (v.viaje?.precioLitro ?: 0.0) in 1.0..v.litroAfueraEnPesos)
                     Text("💡 Llená el tanque en Uspallata, la última estación antes de la frontera: el litro acá sale menos que allá.",
                         fontSize = 13.sp, color = k.bien, fontWeight = FontWeight.SemiBold)
+                if (!e.buscoEstaciones) Text("No pude buscar las estaciones del camino (el mapa no contestó). Tocá Volver a medir la ruta.", fontSize = 13.sp, color = k.naranja)
                 if (e.huecos.isNotEmpty()) e.huecos.forEach { h ->
                     Text("⚠️ Llená el tanque en ${h.lugar}: después vienen ${kmTxt(h.km)} km sin estaciones.", fontSize = 13.sp, color = k.naranja, fontWeight = FontWeight.SemiBold) }
                 else if (e.buscoEstaciones) Text("✓ No hay tramos de más de ${ViajeRuta.TRAMO_LARGO_KM.toInt()} km sin estaciones.", fontSize = 13.sp, color = k.bien)
@@ -137,7 +187,6 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                     Switch(e.idaYVuelta, { e.idaYVuelta = it })
                 }
                 CampoNumero(textoMonto(e.kmIda), { e.kmIda = aNumero(it) }, "Km de ida (para corregir)", "km")
-                if (v.nochesPaso > 0) CampoMonto(e.nochePaso, { e.nochePaso = it }, "🛏️ Dormir en el camino (por noche)")
             }
             Desplegable(if (iyv) "🚧 Los peajes: ida y vuelta" else "🚧 Los peajes uno por uno") {
                 val lista = v.peajesDelCamino
@@ -290,7 +339,7 @@ private fun TotalRuta(tramos: List<RutaPorTramo.Tramo>, conPlan: Boolean) {
                 .padding(horizontal = 10.dp, vertical = 8.dp), fontSize = 13.sp, color = blanco, fontWeight = FontWeight.SemiBold)
     }
     if (ayuda) VentanaAyuda("Total de la ruta",
-        "Nafta + peajes, separados en ida y vuelta.\n\n⛽ Nafta: km ÷ km por litro × precio del litro." +
+        "Nafta + peajes + balsas (si hay), separados en ida y vuelta.\n\n⛽ Nafta: km ÷ km por litro × precio del litro." +
         (if (conPlan) "\n\nLa bencina que gastás de ida en Chile y paseando sale del tanque que llenaste en Uspallata. Por eso cargás en Los Andes recién a la vuelta. " +
             com.miplata.kotlin.nucleo.PlanCarga.NOTA else "") +
         "\n\n🚧 Peajes: algunos se pagan solo a la ida o solo a la vuelta. Los de Chile se pagan en efectivo en pesos chilenos, sin el 30%.") { ayuda = false }

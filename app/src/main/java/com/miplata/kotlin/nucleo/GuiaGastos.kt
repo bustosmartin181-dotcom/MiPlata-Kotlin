@@ -22,4 +22,12 @@ object GuiaGastos {
 
     /** Los niveles para esa moneda. Vacío = todavía no hay guía para ese país. */
     fun para(moneda: String): List<Nivel> = when (moneda) { "CLP" -> CHILE; "ARS" -> ARGENTINA; else -> emptyList() }
+    fun para(moneda: String, lat: Double, lon: Double): List<Nivel> = if (moneda == "ARS" && enPatagonia(lat, lon)) PATAGONIA else para(moneda)
+
+    /** ¿Queda en la Patagonia argentina (Neuquén, Río Negro, Chubut, Santa Cruz, Tierra del Fuego)? Más o menos. */
+    fun enPatagonia(lat: Double, lon: Double): Boolean = lat < -41.0 || (lat < -40.0 && lon < -62.5) || (lat < -37.0 && lon < -67.5)
+
+    /** La comida un 10% más cara que en la guía de Argentina: en octubre de 2026 el mismo changuito salía entre 5% y 10% más
+        en las cinco provincias de la Patagonia que en el interior de Buenos Aires (Analytica, iProfesional 19/11/2026). */
+    val PATAGONIA = ARGENTINA.map { it.copy(comida = Math.round(it.comida * 1.10 / 500) * 500.0) }
 }

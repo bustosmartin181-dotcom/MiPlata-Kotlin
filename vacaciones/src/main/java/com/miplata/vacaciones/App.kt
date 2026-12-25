@@ -197,7 +197,9 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
         fechaDeLoAnotado = v.destino to v.fechaIda
     }
     /* 👫 Viajar de a dos: solo si el viaje está compartido */
-    val sincro = datos.sincro?.takeIf { it.activo }
+    val compartiendo = datos.sincro?.takeIf { it.activo }
+    /* un viaje de prueba no se comparte: sus pantallas no mandan nada */
+    val sincro = compartiendo?.takeIf { it.esElAbierto }
     BackHandler(enabled = parte != Parte.PANEL) { parte = when (parte) { Parte.DONDE -> Parte.PLATA; Parte.ZONAS -> zonasVuelve; else -> Parte.PANEL } }
     val elegirCaptura = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { e.leerCaptura(it) } }
     fun captura() = elegirCaptura.launch("image/*")
@@ -242,12 +244,17 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     }) { p ->
         CompositionLocalProvider(LocalAPesos provides aPesosDelViaje(v)) { Desplazable {
             when (p) {
-                Parte.PANEL -> PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = { parte = it },
+                Parte.PANEL -> {
+                    val otro = compartiendo?.takeIf { sincro == null }?.viaje
+                    if (otro != null) CartelDePrueba(com.miplata.kotlin.nucleo.Ruta.corto(otro.destino).substringBefore(','),
+                        (compartiendo.gente.firstOrNull { !it.equals(compartiendo.yo, true) } ?: "")) { datos.volverAlCompartido() }
+                    PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = { parte = it },
                     alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") },
                     alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") },
                     anotados = anotados, alAnotarProxima = { abrirProxima = true; parte = Parte.CAMINO },
                     lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = bolsillo,
                     plata = plata, alAnotar = { anotar(anotados + it) }, alConvertir = alConvertir, alTener = ::tenemos, alVolverListo = ::volverListo)
+                }
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
                 Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS },
@@ -261,7 +268,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                         alVolver = volver, abrirProxima = prox, sincro = sincro)
                 }
                 Parte.LISTA -> PantallaLista(datos.lista(v.fuera, e.enAuto, v.moneda), v.diasHasta(e.hoy),
-                    com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(','), alCambiar = { datos.guardarLista(it) }, alVolver = volver, sincro = sincro)
+                    com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(','), alCambiar = { datos.guardarLista(it) }, alVolver = volver, sincro = compartiendo)
                 Parte.CARGA -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados.conCarga(a)); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = volver)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
