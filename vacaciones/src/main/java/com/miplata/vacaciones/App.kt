@@ -200,6 +200,8 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     val compartiendo = datos.sincro?.takeIf { it.activo }
     /* un viaje de prueba no se comparte: sus pantallas no mandan nada */
     val sincro = compartiendo?.takeIf { it.esElAbierto }
+    val quienMira = compartiendo?.gente?.firstOrNull { !it.equals(compartiendo.yo, true) } ?: ""
+    var cambiarCompartido by remember { mutableStateOf(false) }
     BackHandler(enabled = parte != Parte.PANEL) { parte = when (parte) { Parte.DONDE -> Parte.PLATA; Parte.ZONAS -> zonasVuelve; else -> Parte.PANEL } }
     val elegirCaptura = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { e.leerCaptura(it) } }
     fun captura() = elegirCaptura.launch("image/*")
@@ -247,7 +249,9 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                 Parte.PANEL -> {
                     val otro = compartiendo?.takeIf { sincro == null }?.viaje
                     if (otro != null) CartelDePrueba(com.miplata.kotlin.nucleo.Ruta.corto(otro.destino).substringBefore(','),
-                        (compartiendo.gente.firstOrNull { !it.equals(compartiendo.yo, true) } ?: "")) { datos.volverAlCompartido() }
+                        quienMira, alCompartir = if (compartiendo?.armaElPlan == true && v.destino.isNotBlank()) ({ cambiarCompartido = true }) else null) { datos.volverAlCompartido() }
+                    if (cambiarCompartido && otro != null) DialogoCompartirEste(v, com.miplata.kotlin.nucleo.Ruta.corto(otro.destino).substringBefore(','),
+                        quienMira, alCerrar = { cambiarCompartido = false }) { cambiarCompartido = false; datos.compartirElAbierto(); avisar("👫 Listo: ahora ve este viaje, con el mismo link") }
                     PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = { parte = it },
                     alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") },
                     alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") },

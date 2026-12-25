@@ -172,9 +172,37 @@ class Datos(ctx: Context) {
         cambiarDeViaje(Vacaciones.desde(crudo), i)
     }
 
+    /** 👫 Que el otro vea el viaje abierto en lugar del que venía viendo (mismo código, mismo link).
+        Si el compartido se había marcado mal, sus gastos son los de este viaje copiados: se juntan acá y se sacan de allá,
+        y lo que el otro anotó mientras tanto viene también. Si son dos viajes distintos, cada uno se queda con lo suyo. */
+    fun compartirElAbierto() {
+        val s = sincro?.takeIf { it.activo && it.armaElPlan && !it.esElAbierto } ?: return
+        val v = Vacaciones.desde(crudo).takeIf { it.destino.isNotBlank() } ?: return
+        val antes = s.viaje
+        val delOtro = antes?.let { anotados(it.destino, it.fechaIda) }.orEmpty()
+        val mios = anotados(v.destino, v.fechaIda)
+        val mismaClave = antes != null && claveViaje(antes.destino, antes.fechaIda) == claveViaje(v.destino, v.fechaIda)
+        val copiados = if (mismaClave) emptySet() else delOtro.filter { a -> a.id.isNotEmpty() && mios.any { it.id == a.id && it.monto == a.monto && it.fecha == a.fecha } }.map { it.id }.toSet()
+        val nuevosDelOtro = if (copiados.isEmpty()) emptyList()
+            else delOtro.filter { a -> a.quien.isNotEmpty() && !a.quien.equals(s.yo, true) && mios.none { it.id == a.id } }
+        val juntos = conIdsYQuien(mios, mios + nuevosDelOtro, s.yo)
+        val plata = bolsillo(v.destino, v.fechaIda)
+        cambiar { ViajeMarcado.pasarAlAbierto(it, s.codigo) }
+        ponerAnotados(v.destino, v.fechaIda, juntos)
+        if (antes != null && copiados.isNotEmpty()) {
+            val seVan = copiados + nuevosDelOtro.map { it.id }
+            ponerAnotados(antes.destino, antes.fechaIda, delOtro.filter { it.id !in seVan })
+            if (bolsillo(antes.destino, antes.fechaIda) == plata) ponerBolsillo(antes.destino, antes.fechaIda, Bolsillo())
+        }
+        (crudo[Vacaciones.CLAVE] as? JsonObject)?.let { s.compartirOtro(it, delOtro, juntos, bolsilloAJson(plata)) }
+        vuelta++
+    }
+
     /** 👫 Viajar de a dos: la conexión con el otro teléfono (null = la app todavía no la armó). */
     var sincro: Sincro? = null
     fun cambiarDeViaje(actual: Vacaciones, elegido: Int?) { cambiar { JsonObject(it + Vacaciones.cambiar(it, conSuMarca(actual), elegido)) }; vuelta++ }
+    /** ✕ Saca uno de los otros viajes de la lista (lo que se haya anotado en él queda guardado aparte). */
+    fun quitarViaje(indice: Int) = cambiarYRecargar { ViajeMarcado.quitar(it, indice, sincro?.codigo ?: "") }
     fun borrarViaje() { cambiar { JsonObject(it + Vacaciones.borrar(it)) }; vuelta++ }
     fun guardarFondo(f: Fondo) = cambiar { JsonObject(it + (Fondo.CLAVE to f.aJson())) }
     /** Cambios que vienen de afuera (un link compartido, una captura): la pantalla del viaje los vuelve a leer. */

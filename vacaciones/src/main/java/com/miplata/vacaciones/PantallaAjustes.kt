@@ -106,13 +106,20 @@ private fun SeccionMisViajes(datos: Datos, avisar: (String) -> Unit, alIrAlViaje
     val otros = remember(datos.crudo, datos.vuelta) { com.miplata.kotlin.nucleo.Vacaciones.otros(datos.crudo) }
     var gemini by remember { mutableStateOf<Boolean?>(null) }   // true = exportar, false = importar
     var borrando by remember { mutableStateOf(false) }
+    var sacar by remember(datos.crudo, datos.vuelta) { mutableStateOf<Int?>(null) }
+    val codigo = datos.sincro?.codigo ?: ""
+    fun loVe(x: com.miplata.kotlin.nucleo.Vacaciones) = codigo.isNotEmpty() && x.compartido == codigo
+    val quienes = datos.sincro?.conQuienes?.removePrefix("con ")?.ifBlank { null } ?: "el otro"
     fun nombre(d: String, t: Double) = (if (d.isBlank()) "Viaje nuevo" else com.miplata.kotlin.nucleo.Ruta.corto(d).substringBefore(',')) +
         if (t > 0) " · ${dinero(t)}" else ""
     fun ir(i: Int?) { datos.cambiarDeViaje(v, i); alIrAlViaje() }
     Caja {
         Etiqueta("🧳 Mis viajes")
-        Fila("✓ " + nombre(v.destino, v.total), "", "el que ves en Mi viaje")
-        otros.forEachIndexed { i, o -> Fila(nombre(o.destino, o.total), "›", "tocá para abrirlo") { ir(i) } }
+        Fila("✓ " + nombre(v.destino, v.total), "", "abierto" + datosDelViaje(v, completo = false) + if (loVe(v)) " · 👫 lo ve $quienes" else "")
+        otros.forEachIndexed { i, o ->
+            Fila(nombre(o.destino, o.total), "›", (if (loVe(o)) "👫 lo ve $quienes" else "tocá para abrirlo") + datosDelViaje(o, completo = false),
+                alQuitar = { sacar = i }) { ir(i) }
+        }
         Fila("＋ Armar otro viaje", "›", colorMonto = k.verde) { ir(null) }
         if (v.destino.isNotBlank()) {
             Fila("⧉ Copiar este (para comparar)", "›") { ir(com.miplata.kotlin.nucleo.Vacaciones.COPIAR); avisar("Copia lista: cambiá lo que quieras comparar") }
@@ -130,9 +137,31 @@ private fun SeccionMisViajes(datos: Datos, avisar: (String) -> Unit, alIrAlViaje
         })
         null -> {}
     }
-    if (borrando) AlertDialog(onDismissRequest = { borrando = false }, containerColor = k.tarjeta,
+    /* ✕ sacar uno que no van a hacer: muestra cuál es, y el que ve el otro no se saca */
+    sacar?.let { i -> otros.getOrNull(i)?.let { o ->
+        if (loVe(o)) NoSeSaca(quienes) { sacar = null }
+        else AlertDialog(onDismissRequest = { sacar = null }, containerColor = k.tarjeta,
+            title = { Text("¿Sacar este viaje?", fontWeight = FontWeight.Bold) },
+            text = { Text(nombre(o.destino, 0.0) + datosDelViaje(o) + "\n\n" +
+                (if ((listOf(v) + otros.filterIndexed { j, _ -> j != i }).any { it.destino == o.destino }) "Tenés otro viaje a este mismo lugar: ese queda.\n\n" else "") +
+                "Se borra de la lista y no se puede deshacer.") },
+            confirmButton = { TextButton(onClick = { sacar = null; datos.quitarViaje(i); avisar("✕ Viaje sacado") }) { Text("Sacar", color = k.rojo) } },
+            dismissButton = { TextButton(onClick = { sacar = null }) { Text("No") } })
+    } }
+    if (borrando && loVe(v)) NoSeSaca(quienes) { borrando = false }
+    else if (borrando) AlertDialog(onDismissRequest = { borrando = false }, containerColor = k.tarjeta,
         title = { Text("¿Borrar el viaje a ${com.miplata.kotlin.nucleo.Ruta.corto(v.destino)}?", fontWeight = FontWeight.Bold) },
         text = { Text(if (otros.isEmpty()) "Queda la hoja en blanco para armar otro." else "Se abre el siguiente viaje que tenés guardado.") },
         confirmButton = { TextButton(onClick = { borrando = false; datos.borrarViaje(); avisar("Viaje borrado") }) { Text("Borrar", color = k.rojo) } },
         dismissButton = { TextButton(onClick = { borrando = false }) { Text("No") } })
+}
+
+/** El viaje que ve el otro no se borra sin querer. */
+@Composable
+private fun NoSeSaca(quienes: String, alCerrar: () -> Unit) {
+    val k = LocalColores.current
+    AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
+        title = { Text("Este viaje lo está viendo $quienes", fontWeight = FontWeight.Bold) },
+        text = { Text("Primero abrí el viaje que sí van a hacer y tocá \"Que vea este viaje\". Después podés sacar este.") },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Entendido") } })
 }

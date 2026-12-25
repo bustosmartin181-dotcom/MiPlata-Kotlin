@@ -70,8 +70,10 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
             Etiqueta("El camino")
             if (e.calculando) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Midiendo el camino, la frontera, los peajes y las estaciones… (puede tardar un poco)", fontSize = 12.5.sp, color = k.suave)
+                Text("Midiendo el camino, la frontera y los peajes…", fontSize = 12.5.sp, color = k.suave)
             }
+            else if (e.buscandoParadas) Text("✓ Ruta medida. Sigo buscando las estaciones y el nombre de las paradas (hasta 2 minutos); ya podés usar todo.",
+                fontSize = 12.5.sp, color = k.suave)
             e.avisoRuta?.let { Text(it, fontSize = 13.sp, color = k.rojo) }
             val desde = Ruta.corto(e.desde.ifBlank { Vacaciones.DESDE_FABRICA })
             val puntos = buildList {
@@ -163,7 +165,8 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 if (v.naftaPartida && e.frontera == PeajesRuta.CRISTO_REDENTOR.nombre && (v.viaje?.precioLitro ?: 0.0) in 1.0..v.litroAfueraEnPesos)
                     Text("💡 Llená el tanque en Uspallata, la última estación antes de la frontera: el litro acá sale menos que allá.",
                         fontSize = 13.sp, color = k.bien, fontWeight = FontWeight.SemiBold)
-                if (!e.buscoEstaciones) Text("No pude buscar las estaciones del camino (el mapa no contestó). Tocá Volver a medir la ruta.", fontSize = 13.sp, color = k.naranja)
+                if (e.buscandoParadas) Text("Buscando las estaciones del camino…", fontSize = 13.sp, color = k.suave)
+                else if (!e.buscoEstaciones) Text("No pude buscar las estaciones del camino (el mapa no contestó). Tocá Volver a medir la ruta.", fontSize = 13.sp, color = k.naranja)
                 if (e.huecos.isNotEmpty()) e.huecos.forEach { h ->
                     Text("⚠️ Llená el tanque en ${h.lugar}: después vienen ${kmTxt(h.km)} km sin estaciones.", fontSize = 13.sp, color = k.naranja, fontWeight = FontWeight.SemiBold) }
                 else if (e.buscoEstaciones) Text("✓ No hay tramos de más de ${ViajeRuta.TRAMO_LARGO_KM.toInt()} km sin estaciones.", fontSize = 13.sp, color = k.bien)
