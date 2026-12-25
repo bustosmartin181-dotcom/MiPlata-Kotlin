@@ -176,7 +176,9 @@ data class Vacaciones(
     val fechaVuelta: String get() = sumarDias(dias + nochesDeIda)
     /** El día que llegan (si la ida lleva más de un día de manejo, no es el mismo que salen). */
     val fechaLlegada: String get() = sumarDias(nochesDeIda)
-    private val nochesDeIda: Int get() = (diasManejoIda - 1).coerceAtLeast(0)
+    /* con una reserva hecha, la fecha cargada es la de entrada al alojamiento: no se corre */
+    val conReserva: Boolean get() = alojPagado || linkAloj.isNotBlank()
+    private val nochesDeIda: Int get() = if (conReserva) 0 else (diasManejoIda - 1).coerceAtLeast(0)
     private fun sumarDias(n: Int) = runCatching { java.time.LocalDate.parse(fechaIda).plusDays(n.toLong()).toString() }.getOrDefault("")
 
     val lugarDestino: Ruta.Lugar? get() = if (destLat != 0.0 || destLon != 0.0) Ruta.Lugar(destLat, destLon, destino) else null

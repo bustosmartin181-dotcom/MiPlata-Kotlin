@@ -113,6 +113,7 @@ class ViajeLargoTest {
     @Test fun lasFechasCuentanLosDiasDeManejo() {
         val v = Vacaciones(fechaIda = "2027-02-10", dias = 7, rubros = listOf(viaje()), horasIda = 37.0, horasMax = 8)
         assertEquals(6, v.diasManejoIda); assertEquals("2027-02-15", v.fechaLlegada); assertEquals("2027-02-22", v.fechaVuelta)
+        assertEquals("2027-02-17", v.copy(alojPagado = true).fechaVuelta); assertEquals("2027-02-17", v.copy(linkAloj = "https://airbnb.com/x").fechaVuelta)
         val vina = Vacaciones(fechaIda = "2027-01-04", dias = 5, rubros = listOf(viaje(400.0)), horasIda = 6.0)
         assertEquals("2027-01-04", vina.fechaLlegada); assertEquals("2027-01-09", vina.fechaVuelta)
     }
