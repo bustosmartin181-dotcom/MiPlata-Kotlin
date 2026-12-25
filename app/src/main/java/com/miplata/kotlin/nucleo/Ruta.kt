@@ -14,7 +14,8 @@ object Ruta {
     /** puntos = el camino (lat, lon), para buscar las estaciones de servicio que quedan en la ruta */
     /** horasIda = horas al volante que calcula el mapa (sin paradas); 0 = no vino */
     data class Resultado(val kmIda: Double, val desde: Lugar, val hasta: Lugar, val puntos: List<Pair<Double, Double>> = emptyList(),
-                         val horasIda: Double = 0.0)
+                         val horasIda: Double = 0.0,
+                         val balsas: List<Balsas.Balsa> = emptyList())
 
     /** Lee la respuesta de Nominatim: el primer lugar encontrado. */
     fun leerLugar(json: String): Lugar? = runCatching {
@@ -335,14 +336,15 @@ object Ruta {
             ?: throw Exception("No encontré \"$hasta\". Probá agregando la provincia (ej. Las Grutas, Río Negro)")
         /* el servidor de prueba de OSRM corta cuando muchos teléfonos salen con la misma dirección (datos móviles):
            si falla, el de OpenStreetMap Alemania (mismo formato) */
-        val camino = "${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson"
+        val camino = "${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson&steps=true"   // los pasos dicen dónde hay balsa
         var falla: Exception? = null
         val json = listOf("https://router.project-osrm.org/route/v1/driving/", "https://routing.openstreetmap.de/routed-car/route/v1/driving/")
             .firstNotNullOfOrNull { base -> runCatching { bajar(base + camino) }.onFailure { falla = it as? Exception }.getOrNull()?.takeIf { leerKm(it) != null } }
             ?: throw Exception("No pude medir la ruta (" + (falla?.let { it.javaClass.simpleName } ?: "sin camino") + ")")
         val km = leerKm(json)
             ?: throw Exception("No encontré un camino por ruta hasta ahí")
-        return Resultado(km, a, b, leerPuntos(json), leerHoras(json))
+        val puntos = leerPuntos(json)
+        return Resultado(km, a, b, puntos, leerHoras(json), Balsas.deRuta(json, puntos))
     }
 
     /* 🔎 Links para buscar alojamiento (se abren en el navegador): siempre en pesos argentinos (ARS),

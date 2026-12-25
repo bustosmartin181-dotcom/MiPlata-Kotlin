@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.miplata.kotlin.nucleo.Vacaciones
+import com.miplata.kotlin.nucleo.ViajeMarcado
 import kotlinx.serialization.json.*
 import java.io.File
 
@@ -156,14 +157,24 @@ class Datos(ctx: Context) {
     }
 
     fun guardarViaje(v: Vacaciones) {
-        val j = v.aJson()
+        val j = conSuMarca(v).aJson()
         cambiar { JsonObject(it + (Vacaciones.CLAVE to j)) }
-        sincro?.takeIf { it.activo }?.subirViaje(j)
+        sincro?.takeIf { it.esElAbierto }?.subirViaje(j)
+    }
+    /** La marca de "compartido" la manda lo guardado (la pantalla puede tener una copia de antes de compartir). */
+    private fun conSuMarca(v: Vacaciones) = v.copy(compartido = ViajeMarcado.delAbierto(crudo))
+    /** La conexión, si lo anotado de ese viaje es del compartido (los viajes de prueba no se mandan). */
+    private fun sincroDe(destino: String, fechaIda: String): Sincro? = sincro?.takeIf { s ->
+        s.esElAbierto || s.viaje?.let { claveViaje(it.destino, it.fechaIda) == claveViaje(destino, fechaIda) } == true }
+    /** Volver al viaje compartido (cuando se está mirando uno de prueba). */
+    fun volverAlCompartido() {
+        val i = ViajeMarcado.indice(crudo, sincro?.codigo ?: "") ?: return
+        cambiarDeViaje(Vacaciones.desde(crudo), i)
     }
 
     /** 👫 Viajar de a dos: la conexión con el otro teléfono (null = la app todavía no la armó). */
     var sincro: Sincro? = null
-    fun cambiarDeViaje(actual: Vacaciones, elegido: Int?) { cambiar { JsonObject(it + Vacaciones.cambiar(it, actual, elegido)) }; vuelta++ }
+    fun cambiarDeViaje(actual: Vacaciones, elegido: Int?) { cambiar { JsonObject(it + Vacaciones.cambiar(it, conSuMarca(actual), elegido)) }; vuelta++ }
     fun borrarViaje() { cambiar { JsonObject(it + Vacaciones.borrar(it)) }; vuelta++ }
     fun guardarFondo(f: Fondo) = cambiar { JsonObject(it + (Fondo.CLAVE to f.aJson())) }
     /** Cambios que vienen de afuera (un link compartido, una captura): la pantalla del viaje los vuelve a leer. */
@@ -178,7 +189,7 @@ class Datos(ctx: Context) {
     /** Guarda lo anotado. Si el viaje está compartido, le pone id y nombre a lo nuevo y se lo manda al otro teléfono. */
     fun guardarAnotados(destino: String, fechaIda: String, lista: List<Anotado>) {
         val viejos = anotados(destino, fechaIda)
-        val s = sincro?.takeIf { it.activo }
+        val s = sincroDe(destino, fechaIda)
         val nuevos = if (s != null) conIdsYQuien(viejos, lista, s.yo) else {
             /* 💳 lo de la tarjeta de Mariela siempre lleva id: así Mis cosas sabe cuál es cuál */
             val ids = com.miplata.kotlin.nucleo.ViajeCompartido.idsEnOrden(lista.size)
@@ -275,7 +286,7 @@ class Datos(ctx: Context) {
         (if (b.cambianAlla) mapOf("z" to JsonPrimitive(true)) else emptyMap()))
     fun guardarBolsillo(destino: String, fechaIda: String, b: Bolsillo) {
         ponerBolsillo(destino, fechaIda, b)
-        sincro?.takeIf { it.activo }?.subirBolsillo(bolsilloAJson(b))
+        sincroDe(destino, fechaIda)?.subirBolsillo(bolsilloAJson(b))
     }
     fun ponerBolsillo(destino: String, fechaIda: String, b: Bolsillo) = cambiar { o ->
         val todos = (o["bolsillo"] as? JsonObject) ?: JsonObject(emptyMap())
@@ -287,7 +298,7 @@ class Datos(ctx: Context) {
         fechaVuelta.isNotEmpty() && (it["f"] as? JsonPrimitive)?.contentOrNull == fechaVuelta && (it["ok"] as? JsonPrimitive)?.booleanOrNull == true } == true
     fun guardarVolverListo(fechaVuelta: String, si: Boolean) {
         val j = JsonObject(mapOf("f" to JsonPrimitive(fechaVuelta), "ok" to JsonPrimitive(si)))
-        ponerVolver(j); sincro?.takeIf { it.activo }?.subirVolver(j)
+        ponerVolver(j); sincro?.takeIf { it.esElAbierto || it.viaje?.fechaVuelta == fechaVuelta }?.subirVolver(j)
     }
     fun ponerVolver(j: JsonObject) = cambiar { JsonObject(it + ("volver" to j)) }
 
@@ -310,7 +321,8 @@ class Datos(ctx: Context) {
 
     /** Trae los viajes de Mis cosas (el abierto y los otros) y los pone acá. Lo de Mis cosas no se toca. */
     fun traerViajes(deMiPlata: JsonObject) {
-        cambiarYRecargar { o -> JsonObject(o + deMiPlata.filterKeys { it == Vacaciones.CLAVE || it == Vacaciones.CLAVE_OTROS } + ("migrado" to JsonPrimitive(true))) }
+        val codigo = sincro?.codigo ?: ""; val compartido = sincro?.viaje
+        cambiarYRecargar { o -> ViajeMarcado.conservar(JsonObject(o + deMiPlata.filterKeys { it == Vacaciones.CLAVE || it == Vacaciones.CLAVE_OTROS } + ("migrado" to JsonPrimitive(true))), codigo, compartido) }
     }
     fun marcarMigrado() = cambiar { JsonObject(it + ("migrado" to JsonPrimitive(true))) }
 }

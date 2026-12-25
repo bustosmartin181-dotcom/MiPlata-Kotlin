@@ -170,7 +170,7 @@ object ViajeJson {
                     n.copy(comida = ok(g.d("comidaPorDia"), 1e9) ?: n.comida, salidas = ok(g.d("salidasPorDia"), 1e9) ?: n.salidas,
                         detalle = g.t("detalle")?.trim()?.takeIf { it.isNotEmpty() && it.length < 300 } ?: n.detalle)
                 }
-                v = if (nueva == GuiaGastos.para(v.moneda)) v.copy(guia = emptyList(), guiaMoneda = "") else v.copy(guia = nueva, guiaMoneda = v.moneda)
+                v = if (nueva == v.guiaDeFabrica) v.copy(guia = emptyList(), guiaMoneda = "") else v.copy(guia = nueva, guiaMoneda = v.moneda)
             }
         }
         /* la casa de cambio */

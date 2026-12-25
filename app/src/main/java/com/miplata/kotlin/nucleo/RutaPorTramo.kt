@@ -87,6 +87,10 @@ object RutaPorTramo {
             if (vj.idaYVuelta) { vuelta += peajes(true); vuelta += nafta() }
         }
         if (manual > 0) { ida += pasoManual(); if (vj.idaYVuelta) vuelta += pasoManual() }
+        v.balsas.filter { !it.sinPrecio }.forEach { b ->
+            val paso = Paso("⛴️", "Balsa", b.nombre, b.monto, b.moneda, b.pesos)
+            ida += paso; if (vj.idaYVuelta) vuelta.add(0, paso)
+        }
         return listOfNotNull(Tramo(false, ida), if (vj.idaYVuelta) Tramo(true, vuelta) else null)
     }
 

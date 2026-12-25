@@ -159,6 +159,8 @@ object InformeViaje {
                 val clp = PeajesRuta.suma(lista, "CLP", vj.idaYVuelta); val ars = PeajesRuta.suma(lista, "ARS", vj.idaYVuelta)
                 appendLine((if (pg != null) "Suman: " else "Llevar en efectivo: ") + "${moneda(clp, "CLP")}" + (if (ars > 0) " + ${pesos(ars)}" else "") + " (precios de ${PeajesRuta.FECHA_PRECIOS})")
             } else if (v.costoPeajes > 0) appendLine("🛣️ *Peajes*: ${pesos(v.costoPeajes)}${dol(v.costoPeajes)}")
+            v.balsas.forEach { b -> appendLine("⛴️ *Balsa* ${b.nombre}: ${if (b.sinPrecio) "sin precio" else moneda(b.monto, b.moneda) + " cada cruce"}") }
+            v.paisesDePaso.forEach { p -> appendLine("🛂 Se cruza por ${PaisesRuta.nombre(p)}: ${miles(PaisesRuta.kmEn(p, v.paises))} km de ida") }
             appendLine()
         }
 

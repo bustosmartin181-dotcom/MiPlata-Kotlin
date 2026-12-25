@@ -59,7 +59,9 @@ class AvisoVolver(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             val prefs = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
             if (prefs.getString("aviso_volver", "") == hoy) return
             val datos = Datos(ctx)
-            val v = Vacaciones.desde(datos.crudo)
+            /* el viaje compartido manda, aunque en la pantalla esté abierto uno de prueba */
+            val codigo = ctx.getSharedPreferences("compartir", Context.MODE_PRIVATE).getString("codigo", "") ?: ""
+            val v = com.miplata.kotlin.nucleo.ViajeMarcado.viaje(datos.crudo, codigo) ?: Vacaciones.desde(datos.crudo)
             val a = ParaVolver.calcular(v, datos.anotados(v.destino, v.fechaIda).map { it.parada }.toSet(), hoy, datos.volverListo(v.fechaVuelta)) ?: return
             if (a.listo) return
             if (Build.VERSION.SDK_INT >= 26) gestor(ctx).createNotificationChannel(

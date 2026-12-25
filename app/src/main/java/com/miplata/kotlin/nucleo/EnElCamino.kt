@@ -37,6 +37,9 @@ object EnElCamino {
         val desde = Ruta.corto(v.desde).substringBefore(',').ifBlank { "casa" }
         fun peaje(p: PeajesRuta.Peaje, i: Int, vuelta: Boolean) = Parada((if (vuelta) "pv" else "pi") + "$i:${p.nombre}", Tipo.PEAJE,
             "Peaje ${p.nombre}", p.donde, p.monto, p.moneda, vuelta = vuelta)
+        /* ⛴️ las balsas se pagan como un peaje: una vez de ida y otra de vuelta */
+        fun balsas(vuelta: Boolean) = v.balsas.filter { !it.sinPrecio }.let { if (vuelta) it.reversed() else it }.mapIndexed { i, b ->
+            Parada((if (vuelta) "bv" else "bi") + "$i:${b.nombre}", Tipo.PEAJE, "Balsa ${b.nombre}", b.nota, b.monto, b.moneda, vuelta = vuelta) }
         val r = mutableListOf<Parada>()
         if (plan != null && vj.kmPorLitro > 0) {
             val usp = plan.ultimaEstacion
@@ -47,6 +50,7 @@ object EnElCamino {
             r += Parada(SALIDA, Tipo.NAFTA, "Salir con el tanque lleno", "en $desde, lo que le falte", Math.round(salida * pl).toDouble(), "ARS", salida)
             r += Parada("usp-ida", Tipo.NAFTA, "Llenar en $usp", "es la última estación antes de la frontera", Math.round(llano * pl).toDouble(), "ARS", llano)
             lista.filter { it.vaDeIda }.forEachIndexed { i, p -> r += peaje(p, i, false) }
+            r += balsas(false); if (vj.idaYVuelta) r += balsas(true)
             if (plan.litrosAlla > 0) r += Parada("alla", Tipo.NAFTA, "Cargar bencina allá", "antes de volver, en efectivo",
                 Math.ceil(plan.litrosAlla * vj.precioAfuera), v.moneda, plan.litrosAlla, vuelta = true)
             if (vj.idaYVuelta) {
@@ -58,6 +62,7 @@ object EnElCamino {
             val litros = v.litrosAca
             r += Parada(SALIDA, Tipo.NAFTA, "Salir con el tanque lleno", "en $desde", Math.round(litros * pl).toDouble(), "ARS", litros)
             lista.filter { it.vaDeIda }.forEachIndexed { i, p -> r += peaje(p, i, false) }
+            r += balsas(false); if (vj.idaYVuelta) r += balsas(true)
             if (vj.idaYVuelta) lista.filter { it.vaDeVuelta }.reversed().forEachIndexed { i, p -> r += peaje(p, i, true) }
         }
         return r
@@ -95,7 +100,7 @@ object EnElCamino {
         val nombres = mapOf("nafta" to ("⛽" to "Nafta"), "peaje" to ("🛣️" to "Peajes"), "aloj" to ("🏡" to "Alojamiento"),
             "comida" to ("🍽️" to "Comida y súper"), "salida" to ("🎡" to "Salidas"), "otro" to ("🧾" to "Otros"))
         v.desglose().forEach { p ->
-            val c = when (p.icono) { "⛽" -> "nafta"; "🛣️" -> "peaje"; "🏡", "🛏️" -> "aloj"; "🍽️" -> "comida"; "🎡" -> "salida"; "🧯" -> null; else -> "otro" }
+            val c = when (p.icono) { "⛽" -> "nafta"; "🛣️", "⛴️" -> "peaje"; "🏡", "🛏️" -> "aloj"; "🍽️" -> "comida"; "🎡" -> "salida"; "🧯" -> null; else -> "otro" }
             if (c != null) plan[c] = "" to ((plan[c]?.second ?: 0.0) + p.sinTarjeta)
         }
         val real = reales.groupBy({ rubroDe(it.first) }, { it.second }).mapValues { it.value.sum() }
@@ -121,7 +126,7 @@ object EnElCamino {
         fun hay(vararg p: String) = p.any { it in n }
         return when {
             hay("nafta", "bencina", "ypf", "copec", "shell", "axion", "petrobras", "combustible", "carga") -> "nafta"
-            hay("peaje") -> "peaje"
+            hay("peaje", "balsa", "barcaza", "transbordador", "ferry") -> "peaje"
             hay("jumbo", "lider", "líder", "unimarc", "tottus", "santa isabel", "súper", "super", "almac", "carrefour", "vea") -> "super"
             hay("cena", "almuerzo", "desayuno", "merienda", "comida", "resto", "café", "cafe", "helado", "empanada", "pizza", "parrilla") -> "comida"
             hay("entrada", "paseo", "excursi", "museo", "salida", "playa", "parque") -> "salida"

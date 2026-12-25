@@ -1,9 +1,6 @@
 package com.miplata.kotlin.nucleo
 
 import kotlinx.serialization.json.*
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 
 /* 🗺️ Vacaciones: el viaje en auto, día por día.
    - Cuántos días de manejo son (con las horas máximas al volante que elegís).
@@ -13,6 +10,8 @@ import java.net.URLEncoder
 object ViajeRuta {
     /** Las horas del mapa son sin paradas: se suma un 15% para cargar nafta, comer y descansar. */
     const val PARADAS = 1.15
+    /** Una noche en el camino para 2, si no se cargó otra: hoteles de Comodoro Rivadavia desde US$ 40 a 59 (Booking y Kayak, dic 2026). Estimado. */
+    const val NOCHE_USD = 50.0
     /** Desde cuántos km sin estaciones conviene avisar que llenes el tanque antes. */
     const val TRAMO_LARGO_KM = 150.0
 
@@ -119,21 +118,11 @@ object ViajeRuta {
         }
     }.getOrDefault(emptyList())
 
-    private fun pedir(consulta: String): String {
-        val c = (URL("https://overpass-api.de/api/interpreter").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true; connectTimeout = 15_000; readTimeout = 90_000
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            setRequestProperty("User-Agent", "MiPlata-Android/1.0 (app personal de finanzas)")
-        }
-        c.outputStream.use { it.write(("data=" + URLEncoder.encode(consulta, "UTF-8")).toByteArray()) }
-        return c.inputStream.bufferedReader().use { it.readText() }
-    }
-
     /** Todas las estaciones cerca del camino (de a pedazos, para no pedir de más). Llamar fuera del hilo principal. */
     fun estacionesEnRuta(puntos: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
         val pts = NaftaRuta.adelgazar(puntos, 5.0)
         val todas = ArrayList<Pair<Double, Double>>()
-        pts.chunked(120).forEach { trozo -> todas += leerEstaciones(pedir(consulta(trozo))) }
+        pts.chunked(120).forEach { trozo -> todas += leerEstaciones(DondeCargo.pedirOsm(consulta(trozo))) }   // prueba varios servidores
         return todas.distinct()
     }
 
@@ -170,7 +159,7 @@ object ViajeRuta {
         val escala = if (largo > 0) r.kmIda / largo else 1.0
         val kmEst = estaciones.getOrNull()?.let { kmDeEstaciones(it, r.puntos).map { k -> k * escala } }.orEmpty()
         val huecos = estaciones.getOrNull()?.let {
-            huecos(kmEst, r.kmIda).take(4).map { (a, b) ->
+            huecos(kmEst, r.kmIda).map { (a, b) ->
                 val donde = if (a <= 0.0) "la salida" else lugar(puntoEnKm(pts, acum, a / escala)).ifEmpty { "el km ${a.toLong()}" }
                 Hueco(a, b, donde)
             }

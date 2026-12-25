@@ -24,6 +24,7 @@ import com.google.firebase.firestore.Source
 import com.miplata.kotlin.nucleo.ListaSalir
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.nucleo.ViajeCompartido
+import com.miplata.kotlin.nucleo.ViajeMarcado
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -83,6 +84,10 @@ class Sincro private constructor(private val ctx: Context) {
     val pendientes: Set<String> get() = pendientesPor.values.flatten().toSet()
 
     val activo: Boolean get() = codigo.isNotBlank()
+    /** El viaje que se comparte, esté abierto o guardado. Los demás viajes no se mandan ni se tocan. */
+    val viaje: Vacaciones? get() = ViajeMarcado.viaje(datos.crudo, codigo)
+    /** ¿El viaje que se ve es el compartido? */
+    val esElAbierto: Boolean get() = activo && ViajeMarcado.abierto(datos.crudo, codigo)
     val configurado: Boolean get() = ConfigFirebase.listo
     /** "con Mariela" (vacío si todavía no se sumó nadie). */
     val conQuienes: String get() = ViajeCompartido.conQuienes(gente, yo)
@@ -117,9 +122,20 @@ class Sincro private constructor(private val ctx: Context) {
 
     /** Al abrir la app: si el viaje ya está compartido, se pone a escuchar los cambios del otro teléfono. */
     fun arrancar() {
+        marcarElDeAntes()
         if (!activo || !configurado || escuchas.isNotEmpty()) return
         if (auth()?.currentUser != null) { escuchar(); subirCambio() }
         else MainScope().launch { runCatching { entrar(); escuchar() }.onFailure { Log.w(TAG, "No pude conectar", it) } }
+    }
+
+    /** Una sola vez: a lo que ya se compartía antes de separar los viajes, le pone la marca (si no, se dejaría de mandar). */
+    private fun marcarElDeAntes() {
+        if (!activo || prefs.getString("marcado", null) == codigo) return
+        val mandado = leer(prefs.getString(if (armaElPlan) "viajeSubido" else "viajeAplicado", null))
+        val nuevo = ViajeMarcado.marcarElDeAntes(datos.crudo, codigo, mandado)
+        if (ViajeMarcado.viaje(nuevo, codigo) == null) return   // todavía no hay ningún viaje
+        datos.cambiarYRecargar { nuevo }
+        prefs.edit().putString("marcado", codigo).apply()
     }
 
     /* ---------------- empezar, sumarse, dejar ---------------- */
@@ -135,6 +151,8 @@ class Sincro private constructor(private val ctx: Context) {
             r.collection("gente").document(uid).set(mapOf("n" to nombre.trim(), "u" to FieldValue.serverTimestamp())).esperar()
         }
         guardar(c, nombre, plan = true)
+        datos.cambiarYRecargar { ViajeMarcado.marcarAbierto(it, c) }
+        prefs.edit().putString("marcado", c).apply()
         /* le pone id a todo y lo manda */
         val v = Vacaciones.desde(datos.crudo)
         val lista = ViajeCompartido.conIds(datos.lista(v.fuera, v.enAuto, v.moneda))
@@ -163,7 +181,7 @@ class Sincro private constructor(private val ctx: Context) {
         val existe = withTimeout(20_000) { r.get(Source.SERVER).esperar() }.exists()
         if (!existe) return "No encontré ese código. Fijate que esté bien escrito."
         withTimeout(20_000) { r.collection("gente").document(uid).set(mapOf("n" to nombre.trim(), "u" to FieldValue.serverTimestamp())).esperar() }
-        prefs.edit().remove("viajeAplicado").apply()
+        prefs.edit().remove("viajeAplicado").remove("marcado").apply()
         guardar(c, nombre, plan = false)
         escuchar()
         null
@@ -175,7 +193,7 @@ class Sincro private constructor(private val ctx: Context) {
         mano.removeCallbacks(mandarViaje); viajeEnEspera = null
         val uid = auth()?.currentUser?.uid
         if (uid != null) raiz()?.collection("gente")?.document(uid)?.delete()
-        prefs.edit().remove("codigo").remove("viajeAplicado").remove("viajeSubido").remove("cambioSubido").remove("resumenSubido").apply()
+        prefs.edit().remove("codigo").remove("viajeAplicado").remove("viajeSubido").remove("cambioSubido").remove("resumenSubido").remove("marcado").apply()
         codigo = ""; gente = emptyList(); pendientesPor.clear()
     }
 
@@ -243,7 +261,7 @@ class Sincro private constructor(private val ctx: Context) {
     fun subirCambio() {
         if (!activo || !armaElPlan) return
         val r = raiz() ?: return
-        val v = Vacaciones.desde(datos.crudo)
+        val v = viaje ?: return
         val mon = v.moneda.ifBlank { "ARS" }
         val c = cuentasEfectivo(ctx, mon)
         if (c.dolar <= 0) return
@@ -324,7 +342,7 @@ class Sincro private constructor(private val ctx: Context) {
         ultimosGastos = s
         anotarEstado("gastos", s)
         if (s.metadata.isFromCache && s.isEmpty) return
-        val v = Vacaciones.desde(datos.crudo)
+        val v = viaje ?: return
         if (v.destino.isBlank()) return
         val aPesos by lazy { aPesosDe(ctx, v) }
         val lista = registros(s).map { (id, o) -> Anotado.desde(o).copy(id = id) }.sortedBy { it.id }
@@ -345,8 +363,9 @@ class Sincro private constructor(private val ctx: Context) {
             val t = d.getString("j") ?: return@let
             if (armaElPlan || d.metadata.hasPendingWrites() || t == prefs.getString("viajeAplicado", null)) return@let
             val j = leer(t) ?: return@let
-            prefs.edit().putString("viajeAplicado", t).apply()
-            datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to j)) }
+            val primera = prefs.getString("marcado", null) != codigo
+            datos.cambiarYRecargar { ViajeMarcado.conPlan(it, codigo, j, primera) }
+            prefs.edit().putString("viajeAplicado", t).putString("marcado", codigo).apply()
             huboCambio()
             ultimosGastos?.let { g -> llegoGastos(g) }
         }
@@ -358,7 +377,7 @@ class Sincro private constructor(private val ctx: Context) {
         s.documents.firstOrNull { it.id == "bolsillo" }?.let { d ->
             if (d.metadata.hasPendingWrites()) return@let
             val j = leer(d.getString("j")) ?: return@let
-            val v = Vacaciones.desde(datos.crudo)
+            val v = viaje ?: return@let
             if (v.destino.isBlank()) return@let
             if (j != datos.bolsilloAJson(datos.bolsillo(v.destino, v.fechaIda))) {
                 datos.ponerBolsillo(v.destino, v.fechaIda, datos.bolsilloDe(j)); huboCambio()

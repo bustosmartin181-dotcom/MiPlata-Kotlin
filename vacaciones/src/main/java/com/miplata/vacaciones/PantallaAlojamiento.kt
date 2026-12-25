@@ -74,7 +74,7 @@ fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, al
                         .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 9.dp, vertical = 4.dp))
             }
             Text(titulo.ifBlank { "Alojamiento en ${Ruta.corto(e.destino).substringBefore(',')}" }, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
-            Text(listOfNotNull(sitio?.nombre, if (v.fechaVuelta.isNotEmpty()) "${Fechas.diaYMes(e.fechaIda)} → ${Fechas.diaYMes(v.fechaVuelta)}" else null,
+            Text(listOfNotNull(sitio?.nombre, if (v.fechaVuelta.isNotEmpty()) "${Fechas.diaYMes(v.fechaLlegada)} → ${Fechas.diaYMes(v.fechaVuelta)}" else null,
                 "${e.dias} noche${if (e.dias > 1) "s" else ""}", detalleNombre.ifBlank { null }).joinToString(" · "), fontSize = 13.5.sp, color = k.suave)
 
             if (noche > 0) {
@@ -137,10 +137,10 @@ fun PantallaAlojamiento(e: EstadoViaje, v: Vacaciones, alCaptura: () -> Unit, al
         }
         Desplegable("🔎 Buscar alojamiento") {
             BotonSuave("Ver los sitios (Airbnb, Booking…)") { verSitios = !verSitios }
-            if (verSitios) Ruta.sitios(e.destino.trim(), e.fechaIda, v.fechaVuelta, e.conMascota).forEach { st ->
+            if (verSitios) Ruta.sitios(e.destino.trim(), v.fechaLlegada, v.fechaVuelta, e.conMascota).forEach { st ->
                 Fila(st.nombre, "Abrir ›", st.nota, colorMonto = k.verde) { runCatching { abrir.openUri(st.link) } }
             }
-            BotonSuave(if (e.buscandoAloj) "Buscando…" else "🤖 Las 6 más baratas (con IA)", cargando = e.buscandoAloj) { e.buscarAlojamientos(v.fechaVuelta) }
+            BotonSuave(if (e.buscandoAloj) "Buscando…" else "🤖 Las 6 más baratas (con IA)", cargando = e.buscandoAloj) { e.buscarAlojamientos(v.fechaLlegada, v.fechaVuelta) }
             e.avisoAloj?.let { Text(it, fontSize = 12.5.sp, color = k.rojo) }
             e.opciones.forEach { o ->
                 Fila(o.nombre, dinero(o.precioNoche) + "/noche", listOf(o.tipo, o.sitio).filter { it.isNotBlank() }.joinToString(" · ") +

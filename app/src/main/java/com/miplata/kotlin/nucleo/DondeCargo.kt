@@ -401,7 +401,7 @@ object DondeCargo {
         "https://overpass.kumi.systems/api/interpreter",
     )
 
-    private fun pedirOsm(consulta: String): String {
+    internal fun pedirOsm(consulta: String): String {
         val datos = ("data=" + URLEncoder.encode(consulta, "UTF-8")).toByteArray()
         val fallas = ArrayList<String>()
         for (servidor in SERVIDORES_OSM) for (intento in 0..1) {

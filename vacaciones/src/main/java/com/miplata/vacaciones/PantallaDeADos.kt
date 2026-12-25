@@ -47,13 +47,15 @@ fun SeccionDeADos(datos: Datos, avisar: (String) -> Unit) {
             BotonSuave("Tengo un código", habilitado = s.configurado && !esperando, cargando = esperando && pidiendo == false) { pidiendo = false }
         }
     } else {
-        val v = Vacaciones.desde(datos.crudo)
+        val v = s.viaje ?: Vacaciones()
         /* 🌅 arriba, el viaje compartido */
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).atardecer().padding(16.dp)) {
             Text("VIAJAR DE A DOS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
             Text(Ruta.corto(v.destino).substringBefore(',').ifBlank { "Tu viaje" }, color = Color.White, fontSize = 24.sp,
                 fontWeight = FontWeight.Black, modifier = Modifier.padding(vertical = 4.dp))
-            Text("Compartido: la lista para salir y lo que van gastando", color = Color.White, fontSize = 14.sp)
+            Text(if (s.esElAbierto) "Compartido: la lista para salir y lo que van gastando"
+                else if (s.viaje != null) "Compartido solo este. El viaje que tenés abierto es de prueba y no lo ve nadie más."
+                else "El viaje que compartías no está más en este teléfono.", color = Color.White, fontSize = 14.sp)
         }
         CartelCompartido(s)
         Caja {

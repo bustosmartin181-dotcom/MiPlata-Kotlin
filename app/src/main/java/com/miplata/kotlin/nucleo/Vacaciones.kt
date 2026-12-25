@@ -107,9 +107,19 @@ data class Vacaciones(
     val alojPagado: Boolean = false,
     /** La dirección del alojamiento, escrita a mano ("" = no se cargó). */
     val alojDir: String = "",
+    /** 🌎 Los países por los que pasa la ruta, en orden y con los km de cada uno (ida). Vacío = no se midió con esta versión. */
+    val paises: List<PaisesRuta.Tramo> = emptyList(),
+    /** Los pasos de frontera que cruza, en orden (ida). */
+    val pasos: List<String> = emptyList(),
+    /** ⛴️ Las balsas del camino (ida). */
+    val balsas: List<Balsas.Balsa> = emptyList(),
+    /** 👫 El código con el que se comparte ESTE viaje ("" = es solo de este teléfono). Los demás viajes no tocan al compartido. */
+    val compartido: String = "",
 ) {
     /** La guía de gastos de este viaje: la corregida, o la de la app para esa moneda. */
-    val guiaGastos: List<GuiaGastos.Nivel> get() = guia.takeIf { it.isNotEmpty() && guiaMoneda == moneda } ?: GuiaGastos.para(moneda)
+    val guiaGastos: List<GuiaGastos.Nivel> get() = guia.takeIf { it.isNotEmpty() && guiaMoneda == moneda } ?: guiaDeFabrica
+    /** La guía de la app para esa moneda (en la Patagonia, con la comida más cara). */
+    val guiaDeFabrica: List<GuiaGastos.Nivel> get() = GuiaGastos.para(moneda, destLat, destLon)
 
     /** ¿Hay gastos en otra moneda y un cambio para pasarlos a pesos? */
     val usaOtraMoneda: Boolean get() = moneda != "ARS"
@@ -163,7 +173,13 @@ data class Vacaciones(
     }.getOrNull()
 
     /** El día que volvés (la noche de la última noche + 1): ida + días. "" si no hay fecha. */
-    val fechaVuelta: String get() = runCatching { java.time.LocalDate.parse(fechaIda).plusDays(dias.toLong()).toString() }.getOrDefault("")
+    val fechaVuelta: String get() = sumarDias(dias + nochesDeIda)
+    /** El día que llegan (si la ida lleva más de un día de manejo, no es el mismo que salen). */
+    val fechaLlegada: String get() = sumarDias(nochesDeIda)
+    /* con una reserva hecha, la fecha cargada es la de entrada al alojamiento: no se corre */
+    val conReserva: Boolean get() = alojPagado || linkAloj.isNotBlank()
+    private val nochesDeIda: Int get() = if (conReserva) 0 else (diasManejoIda - 1).coerceAtLeast(0)
+    private fun sumarDias(n: Int) = runCatching { java.time.LocalDate.parse(fechaIda).plusDays(n.toLong()).toString() }.getOrDefault("")
 
     val lugarDestino: Ruta.Lugar? get() = if (destLat != 0.0 || destLon != 0.0) Ruta.Lugar(destLat, destLon, destino) else null
     val lugarDesde: Ruta.Lugar? get() = if (desdeLat != 0.0 || desdeLon != 0.0) Ruta.Lugar(desdeLat, desdeLon, desde) else null
@@ -176,7 +192,7 @@ data class Vacaciones(
     val kmAca: Double get() = viaje?.let { if (naftaPartida) it.kmAr * ida else it.km } ?: 0.0
     val kmAfuera: Double get() = viaje?.let { if (naftaPartida) (it.kmIda - it.kmAr) * ida else 0.0 } ?: 0.0
     /** El plan de carga (llenar en Uspallata y cuánto cargar allá), si se cargó el tanque y el viaje cruza la frontera. */
-    val planCarga: PlanCarga.Plan? get() = viaje?.takeIf { naftaPartida && it.tanque > 0 }?.let {
+    val planCarga: PlanCarga.Plan? get() = viaje?.takeIf { naftaPartida && it.tanque > 0 && (it.frontera.isEmpty() || it.frontera == PeajesRuta.CRISTO_REDENTOR.nombre) }?.let {
         PlanCarga.calcular(it.kmIda, it.kmAr, it.kmPorLitro, it.tanque, it.idaYVuelta) }
     val litrosAca: Double get() = planCarga?.litrosAca ?: viaje?.kmPorLitro?.takeIf { it > 0 }?.let { kmAca / it } ?: 0.0
     val litrosAfuera: Double get() = planCarga?.litrosAlla ?: viaje?.kmPorLitro?.takeIf { it > 0 }?.let { kmAfuera / it } ?: 0.0
@@ -201,8 +217,12 @@ data class Vacaciones(
     val peajesDeLista: Boolean get() = viaje?.peajesAuto != false && peajesDelCamino?.let { l -> cambio > 0 || l.all { it.moneda == "ARS" } } == true
     /** Los peajes en pesos: los de la lista (pesos chilenos en efectivo, al oficial) o los cargados a mano. */
     val costoPeajes: Double get() = if (peajesDeLista) PeajesRuta.totalPesos(peajesDelCamino!!, viaje?.idaYVuelta != false, cambio) ?: 0.0 else viaje?.peajes ?: 0.0
-    /** Todo el viaje en auto: nafta + bencina + peajes. */
-    val costoAuto: Double get() = naftaAca + naftaAfuera + Math.round(costoPeajes)
+    /** ⛴️ Las balsas en pesos: ida, o ida y vuelta (las que no tienen precio no suman). */
+    val costoBalsas: Double get() = if (enAuto) balsas.sumOf { it.pesos } * ida else 0.0
+    /** 🌎 Los países que solo se atraviesan para llegar (para Tierra del Fuego: Chile). */
+    val paisesDePaso: List<String> get() = if (enAuto) PaisesRuta.dePaso(paises) else emptyList()
+    /** Todo el viaje en auto: nafta + bencina + peajes + balsas. */
+    val costoAuto: Double get() = naftaAca + naftaAfuera + Math.round(costoPeajes) + costoBalsas
 
     fun totalRubro(r: Rubro): Double {
         val enAuto = r.viaje?.takeIf { it.medio == Viaje.AUTO && it.listoAuto }
@@ -260,6 +280,8 @@ data class Vacaciones(
                     val lista = peajesDelCamino
                     sumar("🛣️", "Peajes", costoPeajes to costoPeajes, if (peajesDeLista && lista != null) PeajesRuta.cantidad(lista).let { (i, vu) ->
                         "$i de ida" + (if (vj.idaYVuelta) " y $vu de vuelta" else "") + ", tarifas de ${PeajesRuta.FECHA_PRECIOS}, en efectivo" } else "cargados a mano")
+                    sumar("⛴️", if (balsas.size > 1) "Balsas" else "Balsa", costoBalsas to costoBalsas,
+                        balsas.filter { !it.sinPrecio }.joinToString(" · ") { "${it.nombre}: ${plata(it.monto, it.moneda)}" } + (if (vj.idaYVuelta) " cada cruce, ida y vuelta" else ""))
                 }
                 vj != null -> sumar("✈️", "Pasajes", de(r), "cargados a mano")
                 r.n.trim().startsWith("Alojamiento", true) -> sumar("🏡", "Alojamiento", de(r),
@@ -320,6 +342,9 @@ data class Vacaciones(
         "aBus" to JsonPrimitive(alojBuscado),
         "tqMa" to JsonPrimitive(tanqueMariela), "impQ" to JsonPrimitive(impQuitados),
         "aPag" to JsonPrimitive(alojPagado), "aDir" to JsonPrimitive(alojDir),
+        "comp" to JsonPrimitive(compartido), "pasos" to JsonArray(pasos.map { JsonPrimitive(it) }),
+        "paises" to JsonArray(paises.map { JsonObject(mapOf("p" to JsonPrimitive(it.pais), "k" to num(it.km))) }),
+        "balsas" to JsonArray(balsas.map { it.aJson() }),
         "tp" to JsonObject(tarifas.mapValues { num(it.value) }),
         "gu" to JsonObject(mapOf("m" to JsonPrimitive(guiaMoneda), "n" to JsonArray(guia.map { n -> JsonObject(mapOf(
             "i" to JsonPrimitive(n.icono), "n" to JsonPrimitive(n.nombre), "c" to num(n.comida), "s" to num(n.salidas), "d" to JsonPrimitive(n.detalle))) }))),
@@ -354,7 +379,7 @@ data class Vacaciones(
             val lista = otros(o).toMutableList()
             val abrir = when {
                 elegido == null -> Vacaciones()
-                elegido == COPIAR -> actual
+                elegido == COPIAR -> actual.copy(compartido = "")   // la copia es para probar: no se comparte
                 elegido in lista.indices -> lista.removeAt(elegido)
                 else -> return mapOf(CLAVE to actual.aJson())
             }
@@ -450,6 +475,9 @@ data class Vacaciones(
                 guiaMoneda = ((v["gu"] as? JsonObject)?.get("m")).texto() ?: "",
                 tanqueMariela = v["tqMa"].verdadero(), impQuitados = v["impQ"].num().toInt().coerceIn(0, 100),
                 alojPagado = v["aPag"].verdadero(), alojDir = v["aDir"].texto() ?: "",
+                compartido = v["comp"].texto() ?: "", pasos = (v["pasos"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                paises = v.lista("paises").map { PaisesRuta.Tramo(it["p"].texto() ?: "", it["k"].num()) },
+                balsas = v.lista("balsas").map { Balsas.Balsa.desde(it) },
             )
         }
     }
