@@ -122,4 +122,26 @@ class ViajeLargoTest {
         val t = ViajeLargo.hacenFalta(Vacaciones(rubros = listOf(viaje()), paises = PaisesRuta.tramos(rioGrande, 3_060.0)))
         assertTrue(t.any { "llevá pesos chilenos en efectivo" in it.detalle })
     }
+
+    /* ⏱️ el mapa de estaciones que no contesta no puede dejar la medición esperando */
+    private val largo = (0..2600).map { -33.0 - it * 0.0071 to -68.8 }
+    @Test(timeout = 5000) fun unMapaQueNoContestaNoTraba() {
+        val t = System.nanoTime()
+        val r = runCatching { ViajeRuta.estacionesEnRuta(largo, limiteMs = 400) { _, _ -> Thread.sleep(60_000); "" } }
+        assertTrue(r.isFailure); assertTrue((System.nanoTime() - t) / 1_000_000 < 2_000)
+    }
+    @Test(timeout = 5000) fun unServidorMudoSeSaltea() {
+        java.net.ServerSocket(0).use { mudo ->   // acepta la conexión y nunca contesta
+            val r = runCatching { ViajeRuta.estacionesEnRuta(largo, limiteMs = 500) { q, i ->
+                DondeCargo.pedirOsm(q, apurado = true, desde = i, servidores = listOf("http://127.0.0.1:${mudo.localPort}/")) } }
+            assertTrue(r.isFailure)
+        }
+    }
+    @Test fun lasEstacionesDeTodosLosPedazosSeJuntan() {
+        val pedidos = java.util.concurrent.atomic.AtomicInteger()
+        val e = ViajeRuta.estacionesEnRuta(largo) { _, i -> pedidos.incrementAndGet(); """{"elements":[{"lat":${-34.0 - i},"lon":-68.8}]}""" }
+        assertTrue(pedidos.get() >= 3); assertEquals(pedidos.get(), e.size); assertEquals(-34.0, e.first().first, 0.001)
+        /* si falla uno solo, no se da por bueno un camino con un hueco que no existe */
+        assertTrue(runCatching { ViajeRuta.estacionesEnRuta(largo) { _, i -> if (i == 1) throw Exception("429") else "{\"elements\":[]}" } }.isFailure)
+    }
 }

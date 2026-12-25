@@ -119,12 +119,43 @@ object ViajeRuta {
     }.getOrDefault(emptyList())
 
     /** Todas las estaciones cerca del camino (de a pedazos, para no pedir de más). Llamar fuera del hilo principal. */
-    fun estacionesEnRuta(puntos: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
+    fun estacionesEnRuta(puntos: List<Pair<Double, Double>>, limiteMs: Long = LIMITE_ESTACIONES_MS,
+                         pedir: (String, Int) -> String = { q, i -> DondeCargo.pedirOsm(q, apurado = true, desde = i) }): List<Pair<Double, Double>> {
         val pts = NaftaRuta.adelgazar(puntos, 5.0)
-        val todas = ArrayList<Pair<Double, Double>>()
-        pts.chunked(120).forEach { trozo -> todas += leerEstaciones(DondeCargo.pedirOsm(consulta(trozo))) }   // prueba varios servidores
-        return todas.distinct()
+        /* si falta un pedazo no se usa ninguno: parecería que ahí no hay estaciones */
+        val trozos = pts.chunked(120).mapIndexed { i, t -> i to t }
+        return enParalelo(trozos, 3, limiteMs) { (i, t) -> leerEstaciones(pedir(consulta(t), i)) }
+            .flatMap { it ?: throw Exception("El mapa no contestó a tiempo") }.distinct()
     }
+
+    /** Lo máximo que se espera al mapa de estaciones y a los nombres de los lugares: pasado eso, el viaje sigue sin ese dato. */
+    const val LIMITE_ESTACIONES_MS = 60_000L
+    const val LIMITE_NOMBRES_MS = 20_000L
+
+    /** Hace varios pedidos a internet a la vez, en el mismo orden. null = ese falló o no llegó antes del límite. */
+    fun <T, R> enParalelo(lista: List<T>, hilos: Int, limiteMs: Long, f: (T) -> R): List<R?> {
+        if (lista.isEmpty()) return emptyList()
+        val grupo = java.util.concurrent.Executors.newFixedThreadPool(hilos) { r -> Thread(r).apply { isDaemon = true } }
+        return try {
+            grupo.invokeAll(lista.map { x -> java.util.concurrent.Callable { f(x) } }, limiteMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .map { r -> runCatching { r.get() }.getOrNull() }
+        } finally { grupo.shutdownNow() }
+    }
+
+    /** Los nombres de varios lugares a la vez (el que no se sabe queda ""). */
+    private fun lugares(puntos: List<Pair<Double, Double>?>): List<String> = enParalelo(puntos, 4, LIMITE_NOMBRES_MS) { lugar(it) }.map { it ?: "" }
+
+    /** Dónde termina cada día de manejo, con nombre. Llamar fuera del hilo principal. */
+    fun etapas(r: Ruta.Resultado, horasMax: Int): List<String> {
+        val pts = NaftaRuta.adelgazar(r.puntos, 1.0); val acum = acumulado(pts)
+        val kms = cortes(r.kmIda, diasManejo(r.horasIda, horasMax))
+        return lugares(kms.map { puntoEnKm(pts, acum, it * (acum.lastOrNull() ?: 0.0) / r.kmIda) })
+            .mapIndexed { i, n -> n.ifEmpty { "km ${kms[i].toLong()}" } }
+    }
+
+    /** Lo mismo sin internet, para mostrar mientras se buscan los nombres. */
+    fun etapasSinNombre(r: Ruta.Resultado, horasMax: Int): List<String> =
+        cortes(r.kmIda, diasManejo(r.horasIda, horasMax)).map { "km ${it.toLong()}" }
 
     /** Nombre corto del lugar que queda en ese punto del camino (para "dormís en…" o "cargá en…"). */
     fun lugar(p: Pair<Double, Double>?): String {
@@ -142,27 +173,24 @@ object ViajeRuta {
         val pts = NaftaRuta.adelgazar(r.puntos, 1.0)
         val acum = acumulado(pts)
         val largo = acum.lastOrNull() ?: 0.0
-        return kmDescansos(r.kmIda, r.horasIda, diasManejo(r.horasIda, horasMax), cadaHoras, kmEstaciones).map { (d, km) ->
-            val nombre = if (largo > 0) lugar(puntoEnKm(pts, acum, km * largo / r.kmIda)) else ""
-            Parada(d, km, nombre.ifEmpty { "km ${km.toLong()}" }, cargarEn(km, huecos))
-        }
+        val kms = kmDescansos(r.kmIda, r.horasIda, diasManejo(r.horasIda, horasMax), cadaHoras, kmEstaciones)
+        val nombres = lugares(kms.map { (_, km) -> if (largo > 0) puntoEnKm(pts, acum, km * largo / r.kmIda) else null })
+        return kms.mapIndexed { i, (d, km) -> Parada(d, km, nombres[i].ifEmpty { "km ${km.toLong()}" }, cargarEn(km, huecos)) }
     }
 
     /** Arma las paradas para dormir y los tramos largos sin nafta. Llamar fuera del hilo principal. */
     fun planificar(r: Ruta.Resultado, horasMax: Int, cadaHoras: Double = DESCANSO_HORAS): Plan {
         val pts = NaftaRuta.adelgazar(r.puntos, 1.0)
         val acum = acumulado(pts)
-        val dias = diasManejo(r.horasIda, horasMax)
-        val etapas = cortes(r.kmIda, dias).map { km -> lugar(puntoEnKm(pts, acum, km * (acum.lastOrNull() ?: 0.0) / r.kmIda)).ifEmpty { "km ${km.toLong()}" } }
+        val etapas = etapas(r, horasMax)
         val estaciones = runCatching { estacionesEnRuta(r.puntos) }
         val largo = acum.lastOrNull() ?: 0.0
         val escala = if (largo > 0) r.kmIda / largo else 1.0
         val kmEst = estaciones.getOrNull()?.let { kmDeEstaciones(it, r.puntos).map { k -> k * escala } }.orEmpty()
         val huecos = estaciones.getOrNull()?.let {
-            huecos(kmEst, r.kmIda).map { (a, b) ->
-                val donde = if (a <= 0.0) "la salida" else lugar(puntoEnKm(pts, acum, a / escala)).ifEmpty { "el km ${a.toLong()}" }
-                Hueco(a, b, donde)
-            }
+            val tramos = huecos(kmEst, r.kmIda)
+            val nombres = lugares(tramos.map { (a, _) -> if (a <= 0.0) null else puntoEnKm(pts, acum, a / escala) })
+            tramos.mapIndexed { i, (a, b) -> Hueco(a, b, if (a <= 0.0) "la salida" else nombres[i].ifEmpty { "el km ${a.toLong()}" }) }
         }.orEmpty()
         val paradas = runCatching { paradas(r, horasMax, cadaHoras, kmEst, huecos) }.getOrDefault(emptyList())
         return Plan(etapas, huecos, estaciones.isSuccess, paradas, kmEst)

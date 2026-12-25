@@ -229,6 +229,21 @@ class Sincro private constructor(private val ctx: Context) {
         raiz()?.collection("estado")?.document("volver")?.set(registro(j))?.addOnFailureListener { Log.w(TAG, "volver", it) }
     }
 
+    /** Se eligió compartir otro viaje: manda enseguida su plan, sus gastos y su plata en lugar de lo que había. */
+    fun compartirOtro(plan: JsonObject, gastosDeAntes: List<Anotado>, gastos: List<Anotado>, plata: JsonObject) {
+        mano.removeCallbacks(mandarViaje)
+        mandarViajeYa(plan.toString())
+        val enLaNube = ultimosGastos?.let { s -> registros(s).map { (id, o) -> Anotado.desde(o).copy(id = id) } }.orEmpty()
+        val viejos = (gastosDeAntes + enLaNube).distinctBy { it.id }
+        val r = raiz() ?: return
+        /* se manda todo (no solo lo que cambió) y se saca lo que no es de este viaje */
+        mandar(r.collection("gastos"), ViajeCompartido.Cambios(gastos.filter { it.id.isNotEmpty() }.associate { it.id to it.aJson() },
+            viejos.map { it.id }.filter { id -> id.isNotEmpty() && gastos.none { it.id == id } }.toSet()))
+        subirBolsillo(plata)
+        prefs.edit().remove("cambioSubido").remove("resumenSubido").remove("subido_mapa").remove("subido_tanque").apply()
+        subirCambio()
+    }
+
     /** El plan del viaje: solo lo manda el que lo arma, y espera 2 segundos sin cambios (para no mandar cada letra). */
     fun subirViaje(j: JsonObject) {
         if (!armaElPlan || !activo) return

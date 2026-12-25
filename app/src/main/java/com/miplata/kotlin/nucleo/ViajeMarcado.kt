@@ -29,6 +29,18 @@ object ViajeMarcado {
     fun marcarAbierto(o: JsonObject, codigo: String): JsonObject =
         JsonObject(o + (Vacaciones.CLAVE to con(obj(o, Vacaciones.CLAVE) ?: JsonObject(emptyMap()), codigo)))
 
+    /** ✕ Saca uno de los otros viajes. El compartido no se puede sacar así: el otro se quedaría sin su viaje. */
+    fun quitar(o: JsonObject, indice: Int, codigo: String): JsonObject {
+        val otros = lista(o); val j = otros.getOrNull(indice) ?: return o
+        if (codigo.isNotEmpty() && marca(j) == codigo) return o
+        return JsonObject(o + (Vacaciones.CLAVE_OTROS to JsonArray(otros.filterIndexed { k, _ -> k != indice })))
+    }
+
+    /** Pasa la marca al viaje abierto: desde ahora se comparte ese, y el que la tenía queda solo en este teléfono. */
+    fun pasarAlAbierto(o: JsonObject, codigo: String): JsonObject =
+        if (codigo.isEmpty()) o else JsonObject(marcarAbierto(o, codigo) +
+            (Vacaciones.CLAVE_OTROS to JsonArray(lista(o).map { if (marca(it) == codigo) con(it, "") else it })))
+
     /** Una sola vez, para lo que ya se compartía antes de que existiera la marca: el que coincide con el último plan [mandado]
         (mismo destino y fecha) o, si ninguno coincide, el abierto. */
     fun marcarElDeAntes(o: JsonObject, codigo: String, mandado: JsonObject?): JsonObject {

@@ -311,15 +311,17 @@ private fun FilaLaRuta(e: EstadoViaje, alAbrir: () -> Unit) {
     }
 }
 
-/** 🧪 Está abierto un viaje que no es el compartido: lo dice y deja volver con un toque. */
+/** 👀 Está abierto un viaje que no es el compartido: dice cuál ve el otro, deja volver a ese o elegir que vea este. */
 @Composable
-fun CartelDePrueba(destino: String, conQuien: String, alVolver: () -> Unit) {
+fun CartelDePrueba(destino: String, conQuien: String, alCompartir: (() -> Unit)? = null, alVolver: () -> Unit) {
     val k = LocalColores.current
     Spacer(Modifier.height(10.dp))
-    Caja(relleno = 14.dp, alTocar = alVolver) {
-        Text("🧪 Este viaje es de prueba", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = k.texto)
-        Text((if (conQuien.isBlank()) "Lo compartido" else conQuien) + " sigue viendo $destino: acá podés tocar lo que quieras.", fontSize = 13.sp, color = k.suave)
-        Text("↩️ Volver a $destino", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = k.verde, modifier = Modifier.padding(top = 4.dp))
+    val quien = conQuien.ifBlank { "el otro" }
+    Caja(relleno = 14.dp) {
+        Text("👀 Este viaje lo ves solo vos", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = k.texto)
+        Text("${quien.replaceFirstChar { it.uppercase() }} está viendo $destino: acá podés tocar lo que quieras.", fontSize = 13.sp, color = k.suave)
+        BotonSuave("↩️ Volver a $destino", alTocar = alVolver)
+        if (alCompartir != null) BotonSuave("👫 Que $quien vea este viaje", alTocar = alCompartir)
     }
 }
 

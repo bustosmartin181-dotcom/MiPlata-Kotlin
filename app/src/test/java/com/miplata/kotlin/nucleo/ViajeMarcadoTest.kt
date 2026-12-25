@@ -32,6 +32,18 @@ class ViajeMarcadoTest {
         assertTrue(ViajeMarcado.abierto(o, C)); assertEquals("Río Grande", Vacaciones.otros(o).single().destino); assertEquals("", Vacaciones.otros(o).single().compartido)
     }
 
+    @Test fun elegirOtroParaCompartirYSacarLosQueNoVan() {
+        /* quedó marcado el de prueba: se abre Viña y se elige ese */
+        val mal = datos(vina, lejos.copy(compartido = C), vina.copy(dias = 3))
+        val bien = ViajeMarcado.pasarAlAbierto(mal, C)
+        assertTrue(ViajeMarcado.abierto(bien, C)); assertNull(ViajeMarcado.indice(bien, C))
+        assertTrue(Vacaciones.otros(bien).all { it.compartido.isEmpty() }); assertEquals(5, ViajeMarcado.viaje(bien, C)!!.dias)
+        /* el que ve el otro no se saca; los demás sí, y solo ese */
+        assertEquals(mal, ViajeMarcado.quitar(mal, 0, C)); assertEquals(mal, ViajeMarcado.quitar(mal, 9, C))
+        val sin = ViajeMarcado.quitar(mal, 1, C)
+        assertEquals("Río Grande", Vacaciones.otros(sin).single().destino); assertEquals(5, Vacaciones.desde(sin).dias)
+    }
+
     @Test fun elPlanDelOtroNuncaPisaUnoDePrueba() {
         val plan = vina.copy(dias = 7).aJson()
         val sumado = ViajeMarcado.conPlan(datos(lejos), C, plan, primera = true)

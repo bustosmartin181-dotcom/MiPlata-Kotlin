@@ -401,13 +401,16 @@ object DondeCargo {
         "https://overpass.kumi.systems/api/interpreter",
     )
 
-    internal fun pedirOsm(consulta: String): String {
+    /** [apurado] = hay alguien esperando (la medición de la ruta): un intento por servidor, sin pausas, y arranca por el servidor [desde]. */
+    internal fun pedirOsm(consulta: String, apurado: Boolean = false, desde: Int = 0, servidores: List<String> = SERVIDORES_OSM): String {
         val datos = ("data=" + URLEncoder.encode(consulta, "UTF-8")).toByteArray()
         val fallas = ArrayList<String>()
-        for (servidor in SERVIDORES_OSM) for (intento in 0..1) {
+        val orden = servidores.indices.map { servidores[(it + desde) % servidores.size] }
+        for (servidor in orden) for (intento in 0..(if (apurado) 0 else 1)) {
+            if (Thread.currentThread().isInterrupted) throw Exception("se cortó la búsqueda")
             try {
                 val c = (URL(servidor).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; doOutput = true; connectTimeout = 20_000; readTimeout = 100_000
+                    requestMethod = "POST"; doOutput = true; connectTimeout = if (apurado) 8_000 else 20_000; readTimeout = if (apurado) 25_000 else 100_000
                     setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
                     setRequestProperty("User-Agent", "MisVacaciones-Android/1.0 (app personal)")
                 }
@@ -420,12 +423,12 @@ object DondeCargo {
                 } else {
                     fallas += "${URL(servidor).host}: $cod"
                     c.disconnect()
-                    if (cod == 429 || cod == 503 || cod == 504) { if (intento == 0) Thread.sleep(4_000) } else break
+                    if (cod == 429 || cod == 503 || cod == 504) { if (intento == 0 && !apurado) Thread.sleep(4_000) } else break
                 }
             } catch (e: Exception) {
                 fallas += "${URL(servidor).host}: ${e.javaClass.simpleName}"
                 /* "no encuentro el servidor" con datos suele ser un corte de un segundo: se espera y se reintenta una vez */
-                if (e is java.net.UnknownHostException) { if (intento == 0) Thread.sleep(3_000) else break }
+                if (e is java.net.UnknownHostException) { if (intento == 0 && !apurado) Thread.sleep(3_000) else break }
             }
         }
         throw Exception("los servidores del mapa no respondieron (" + fallas.distinct().joinToString(", ") + ")")

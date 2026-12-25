@@ -54,10 +54,12 @@ fun SeccionDeADos(datos: Datos, avisar: (String) -> Unit) {
             Text(Ruta.corto(v.destino).substringBefore(',').ifBlank { "Tu viaje" }, color = Color.White, fontSize = 24.sp,
                 fontWeight = FontWeight.Black, modifier = Modifier.padding(vertical = 4.dp))
             Text(if (s.esElAbierto) "Compartido: la lista para salir y lo que van gastando"
-                else if (s.viaje != null) "Compartido solo este. El viaje que tenés abierto es de prueba y no lo ve nadie más."
+                else if (s.viaje != null) "Compartido solo este. El viaje que tenés abierto lo ves solo vos."
                 else "El viaje que compartías no está más en este teléfono.", color = Color.White, fontSize = 14.sp)
         }
         CartelCompartido(s)
+        if (s.armaElPlan) Text("¿Tiene que ver otro viaje? Abrilo desde Mis viajes y, en Mi viaje, tocá \"Que vea este viaje\". El link sigue siendo el mismo.",
+            fontSize = 12.5.sp, color = k.suave, lineHeight = 17.sp)
         Caja {
             Etiqueta("Código del viaje")
             Text(ViajeCompartido.mostrarCodigo(s.codigo), fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp,
@@ -117,6 +119,28 @@ fun SeccionDeADos(datos: Datos, avisar: (String) -> Unit) {
         confirmButton = { TextButton(onClick = { s.dejar(); dejar = false; avisar("Dejaste de compartir el viaje") }) { Text("Dejar", color = k.rojo) } },
         dismissButton = { TextButton(onClick = { dejar = false }) { Text("No") } })
 }
+
+/** Antes de cambiar qué viaje ve el otro: muestra cuál es, con fecha y total, para no elegir a ciegas. */
+@Composable
+fun DialogoCompartirEste(v: Vacaciones, elDeAntes: String, conQuien: String, alCerrar: () -> Unit, alListo: () -> Unit) {
+    val k = LocalColores.current
+    val quien = conQuien.ifBlank { "El otro" }
+    AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
+        title = { Text("¿Que $quien vea este viaje?", fontWeight = FontWeight.Bold) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(Ruta.corto(v.destino).substringBefore(',') + datosDelViaje(v), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = k.texto)
+            Text("Deja de ver $elDeAntes y pasa a ver este, con sus gastos y su plata. Sigue con el mismo link: no hay que mandarle nada. $elDeAntes queda guardado en Mis viajes.",
+                fontSize = 13.5.sp, color = k.suave, lineHeight = 18.sp)
+        } },
+        confirmButton = { TextButton(onClick = alListo) { Text("Sí, que vea este", fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("No") } })
+}
+
+/** " · 4/1 al 9/1 · $972.364": para distinguir dos viajes al mismo lugar. */
+fun datosDelViaje(v: Vacaciones, completo: Boolean = true): String =
+    (if (v.fechaIda.length == 10) " · ${com.miplata.kotlin.nucleo.Fechas.diaYMes(v.fechaIda)}" + (if (v.fechaVuelta.length == 10) " al ${com.miplata.kotlin.nucleo.Fechas.diaYMes(v.fechaVuelta)}" else "") else " · sin fecha") +
+        (if (completo && v.total > 0) " · ${com.miplata.kotlin.ui.dinero(v.total)}" else "") +
+        (if (completo && v.nombreAloj.isNotBlank()) "\n🏡 ${com.miplata.kotlin.nucleo.LinkAlojamiento.partes(v.nombreAloj).first.ifBlank { v.nombreAloj }}" else "")
 
 /** La ventanita para empezar: el nombre (y el código, si se suma a un viaje del otro). */
 @Composable

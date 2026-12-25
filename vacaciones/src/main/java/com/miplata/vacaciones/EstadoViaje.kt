@@ -89,6 +89,9 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     var pasajes by mutableStateOf(textoMonto(g.rubros.firstOrNull { it.viaje?.medio == Viaje.AVION }?.monto ?: 0.0))
     private var ruta: Ruta.Resultado? = null
     var calculando by mutableStateOf(false)
+    /** Los km y el costo ya están; todavía busca las estaciones y los nombres de las paradas (no traba nada). */
+    var buscandoParadas by mutableStateOf(false)
+    private var medicion: Job? = null
     var avisoRuta by mutableStateOf<String?>(null)
     var buscoEstaciones by mutableStateOf(g.huecos.isNotEmpty())
     var avisoNafta by mutableStateOf(if (vjG.precioLitro <= 0 && vjG.kmIda > 0) Viaje.FUENTE_SUPER else null)
@@ -244,10 +247,12 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
     /** Mide la ruta, arma los días de manejo y busca estaciones, la frontera, los peajes de Chile y el precio de la súper. */
     fun calcularRuta(): Job? {
         if (destino.isBlank()) return null
-        calculando = true; avisoRuta = null; avisoNafta = null
-        return alcance.launch {
+        medicion?.cancel()   // si todavía buscaba paradas de la medición de antes, esa ya no sirve
+        calculando = true; buscandoParadas = false; avisoRuta = null; avisoNafta = null
+        val lista = Job()    // lista = ya están los km, el país y los peajes
+        medicion = alcance.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Ruta.calcular(desde.trim().ifEmpty { Vacaciones.DESDE_FABRICA }, destino.trim(), lugarDesde, lugarDestino) } }
-            r.onFailure { calculando = false; avisoRuta = (it.message ?: "No se pudo calcular la ruta") + ". Podés poner los km a mano."; return@launch }
+            r.onFailure { calculando = false; avisoRuta = (it.message ?: "No se pudo calcular la ruta") + ". Podés poner los km a mano."; lista.complete(); return@launch }
             val res = r.getOrThrow()
             ruta = res; kmIda = res.kmIda; horasIda = res.horasIda
             lugarDestino = res.hasta   // queda guardado el punto medido (antes, con el nombre solo, podía caer en otro lugar)
@@ -266,17 +271,24 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
                 val cl = runCatching { PeajesChile.enRuta(res.puntos).map { it.nombre } }.getOrDefault(emptyList())
                 ar + cl
             }
-            val plan = withContext(Dispatchers.IO) { runCatching { ViajeRuta.planificar(res, horasMax, cadaHoras) }.getOrNull() }
-            etapas = plan?.etapas.orEmpty(); huecos = plan?.huecos.orEmpty(); buscoEstaciones = plan?.buscoEstaciones == true
-            descansos = plan?.paradas.orEmpty(); kmEst = plan?.kmEstaciones.orEmpty()
+            etapas = ViajeRuta.etapasSinNombre(res, horasMax); huecos = emptyList(); descansos = emptyList(); kmEst = emptyList(); buscoEstaciones = false
             /* el país del destino: primero el mapa; si no contesta, lo dice la ruta misma (cruza a Chile por un
                paso de la cordillera o pasa por peajes chilenos). Si no se sabe, se deja lo que ya estaba. */
-            val pais = withContext(Dispatchers.IO) { Ruta.pais(res.hasta.lat, res.hasta.lon) }
-                ?: if (fr != null || peajesRuta.any { PeajesChile.buscar(it) != null } || destino.contains("Chile", true) || Ruta.destinoChileno(destino) != null) "CL" else null
+            val pais = withContext(Dispatchers.IO) { ViajeRuta.enParalelo(listOf(res.hasta), 1, 6_000L) { Ruta.pais(it.lat, it.lon) }.first() }   // hasta 6 segundos
+                ?: if (fr != null || peajesRuta.any { PeajesChile.buscar(it) != null } || destino.contains("Chile", true) || Ruta.destinoChileno(destino) != null) "CL" else paises.lastOrNull()?.pais
             if (pais != null) { fuera = pais != "AR"; moneda = Divisas.dePais(pais) }
             if (fuera && moneda == "CLP" && aNumero(precioAfuera) <= 0) precioAfuera = textoMonto(PeajesRuta.BENCINA_CL)
             completarNoche()
-            calculando = false
+            /* ya se puede ver y usar todo; las estaciones y los nombres de las paradas llegan después, con un tope de tiempo */
+            calculando = false; buscandoParadas = true; lista.complete()
+            launch {
+                val h = horasMax; val c = cadaHoras
+                val plan = withContext(Dispatchers.IO) { runCatching { ViajeRuta.planificar(res, h, c) }.getOrNull() }
+                etapas = plan?.etapas ?: etapas; huecos = plan?.huecos.orEmpty(); buscoEstaciones = plan?.buscoEstaciones == true
+                descansos = plan?.paradas.orEmpty(); kmEst = plan?.kmEstaciones.orEmpty()
+                buscandoParadas = false
+                if (h != horasMax || c != cadaHoras) cambiarHoras(horasMax)   // lo cambió mientras se buscaba
+            }
             if (aNumero(precioLitro) <= 0 && res.puntos.isNotEmpty()) {
                 avisoNafta = "Buscando el precio de la súper en el camino…"
                 val p = withContext(Dispatchers.IO) { runCatching { NaftaRuta.buscar(res.puntos) } }
@@ -286,6 +298,8 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
                 }, { precioLitro = textoMonto(Viaje.SUPER_ESTIMADA); "No encontré el precio de la súper en el camino. " + Viaje.FUENTE_SUPER })
             }
         }
+        medicion?.invokeOnCompletion { lista.complete() }
+        return lista
     }
 
     /** Con otras horas al volante cambian los días y dónde dormís (los km son los mismos). */
@@ -293,10 +307,8 @@ class EstadoViaje(crudo: JsonObject?, private val ctx: Context, private val alca
         horasMax = h; completarNoche()
         val res = ruta ?: return
         alcance.launch {
-            val e = withContext(Dispatchers.IO) { ViajeRuta.cortes(res.kmIda, ViajeRuta.diasManejo(res.horasIda, h)).map { km ->
-                val pts = NaftaRuta.adelgazar(res.puntos, 1.0); val acum = ViajeRuta.acumulado(pts)
-                ViajeRuta.lugar(ViajeRuta.puntoEnKm(pts, acum, km * (acum.lastOrNull() ?: 0.0) / res.kmIda)).ifEmpty { "km ${km.toLong()}" } } }
-            etapas = e
+            etapas = ViajeRuta.etapasSinNombre(res, h)
+            etapas = withContext(Dispatchers.IO) { ViajeRuta.etapas(res, h) }
             descansos = withContext(Dispatchers.IO) { runCatching { ViajeRuta.paradas(res, h, cadaHoras, kmEst, huecos) }.getOrDefault(emptyList()) }
         }
     }
