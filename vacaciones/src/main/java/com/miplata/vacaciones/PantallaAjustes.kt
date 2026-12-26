@@ -1,6 +1,8 @@
 package com.miplata.vacaciones
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/* ⚙️ 7 · Ajustes: cómo se ve la app (Claro, Oscuro o Auto), viajar de a dos, la conexión con Mi plata, las claves de la IA y la versión. */
+/* ⚙️ 7 · Ajustes: el simulador, cómo se ve la app (Claro, Oscuro o Auto), viajar de a dos, la conexión con Mi plata, las claves de la IA y la versión. */
 
 /** El modo de pantalla elegido, guardado en el teléfono. */
 object Pantalla {
@@ -43,6 +45,8 @@ fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
 
     Cabecera("Ajustes")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        /* 🧪 primero de todo, para encontrarlo rápido */
+        SeccionSimulador(datos, avisar)
         Caja {
             Etiqueta("🎨 Pantalla")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -96,6 +100,24 @@ fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
             }
         }) { Text("Traer") } },
         dismissButton = { TextButton(onClick = { traer = false }) { Text("Cancelar") } })
+}
+
+/** 🧪 El simulador: una página web aparte. Se lleva de dónde salen, el auto y el cambio; no toca ningún viaje de la app. */
+@Composable
+private fun SeccionSimulador(datos: Datos, avisar: (String) -> Unit) {
+    val k = LocalColores.current
+    val ctx = LocalContext.current
+    Caja {
+        Etiqueta("🧪 Simulador de vacaciones")
+        Text("Probá cuánto saldría ir a cualquier lugar del mundo. No toca tu viaje ni tu plata.", fontSize = 14.sp, color = k.texto)
+        BotonFuerte("🌎 Abrir el simulador") {
+            val v = com.miplata.kotlin.nucleo.Vacaciones.desde(datos.crudo)
+            val tema = when (Pantalla.modo) { ModoPantalla.CLARO -> "claro"; ModoPantalla.OSCURO -> "oscuro"; ModoPantalla.AUTO -> "" }
+            val link = com.miplata.kotlin.nucleo.SimuladorWeb.link(v, com.miplata.kotlin.ui.cotizacionesGuardadas(ctx), tema)
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                .onFailure { avisar("No pude abrir el navegador") }
+        }
+    }
 }
 
 /** 🧳 Mis viajes: cambiar de viaje, armar otro, copiar para comparar, pasar precios con Gemini y borrar. */
