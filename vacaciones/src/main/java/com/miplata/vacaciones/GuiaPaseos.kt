@@ -92,6 +92,14 @@ class GuiaPaseos : Service(), LocationListener {
         fun turnos(hoy: LocalDate): List<Paseos.Turno> = runCatching {
             val n = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(v.fechaIda), hoy).toInt() + 1
             dias.firstOrNull { it.dia == n }?.turnos }.getOrNull().orEmpty()
+        val dirAloj: String get() { val c = v.destino.substringBefore(',').trim(); val a = v.alojDir.trim(); return if (a.isEmpty() || a.contains(c, true)) a else "$a, $c" }
+        /** Solo el día que llegan y antes del check-in. Si el alojamiento no tiene ubicación guardada, se mide desde el centro. */
+        fun espera(ahora: LocalDateTime): Guia.Espera? {
+            val tope = Paseos.minutos(Paseos.CHECK_IN)
+            if (ahora.toLocalDate().toString() != v.fechaIda || ahora.hour * 60 + ahora.minute >= tope) return null
+            val c = lista.first { it.nombre == Paseos.HASTA_EL_CHECK_IN.first() }.punto!!
+            return if (v.alojLat != 0.0) Guia.Espera(tope, v.alojLat, v.alojLon, dirAloj) else Guia.Espera(tope, c.lat, c.lon, dirAloj)
+        }
         val eventos by lazy { Guia.eventos(dias, v.fechaIda, v.dias) }
         fun esAhora(hoy: String) = v.fechaIda.isNotEmpty() && hoy >= v.fechaIda && (v.fechaVuelta.isEmpty() || hoy <= v.fechaVuelta)
     }
@@ -102,7 +110,7 @@ class GuiaPaseos : Service(), LocationListener {
         private const val ID_AVISO = 4211
         private const val FIJO = "guia_fija"
         private const val AVISO = "guia_avisos"
-        private val HORAS = 8..22
+        private val HORAS = 5..22   // de 5 a 23: el día que viajan se puede prender al salir
         /** Tocaron una notificación: la pantalla va a Paseos. */
         val abrirPaseos = mutableStateOf(false)
 
@@ -149,7 +157,7 @@ class GuiaPaseos : Service(), LocationListener {
             val ahora = LocalDateTime.now(); val minuto = ahora.hour * 60 + ahora.minute
             val antes = estado(ctx)
             val (e, a) = if (!Guia.enLaZona(pl.lista, la, lo)) antes to null
-                else Guia.paso(antes, pl.lista, pl.turnos(ahora.toLocalDate()), la, lo, ahora.dayOfWeek.value, minuto, kmh)
+                else Guia.paso(antes, pl.lista, pl.turnos(ahora.toLocalDate()), la, lo, ahora.dayOfWeek.value, minuto, kmh, pl.espera(ahora))
             guardar(ctx, e)
             if (a != null) avisar(ctx, a)
             /* por si el teléfono se duerme quieto: una alarma para cuando se cumpla el rato en ese lugar */
@@ -168,12 +176,16 @@ class GuiaPaseos : Service(), LocationListener {
             if (u == null) { avisar(ctx, Guia.Aviso("📍 Todavía no sé dónde están", "Esperen un minuto al aire libre y prueben de nuevo.")); return }
             if (!Guia.enLaZona(pl.lista, u.first, u.second)) { avisar(ctx, Guia.Aviso("📍 Todavía no están por Viña", "Cuando lleguen a la zona les digo a dónde ir.")); return }
             val ahora = LocalDateTime.now()
-            val (e, a) = Guia.otra(estado(ctx), pl.lista, pl.turnos(ahora.toLocalDate()), u.first, u.second, ahora.dayOfWeek.value, ahora.hour * 60 + ahora.minute)
+            val (e, a) = Guia.otra(estado(ctx), pl.lista, pl.turnos(ahora.toLocalDate()), u.first, u.second, ahora.dayOfWeek.value, ahora.hour * 60 + ahora.minute, pl.espera(ahora))
             guardar(ctx, e); AvisosGuia.cancelarEstadia(ctx); avisar(ctx, a); refrescar(ctx)
         }
 
         /** Marcar o desmarcar a mano que ya fueron. */
-        fun marcar(ctx: Context, nombre: String, fui: Boolean) { val e = estado(ctx); guardar(ctx, e.copy(hechos = if (fui) e.hechos + nombre else e.hechos - nombre)) }
+        fun marcar(ctx: Context, nombre: String, fui: Boolean) { val e = estado(ctx); 
+            val ahora = LocalTime.now()
+            /* si dicen que no fueron y siguen ahí, el rato vuelve a contar desde cero */
+            guardar(ctx, if (fui) e.copy(hechos = e.hechos + nombre) else e.copy(hechos = e.hechos - nombre, descartados = e.descartados - nombre,
+                desde = if (e.lugar == nombre) ahora.hour * 60 + ahora.minute else e.desde)); refrescar(ctx) }
 
         /** Un aviso de prueba, igual a los de verdad: "están en el Muelle Vergara, un viernes a las 16:30". */
         fun probar(ctx: Context) {
@@ -194,8 +206,8 @@ class GuiaPaseos : Service(), LocationListener {
 
         private fun abrir(ctx: Context, prende: Boolean) = PendingIntent.getActivity(ctx, if (prende) 21 else 20,
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(ABRIR, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        private fun mapa(ctx: Context, p: Paseos.Paseo, aPie: Boolean, codigo: Int) = PendingIntent.getActivity(ctx, codigo,
-            Intent(Intent.ACTION_VIEW, Uri.parse(Guia.camino(p, aPie))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        private fun mapa(ctx: Context, p: Paseos.Paseo, aPie: Boolean, codigo: Int, enAuto: Boolean = false) = PendingIntent.getActivity(ctx, codigo,
+            Intent(Intent.ACTION_VIEW, Uri.parse(Guia.camino(p, aPie, enAuto))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         fun avisar(ctx: Context, a: Guia.Aviso, prende: Boolean = false) {
             if (!AvisoVolver.tienePermiso(ctx)) return
@@ -204,7 +216,7 @@ class GuiaPaseos : Service(), LocationListener {
                 .setContentTitle(a.titulo).setContentText(a.texto).setStyle(NotificationCompat.BigTextStyle().bigText(a.texto))
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true).setContentIntent(abrir(ctx, prende))
-            a.destino?.let { n.addAction(0, "🗺️ Cómo llegar", mapa(ctx, it, a.aPie, 22)) }
+            a.destino?.let { n.addAction(0, "🗺️ Cómo llegar", mapa(ctx, it, a.aPie, 22, a.enAuto)) }
             if (a.destino != null && prendida(ctx)) n.addAction(0, "Otra idea", AvisosGuia.pi(ctx, AvisosGuia.OTRA))
             runCatching { gestor(ctx).notify(ID_AVISO, n.build()) }
         }
@@ -216,7 +228,7 @@ class GuiaPaseos : Service(), LocationListener {
             val aca = l.firstOrNull { it.nombre == e.lugar }; val sigue = l.firstOrNull { it.nombre == e.sugerido }
             val n = NotificationCompat.Builder(ctx, FIJO).setSmallIcon(R.drawable.ic_mono)
                 .setContentTitle(if (aca != null) "📍 Están en: ${aca.nombre}" else "📍 Guía de paseos prendida")
-                .setContentText(if (sigue != null) "Después: ${sigue.icono} ${sigue.nombre}" else if (aca != null) "En un rato les digo cómo seguir." else "Les aviso cuando estén cerca de algo lindo.")
+                .setContentText(if (e.sugerido == Guia.ALOJAMIENTO) "Ahora: 🏠 al alojamiento" else if (sigue != null) "Después: ${sigue.icono} ${sigue.nombre}" else if (aca != null) "En un rato les digo cómo seguir." else "Les aviso cuando estén cerca de algo lindo.")
                 .setOngoing(true).setOnlyAlertOnce(true).setSilent(false).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setContentIntent(abrir(ctx, false))
                 .addAction(0, "¿A dónde vamos?", AvisosGuia.pi(ctx, AvisosGuia.OTRA))
@@ -250,7 +262,7 @@ class AvisosGuia : BroadcastReceiver() {
         val pl = GuiaPaseos.plan(ctx) ?: return
         val con = GuiaPaseos.prendida(ctx)
         pl.eventos.filter { milis(it.cuando) == t && Guia.avisarPorHora(it, GuiaPaseos.estado(ctx), con) }
-            .forEach { ev -> if (ev.turno != null || !con) GuiaPaseos.avisar(ctx, Guia.avisoDe(ev), prende = !con) }
+            .forEach { ev -> if (ev.turno != null || ev.checkIn || !con) GuiaPaseos.avisar(ctx, Guia.avisoDe(ev, GuiaPaseos.estado(ctx).hechos, pl.dirAloj), prende = !con && !ev.checkIn) }
     }
 
     companion object {

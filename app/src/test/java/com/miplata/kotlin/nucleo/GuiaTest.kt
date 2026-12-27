@@ -64,9 +64,13 @@ class GuiaTest {
 
     @Test fun avisosPorHora() {
         val l = Guia.eventos(dias, "2027-01-04", 5)
-        assertEquals("2027-01-05T09:00", l.first().cuando.toString()); assertNull(l.first().turno)
+        assertEquals(listOf("2027-01-04T09:00", "2027-01-04T16:40", "2027-01-05T09:00"), l.take(3).map { it.cuando.toString() }); assertTrue(l.take(3).all { it.turno == null })
+        assertTrue(Guia.avisoDe(l[1], dirAloj = "Calle 1, Viña").destino!!.busqueda == "Calle 1, Viña" && l[1].checkIn)
+        assertFalse(Guia.avisarPorHora(l[1], Guia.Estado(sugerido = Guia.ALOJAMIENTO), true))
+        /* lo que adelantaron no aparece más en el resumen de la mañana */
+        assertFalse(Guia.avisoDe(l[2], setOf("Centro de Viña")).texto.contains("Centro"))
         assertEquals("2027-01-08", l.last().cuando.toLocalDate().toString())
-        assertEquals(4 + dias.filter { it.dia in 2..5 }.sumOf { it.turnos.size }, l.size)
+        assertEquals(6 + dias.filter { it.dia in 2..5 }.sumOf { it.turnos.size }, l.size)
         val ev = l.first { it.turno?.paseo?.nombre == "La Gran Rueda" }
         assertTrue(Guia.avisarPorHora(ev, Guia.Estado(), false))
         assertFalse(Guia.avisarPorHora(ev, Guia.Estado(hechos = setOf("La Gran Rueda")), false))
@@ -78,5 +82,44 @@ class GuiaTest {
         val e = Guia.Estado("2027-01-05", setOf("Reloj de Flores", "La Sebastiana, casa de Neruda"), "Quinta Vergara", 700, true, "x", setOf("a"), setOf("b"), 705)
         assertEquals(e, Guia.Estado.desde(e.aJson().toString())); assertEquals(Guia.Estado(), Guia.Estado.desde(null))
         assertEquals(setOf("Reloj de Flores", "La Sebastiana, casa de Neruda"), e.en("2027-01-06").hechos); assertEquals("", e.en("2027-01-06").lugar)
+    }
+
+    /* ---- 🕔 el lunes, si llegan antes del check-in de las 17 ---- */
+    private val espera = Guia.Espera(h("17:00"), casa.first, casa.second, "Calle 1, Viña del Mar")
+    private val centro = lista.first { it.nombre == "Centro de Viña" }.punto!!
+
+    @Test fun llegadaTemprano() {
+        var e = Guia.Estado().en("2027-01-04"); val av = mutableListOf<Pair<Int, Guia.Aviso>>()
+        for (m in h("12:30") until h("17:00")) {
+            /* todavía en la ruta hasta las 13; después, siempre van a lo que les sugirió 15 minutos después */
+            val donde = if (m < h("13:00")) null else av.lastOrNull { it.first <= m - 15 && it.second.destino?.punto != null }?.second?.destino?.punto
+            val (a, b) = if (m < h("13:00")) -32.85 to -70.60 else if (donde != null) donde.lat to donde.lon else casa
+            val (n, x) = Guia.paso(e, lista, turnos(1), a, b, 1, m, 0.0, espera); e = n; x?.let { av += m to it }
+        }
+        assertEquals(h("13:00"), av.first().first); assertTrue(av.first().second.titulo.contains("17:00") && av.first().second.texto.contains("4 h"))
+        assertEquals("Centro de Viña", av.first().second.destino!!.nombre)
+        assertEquals(1, av.count { it.second.destino?.nombre == Guia.ALOJAMIENTO })
+        assertTrue(av.last().second.destino!!.nombre == Guia.ALOJAMIENTO && av.last().first in h("16:20")..h("16:55"))
+        /* nada de Valparaíso ni Concón con las valijas en el auto */
+        assertTrue(av.mapNotNull { it.second.destino }.all { it.como != Paseos.Como.TREN && it.como != Paseos.Como.MICRO })
+        assertTrue("Centro de Viña" in e.hechos)
+    }
+
+    @Test fun llegadaSobreLaHora() {
+        val (e, a) = Guia.paso(Guia.Estado().en("2027-01-04"), lista, turnos(1), casa.first, casa.second, 1, h("16:25"), 0.0, espera)
+        assertEquals(Guia.ALOJAMIENTO, a!!.destino!!.nombre); assertEquals(Guia.ALOJAMIENTO, e.sugerido)
+        /* después de las 17 no hay espera: guía normal */
+        assertNull(Guia.paso(Guia.Estado().en("2027-01-04"), lista, turnos(1), casa.first, casa.second, 1, h("17:30"), 0.0).second)
+    }
+
+    @Test fun estarPocoNoCuenta() {
+        var e = Guia.Estado().en("2027-01-05")
+        for (m in 660..670) e = Guia.paso(e, lista, turnos(2), centro.lat, centro.lon, 2, m, 0.0).first
+        assertTrue(e.llego && e.hechos.isEmpty())                        // 10 minutos en el centro: todavía no
+        val (f, a) = Guia.paso(e, lista, turnos(2), -33.0200, -71.5570, 2, 672, 4.0)
+        assertTrue(f.hechos.isEmpty()); assertNotEquals("Centro de Viña", a!!.destino!!.nombre)
+        assertTrue("Centro de Viña" in Guia.ideas(f.en("2027-01-06"), lista, emptyList(), casa.first, casa.second, 3, 660).map { it.paseo.nombre })   // otro día lo vuelve a sugerir
+        for (m in 660..690) e = Guia.paso(e, lista, turnos(2), centro.lat, centro.lon, 2, m, 0.0).first
+        assertTrue("Centro de Viña" in e.hechos)
     }
 }
