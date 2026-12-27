@@ -260,6 +260,10 @@ private fun FaltaComprar(plata: LaPlata, alCambiarAlla: (Boolean) -> Unit, alCor
                     Text("${compraTxt(c)} ✎", fontSize = 18.sp, fontWeight = FontWeight.Black, color = k.texto)
                     Text(listOfNotNull(if (c.pesos > 0) arTxt(c.pesos) else null, if (c.moneda != "USD") "para los peajes de ida" else null).joinToString(", "),
                         fontSize = 13.sp, lineHeight = 17.sp, color = k.suave)
+                    /* eligieron menos de lo que conviene: se dice, no se les pisa el número */
+                    val conviene = ParaGastar.paraArrancar(plata.pg.ida)
+                    if (c.moneda == alla && c.monto < conviene) Text("Mejor ${montoMoneda(conviene, alla)}, por si suben o tocan horario caro",
+                        fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = k.naranja)
                 }
                 Spacer(Modifier.width(10.dp))
                 val forma = RoundedCornerShape(12.dp)
