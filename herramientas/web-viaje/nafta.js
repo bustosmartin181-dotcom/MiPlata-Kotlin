@@ -27,13 +27,37 @@ export function ubicar(m, la, lo) {
   return [m.acum[mejor], dist];
 }
 
-export function litros(m, a, b, kml) {
-  if (kml <= 0) return 0;
+/* ⛰️ El relieve del Cristo Redentor: igual que nucleo/Relieve.kt (ahí están las fuentes). [km desde la frontera, altura en m] */
+const PASO = [-32.8226, -70.0717], SUBIDA = 0.2, BAJADA = 0.07, MINIMO_BAJANDO = 0.7;
+const ALTURAS = [[-200, 900], [-138, 1380], [-95, 1930], [-33, 2374], [-17, 2720], [0, 3190], [5, 2955], [9, 2880], [18, 2250], [36, 1420], [70, 820], [105, 386], [190, 10]];
+function altura(x) {
+  if (x <= ALTURAS[0][0]) return ALTURAS[0][1];
+  if (x >= ALTURAS[ALTURAS.length - 1][0]) return ALTURAS[ALTURAS.length - 1][1];
+  const i = ALTURAS.findIndex((h) => h[0] >= x), [x0, h0] = ALTURAS[i - 1], [x1, h1] = ALTURAS[i];
+  return h0 + ((h1 - h0) * (x - x0)) / (x1 - x0);
+}
+export function conRelieve(m) {
+  if (m.relieve === undefined) { const i = m.kf > 0 ? m.acum.findIndex((a) => a >= m.kf) : -1; m.relieve = i >= 0 && km(m.p[i][0], m.p[i][1], PASO[0], PASO[1]) < 20; }
+  return m.relieve;
+}
+/** Los km de llano que gastarían lo mismo que ir del km a al km b. El orden importa: subir gasta más y bajar menos. */
+export function planos(m, a, b) {
   const lo = Math.min(a, b), hi = Math.max(a, b);
+  if (conRelieve(m)) {
+    const x0 = lo - m.kf, x1 = hi - m.kf, cortes = [x0, ...ALTURAS.map((h) => h[0]).filter((x) => x > x0 && x < x1), x1];
+    let t = 0;
+    for (let i = 1; i < cortes.length; i++) {
+      const d = cortes[i] - cortes[i - 1]; if (d <= 0) continue;
+      const p = ((altura(cortes[i]) - altura(cortes[i - 1])) * (b >= a ? 1 : -1)) / (d * 10);
+      t += d * (p >= 0 ? 1 + SUBIDA * p : Math.max(MINIMO_BAJANDO, 1 + BAJADA * p));
+    }
+    return t;
+  }
   let enCord = 0;
   if (m.kf > 0) enCord = Math.max(0, Math.min(hi, m.kf + KM_CORDILLERA_ALLA) - Math.max(lo, m.kf - KM_ULTIMA_AR));
-  return (hi - lo - enCord + enCord * CORDILLERA) / kml;
+  return hi - lo - enCord + enCord * CORDILLERA;
 }
+export const litros = (m, a, b, kml) => (kml <= 0 ? 0 : planos(m, a, b) / kml);
 
 /** El viaje como una línea: ida (0 → total), paseo y vuelta (total → 0). */
 function linea(m, idaYVuelta, paseo) {
@@ -99,7 +123,7 @@ export function aconsejar(m, kmAhora, ida, lt, kml, tanque, enPesos, idaYVuelta 
     const porque = apurado ? `Con lo que te queda llegás muy justo (unos ${l1(nafta)} L). Cargá ahí sin falta.`
       : barata && !lleno ? `Con ${l} L llegás a ${titulo(barata.e)} con ${RESERVA} L de reserva, y allá el litro sale más barato${barata.e.pais !== s.e.pais && barata.e.pais === "AR" ? " (en Argentina)." : "."}`
       : !prox ? `Es la última estación antes de llegar a ${m.desde || "casa"}.${lleno ? "" : ` Con ${l} L llegás con ${RESERVA} L de reserva.`}`
-      : cord && gap >= 60 ? `Es la última estación antes de la cordillera: ${Math.round(gap)} km sin estaciones, que gastan un 15% más.${lleno ? " Además allá la bencina sale más cara: mejor salir lleno." : ""}`
+      : cord && gap >= 60 ? `Es la última estación antes de la cordillera: ${Math.round(gap)} km sin estaciones y con la subida, que gasta más (ya está contada).${lleno ? " Además allá la bencina sale más cara: mejor salir lleno." : ""}`
       : gap >= 80 ? `Es la última estación en ${Math.round(gap)} km.${lleno ? " Mejor salir lleno." : ` Con ${l} L llegás bien.`}`
       : lleno ? "Más adelante la bencina sale más cara: conviene llenar acá."
       : `Con lo que tenés no llegás con reserva a una estación más barata. Con ${l} L seguís tranquilo.`;

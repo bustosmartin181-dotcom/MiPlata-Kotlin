@@ -16,7 +16,7 @@ import kotlin.math.min
    - En la ruta, sin señal, con el GPS del teléfono se sabe en qué km del camino vas, y con los km que hiciste
      desde la última carga y lo que gasta tu auto, cuánto le queda al tanque.
    - El consejo: cargar lo menos posible donde es caro y llenar donde es barato, sin quedarse nunca con menos de
-     [MINIMO] litros, y llegando a la estación barata o al final con [RESERVA] litros. En la cordillera el auto gasta un 15% más. */
+     [MINIMO] litros, y llegando a la estación barata o al final con [RESERVA] litros. Subiendo el auto gasta más y bajando menos (Relieve). */
 object DondeCargo {
     /** Con cuántos litros conviene llegar a la estación barata o al final del tramo. */
     const val RESERVA = PlanCarga.RESERVA
@@ -41,7 +41,7 @@ object DondeCargo {
                     val precios: List<String> = emptyList()) {
         val acum: DoubleArray by lazy { ViajeRuta.acumulado(puntos) }
         val total: Double get() = acum.lastOrNull() ?: 0.0
-        /** Los km de cordillera (15% más de gasto): desde Uspallata hasta Los Andes. */
+        /** Los km de cordillera: desde Uspallata hasta Los Andes. */
         val cordillera: ClosedFloatingPointRange<Double>? get() =
             if (kmFrontera > 0) (kmFrontera - PlanCarga.KM_ULTIMA_AR)..(kmFrontera + PlanCarga.KM_CORDILLERA_ALLA) else null
 
@@ -56,14 +56,23 @@ object DondeCargo {
             return acum[mejor] to dist
         }
 
-        /** Litros que se gastan entre dos km del camino (en cualquier sentido), con la cordillera al 15% más. */
-        fun litros(a: Double, b: Double, kmPorLitro: Double): Double {
-            if (kmPorLitro <= 0) return 0.0
+        /** ¿Cruza por el Cristo Redentor? Es el paso del que se sabe la altura de cada tramo. */
+        val conRelieve: Boolean by lazy {
+            kmFrontera > 0 && acum.indexOfFirst { it >= kmFrontera }.takeIf { it >= 0 }?.let { i ->
+                NaftaRuta.km(puntos[i].first, puntos[i].second, PeajesRuta.CRISTO_REDENTOR.lat, PeajesRuta.CRISTO_REDENTOR.lon) < 20 } == true
+        }
+
+        /** Los km de llano que gastarían lo mismo que ir del km [a] al [b]. El orden importa: [a] > [b] es volver (se sube lo que se bajó). */
+        fun planos(a: Double, b: Double): Double {
+            if (conRelieve) return Relieve.planos(a - kmFrontera, b - kmFrontera)
             val lo = min(a, b); val hi = max(a, b)
             val c = cordillera
             val enCord = if (c == null) 0.0 else max(0.0, min(hi, c.endInclusive) - max(lo, c.start))
-            return ((hi - lo - enCord) + enCord * PlanCarga.CORDILLERA) / kmPorLitro
+            return (hi - lo - enCord) + enCord * PlanCarga.CORDILLERA
         }
+
+        /** Litros que se gastan yendo del km [a] al [b], con lo que suma la subida y lo que ahorra la bajada. */
+        fun litros(a: Double, b: Double, kmPorLitro: Double): Double = if (kmPorLitro <= 0) 0.0 else planos(a, b) / kmPorLitro
 
         fun aJson(): JsonObject = JsonObject(mapOf(
             "p" to JsonArray(puntos.map { JsonArray(listOf(JsonPrimitive(r5(it.first)), JsonPrimitive(r5(it.second)))) }),
@@ -169,7 +178,7 @@ object DondeCargo {
                     (if (masBarata.e.pais != s.e.pais && masBarata.e.pais == "AR") " (en Argentina)." else ".")
                 proxima == null -> "Es la última estación antes de llegar a ${m.desde.ifBlank { "casa" }}." +
                     (if (lleno) "" else " Con ${l.toLong()} L llegás con ${RESERVA.toInt()} L de reserva.")
-                cord && gap >= 60 -> "Es la última estación antes de la cordillera: ${gap.toLong()} km sin estaciones, que gastan un 15% más." +
+                cord && gap >= 60 -> "Es la última estación antes de la cordillera: ${gap.toLong()} km sin estaciones y con la subida, que gasta más (ya está contada)." +
                     (if (lleno) " Además allá la bencina sale más cara: mejor salir lleno." else "")
                 gap >= 80 -> "Es la última estación en ${gap.toLong()} km." + (if (lleno) " Mejor salir lleno." else " Con ${l.toLong()} L llegás bien.")
                 lleno -> "Más adelante la bencina sale más cara: conviene llenar acá."
@@ -249,19 +258,45 @@ object DondeCargo {
 
     /* ======================= el consumo real y el tanque ======================= */
 
-    /** Una carga anotada: [odo] = km del GPS en ese momento. */
-    data class Carga(val odo: Double, val litros: Double, val lleno: Boolean)
+    /** Un momento del viaje: los km que marcaba el GPS y, si se sabía, en qué km de la ruta estaba y si iba o volvía. */
+    data class Marca(val odo: Double, val km: Double? = null, val ida: Boolean = true)
 
-    /** Cuántos km por litro hizo el auto de verdad (entre cargas con tanque lleno) y en cuántos km se midió. null = falta medir. */
-    fun kmPorLitroReal(cargas: List<Carga>): Pair<Double, Double>? {
-        val o = cargas.sortedBy { it.odo }
+    /** Una carga anotada: [odo] = km del GPS en ese momento; [km] = en qué km de la ruta (null = no se sabía). */
+    data class Carga(val odo: Double, val litros: Double, val lleno: Boolean, val km: Double? = null, val ida: Boolean = true) {
+        val marca get() = Marca(odo, km, ida)
+    }
+
+    /**
+     * Los km planos que hizo el auto entre dos momentos (Relieve): lo que hizo por la ruta, con sus subidas y bajadas,
+     * más lo que anduvo afuera de ella (vueltas, desvíos), como llano. Si el GPS estuvo apagado un rato no importa:
+     * alcanza con saber dónde estaba antes y dónde está ahora. [paseo] = lo que se cuenta para andar allá si no se midió.
+     */
+    fun kmPlanos(m: Mapa?, a: Marca, b: Marca, paseo: Double = 0.0): Double {
+        val odo = max(0.0, b.odo - a.odo)
+        val ka = a.km; val kb = b.km
+        if (m == null || ka == null || kb == null) return odo
+        val t = m.total
+        return when {
+            /* fue hasta el destino y está volviendo */
+            a.ida && !b.ida -> {
+                val ruta = (t - ka) + (t - kb)
+                m.planos(ka, t) + m.planos(t, kb) + (if (odo >= ruta * 0.9) max(0.0, odo - ruta) else paseo)
+            }
+            a.ida != b.ida || (if (a.ida) kb < ka else kb > ka) -> odo
+            else -> m.planos(ka, kb) + max(0.0, odo - abs(kb - ka))
+        }
+    }
+
+    /** Cuántos km por litro hizo el auto de verdad EN LLANO (entre cargas con tanque lleno) y en cuántos km se midió. null = falta medir.
+        [planos] descuenta la subida: si no, medir de casa a Uspallata daría un auto gastador y la montaña se contaría dos veces. */
+    fun kmPorLitroReal(cargas: List<Carga>, planos: (Carga, Carga) -> Double = { a, b -> b.odo - a.odo }): Pair<Double, Double>? {
         var km = 0.0; var l = 0.0
         var desde: Int? = null
-        o.forEachIndexed { i, x ->
+        cargas.forEachIndexed { i, x ->
             if (!x.lleno) return@forEachIndexed
             desde?.let { d ->
-                val k = x.odo - o[d].odo
-                val lt = o.subList(d + 1, i + 1).sumOf { it.litros }
+                val k = planos(cargas[d], x)
+                val lt = cargas.subList(d + 1, i + 1).sumOf { it.litros }
                 if (k >= 30 && lt > 0) { km += k; l += lt }
             }
             desde = i
@@ -270,17 +305,17 @@ object DondeCargo {
     }
 
     /** El km/l para las cuentas: el del plan, y a medida que se mide, el real (del todo a partir de 300 km medidos). */
-    fun kmPorLitro(plan: Double, cargas: List<Carga>): Double {
-        val r = kmPorLitroReal(cargas) ?: return plan
+    fun kmPorLitro(plan: Double, cargas: List<Carga>, planos: (Carga, Carga) -> Double = { a, b -> b.odo - a.odo }): Double {
+        val r = kmPorLitroReal(cargas, planos) ?: return plan
         if (plan <= 0) return r.first
         val real = r.first.coerceIn(plan * 0.5, plan * 1.6)
         val peso = min(1.0, r.second / 300.0)
         return plan * (1 - peso) + real * peso
     }
 
-    /** Lo que le queda al tanque: lo que tenía en [refOdo] menos lo gastado desde ahí. */
-    fun litrosAhora(refLitros: Double, refOdo: Double, odo: Double, kmPorLitro: Double, tanque: Double): Double =
-        if (kmPorLitro <= 0) refLitros else (refLitros - max(0.0, odo - refOdo) / kmPorLitro).coerceIn(0.0, max(tanque, refLitros))
+    /** Lo que le queda al tanque: lo que tenía menos lo gastado en [kmPlanos] desde ahí. */
+    fun litrosAhora(tenia: Double, kmPlanos: Double, kmPorLitro: Double, tanque: Double): Double =
+        if (kmPorLitro <= 0) tenia else (tenia - max(0.0, kmPlanos) / kmPorLitro).coerceIn(0.0, max(tanque, tenia))
 
     /** El km/h promedio para decir "unos 13 minutos". */
     fun minutos(km: Double): Long = Math.round(km / 75.0 * 60)

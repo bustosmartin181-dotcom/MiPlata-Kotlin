@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         runCatching { datos.sincro?.subirCambio() }
+        /* ⛽ el día que salen y el que vuelven, el GPS del auto se prende solo: manejando no se toca el teléfono */
+        Seguimiento.arrancarSiViajan(applicationContext)
         /* 📍 la guía con GPS solo se puede prender con la app a la vista: la prende el aviso de la mañana, o vuelve si Android la cortó */
         if (prenderGuia) { prenderGuia = false; GuiaPaseos.arrancar(applicationContext) }
     }

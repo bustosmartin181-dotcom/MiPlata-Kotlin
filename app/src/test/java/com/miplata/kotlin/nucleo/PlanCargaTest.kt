@@ -7,11 +7,11 @@ class PlanCargaTest {
     /* el viaje de Martín: Perdriel → Concón, 367 km de ida (188 en Argentina), 17 km/l, tanque de 45 L */
     @Test fun concónConTanqueDe45() {
         val p = PlanCarga.calcular(367.0, 188.0, 17.0, 45.0, idaYVuelta = true)!!
-        /* desde Uspallata: 95 km × 2 con 15% + 70 km × 2 con 15% + 109 km × 2 + 100 de paseo ≈ 41 L */
-        assertEquals(41.0, p.desdeUltima, 0.5)
-        assertEquals(5.0, p.litrosAlla, 0.0)                    // 41 + 8 de reserva = 49 > 45: cargar 5 L allá
+        /* desde Uspallata: subir al túnel, bajar a la costa, 100 de paseo, subir de nuevo y bajar a Uspallata ≈ 41,6 L */
+        assertEquals(41.6, p.desdeUltima, 0.1)
+        assertEquals(5.0, p.litrosAlla, 0.0)                    // 41,6 + 8 de reserva = 49,6 > 45: cargar 5 L allá
         assertFalse(p.alcanza)
-        assertEquals(52.0, p.litros, 0.5)
+        assertEquals(53.4, p.litros, 0.3)
         assertNotNull(PlanCarga.calcular(367.0, 188.0, 17.0, 60.0, true)?.takeIf { it.alcanza })
         assertNull(PlanCarga.calcular(367.0, 188.0, 17.0, 0.0, true))   // sin tanque, no hay plan
     }

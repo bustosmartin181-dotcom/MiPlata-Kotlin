@@ -70,7 +70,7 @@ class DondeCargoTest {
         val poco = listOf(DondeCargo.Carga(0.0, 40.0, true), DondeCargo.Carga(150.0, 10.0, true))
         assertEquals(17.0 * 0.5 + 15.0 * 0.5, DondeCargo.kmPorLitro(17.0, poco), 0.01)
         assertNull(DondeCargo.kmPorLitroReal(listOf(DondeCargo.Carga(0.0, 40.0, true))))
-        assertEquals(30.0, DondeCargo.litrosAhora(45.0, 100.0, 355.0, 17.0, 45.0), 0.01)
+        assertEquals(30.0, DondeCargo.litrosAhora(45.0, 255.0, 17.0, 45.0), 0.01)
     }
 
     @Test fun elMapaSeGuardaYSeLee() {

@@ -7,27 +7,28 @@ import kotlin.math.min
 /* ⛽ El plan de carga para cruzar a Chile: salir lleno, llenar en la última estación argentina (Uspallata, a unos 95 km
    del Cristo Redentor), ver si con ese tanque alcanza para ir, pasear allá y volver hasta Uspallata con reserva,
    y si no alcanza, cuántos litros cargar en Chile antes de volver (en Los Andes, que está al pie de la cordillera).
-   En la cordillera el auto gasta más (subida y altura): se cuenta un 15% de más en ese tramo, de los dos lados. */
+   Subiendo el auto gasta más y bajando menos: la cuenta sigue la altura de la ruta, de ida y de vuelta (Relieve). */
 object PlanCarga {
     /** Km entre la última estación argentina y la frontera (Uspallata → Cristo Redentor). */
     const val KM_ULTIMA_AR = 95.0
     /** Km de cordillera del lado de allá (Cristo Redentor → Los Andes). */
     const val KM_CORDILLERA_ALLA = 70.0
-    /** Cuánto más gasta en la cordillera (15%). */
+    /** Cuánto más gasta en la cordillera por otro paso, del que no se tienen las alturas (15% parejo). */
     const val CORDILLERA = 1.15
     /** Litros que conviene tener siempre de reserva al llegar a la estación de vuelta. */
     const val RESERVA = 8.0
     /** Km de paseo allá (ir y venir dentro del destino), si no se cargó otro. */
     const val PASEO = 100.0
-    const val NOTA = "En la cordillera se cuenta un 15% más de gasto. Se vuelve a Uspallata con ${RESERVA.toInt()} L de reserva."
+    const val NOTA = "La cuenta ya suma lo que gasta de más subiendo y resta un poco bajando. Se vuelve a Uspallata con ${RESERVA.toInt()} L de reserva."
 
     /**
      * @param litrosAca litros que se cargan en Argentina (salir lleno + Uspallata + Uspallata a la vuelta).
      * @param litrosAlla litros que hay que cargar en Chile (0 = con el tanque de Uspallata alcanza).
+     * @param hastaUltima litros de casa a Uspallata, de ida (en subida): lo que se llena ahí.
      * @param desdeUltima litros que se gastan desde Uspallata hasta volver a Uspallata (con paseo, sin reserva).
      */
     data class Plan(val litrosAca: Double, val litrosAlla: Double, val desdeUltima: Double, val tanque: Double, val kmPaseo: Double,
-                    val ultimaEstacion: String) {
+                    val ultimaEstacion: String, val hastaUltima: Double = 0.0) {
         val alcanza: Boolean get() = litrosAlla <= 0.0
         val litros: Double get() = litrosAca + litrosAlla
     }
@@ -37,18 +38,14 @@ object PlanCarga {
                  kmPaseo: Double = PASEO, ultimaEstacion: String = "Uspallata"): Plan? {
         if (kmIda <= 0 || kmAr <= 0 || kmAr >= kmIda || kmPorLitro <= 0 || tanque <= 0) return null
         val kmAlla = kmIda - kmAr
-        val montAr = min(KM_ULTIMA_AR, kmAr)
-        val montAlla = min(KM_CORDILLERA_ALLA, kmAlla)
-        fun l(km: Double, f: Double = 1.0) = km * f / kmPorLitro
-        /* de ida: llano hasta Uspallata, cordillera hasta la frontera, cordillera allá y llano hasta el destino */
-        val llanoAr = l(kmAr - montAr); val cordAr = l(montAr, CORDILLERA)
-        val unaVueltaAlla = l(montAlla, CORDILLERA) + l(kmAlla - montAlla)
-        val vueltas = if (idaYVuelta) 2.0 else 1.0
-        val allaTotal = unaVueltaAlla * vueltas + l(kmPaseo)
+        val usp = -min(KM_ULTIMA_AR, kmAr)
+        fun l(de: Double, a: Double) = Relieve.planos(de, a) / kmPorLitro
+        val llanoIda = l(-kmAr, usp)
+        val llanoVuelta = if (idaYVuelta) l(usp, -kmAr) else 0.0
         /* desde que llenás en Uspallata hasta que volvés a Uspallata (o hasta el destino, si es solo ida) */
-        val desdeUltima = cordAr * vueltas + allaTotal
+        val desdeUltima = l(usp, kmAlla) + kmPaseo / kmPorLitro + (if (idaYVuelta) l(kmAlla, usp) else 0.0)
         val cargarAlla = ceil(max(0.0, desdeUltima + RESERVA - tanque))
-        val total = llanoAr * vueltas + desdeUltima
-        return Plan(total - cargarAlla, cargarAlla, desdeUltima, tanque, kmPaseo, ultimaEstacion)
+        val total = llanoIda + llanoVuelta + desdeUltima
+        return Plan(total - cargarAlla, cargarAlla, desdeUltima, tanque, kmPaseo, ultimaEstacion, llanoIda)
     }
 }
