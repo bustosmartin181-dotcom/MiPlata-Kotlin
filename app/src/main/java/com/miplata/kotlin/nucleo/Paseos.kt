@@ -98,6 +98,11 @@ object Paseos {
         Paseo("🌿", "Jardín Botánico Nacional", 3500, "Todos los días de 9 a 17:30, sábado y domingo hasta las 18", "Más CLP 3.500 por el auto, en efectivo en la entrada. Dejan entrar mascotas.", "Jardín Botánico Nacional, Camino El Olivar, Viña del Mar", Como.AUTO, extra = 3500),
     )
 
+    /** A qué hora se puede entrar al alojamiento el día que llegan. */
+    const val CHECK_IN = "17:00"
+    /** Para hacer tiempo si llegan antes del check-in, en orden: todo en el centro o de camino. Las casas de cambio de Arlegui cierran entre las 17 y las 18. */
+    val HASTA_EL_CHECK_IN = listOf("Centro de Viña", "Playa Caleta Abarca", "Reloj de Flores")
+
     /** Los paseos para ese destino. Vacío = no hay lista para ese lugar. */
     fun para(destino: String): List<Paseo> {
         val d = java.text.Normalizer.normalize(destino.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
@@ -110,8 +115,8 @@ object Paseos {
         if (l.isEmpty()) return emptyList()
         fun t(n: String, hora: String, salir: String = hora) = Turno(l.getValue(n), hora, salir)
         return listOf(
-            Dia(1, "Llegar y estirar las piernas", "Solo si llegan con luz y ganas.", listOf(t("Reloj de Flores", "19:30"))),
-            Dia(2, "El centro y la playa", "Primero cambien los dólares en la calle Arlegui. Al mediodía almuercen por el centro y a la tarde, la playa. Todo a pie.",
+            Dia(1, "Llegar y estirar las piernas", "El check-in es a las 17. Si llegan antes, dejen el auto en un estacionamiento pago, sin nada a la vista, y cambien los dólares en Arlegui, que cierra entre las 17 y las 18. Con la guía prendida, les va diciendo qué hacer hasta esa hora.", listOf(t("Reloj de Flores", "19:30"))),
+            Dia(2, "El centro y la playa", "Si no los cambiaron el lunes, primero cambien los dólares en la calle Arlegui. Al mediodía almuercen por el centro y a la tarde, la playa. Todo a pie.",
                 listOf(t("Centro de Viña", "10:00", "9:45"), t("Quinta Vergara", "11:15"), t("Museo Palacio Vergara", "12:10"), t("Playa Caleta Abarca", "15:30", "15:05"), t("Castillo Wulff", "18:00", "17:50"))),
             /* tren: 3 viajes por persona a precio de hora pico (6 × 610) + una tarjeta cada uno (3.000 con 500 cargados) = unos 8.700; ascensor: 1.000 cada uno;
                para subir a La Sebastiana no hay precio confirmado: se avisa en el consejo */

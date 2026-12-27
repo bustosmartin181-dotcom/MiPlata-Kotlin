@@ -65,7 +65,7 @@ private fun CajaGuia(v: Vacaciones) {
                     !avisos -> "Sabe en qué paseo están y les avisa a dónde ir después, aun con el teléfono bloqueado."
                     gps -> "Prendida. Se apaga sola a las 23."
                     enViaje -> "Los avisos por hora están puestos, pero el GPS está apagado."
-                    else -> "Lista. A la mañana del segundo día les avisa: ese aviso prende el GPS."
+                    else -> "Lista. El día que viajan, a las 9, les llega un aviso: tóquenlo y se prende el GPS."
                 }, fontSize = 13.sp, color = k.suave, lineHeight = 17.sp)
             }
             Spacer(Modifier.width(8.dp))
@@ -86,6 +86,10 @@ fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
     val k = LocalColores.current
     val dias = Paseos.itinerario(v.destino, v.dias)
     val otros = Paseos.siSobraTiempo(v.destino, v.dias)
+    val ctx = LocalContext.current
+    var hechos by remember { mutableStateOf(GuiaPaseos.estado(ctx).hechos) }
+    LaunchedEffect(Unit) { while (true) { delay(3_000); hechos = GuiaPaseos.estado(ctx).hechos } }
+    fun marcar(p: Paseos.Paseo) { GuiaPaseos.marcar(ctx, p.nombre, p.nombre !in hechos); hechos = GuiaPaseos.estado(ctx).hechos }
     val total = dias.sumOf { it.paraDos }
     /** "CLP 12.000 (🇦🇷 $ 19.800)" */
     fun plata(clp: Int) = "CLP ${Paseos.miles(clp)}" + (if (v.moneda == "CLP" && v.cambio > 0) " (${arTxt(clp * v.cambio)})" else "")
@@ -96,7 +100,7 @@ fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
         Caja {
             Text("Hacer todo sale ${plata(total)} para los dos", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
             Text("Son entradas, tren, micro y ascensor, sin la comida. No está sumado en los gastos del viaje: sale de lo que tienen para salidas.", fontSize = 13.sp, color = k.suave)
-            Text("Tocá un lugar para ver el camino" + (if (v.alojDir.isNotBlank()) " desde ${v.alojDir}." else ". Si cargás la dirección en Alojamiento, sale desde ahí."), fontSize = 13.sp, color = k.suave)
+            Text("Un lugar se marca solo como visitado si se quedan un rato, y lo pueden corregir. Tocá uno para ver el camino" + (if (v.alojDir.isNotBlank()) " desde ${v.alojDir}." else ". Si cargás la dirección en Alojamiento, sale desde ahí."), fontSize = 13.sp, color = k.suave)
         }
         dias.forEach { d ->
             val f = fecha(d.dia)
@@ -104,14 +108,14 @@ fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
                 Etiqueta(if (f != null) "${DIAS[f.dayOfWeek.value - 1]} ${Fechas.diaYMes(f.toString())}" else "Día ${d.dia}")
                 Text(d.titulo, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
                 Text(d.consejo, fontSize = 13.sp, color = k.suave)
-                d.turnos.forEachIndexed { i, t -> FilaPaseo(t.paseo, v, lunes = f?.dayOfWeek?.value == 1, linea = i < d.turnos.lastIndex, hora = t.hora) }
+                d.turnos.forEachIndexed { i, t -> FilaPaseo(t.paseo, v, lunes = f?.dayOfWeek?.value == 1, linea = i < d.turnos.lastIndex, hora = t.hora, fuimos = t.paseo.nombre in hechos, alMarcar = { marcar(t.paseo) }) }
                 Text(if (d.paraDos == 0) "Todo gratis" else "Para los dos: ${plata(d.paraDos)}" + (if (d.aparte > 0) ". Incluye ${d.aparteDe}." else ""),
                     fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (d.paraDos == 0) k.bien else k.texto)
             }
         }
         if (otros.isNotEmpty()) Caja {
             Etiqueta("Si les sobra tiempo")
-            otros.forEachIndexed { i, p -> FilaPaseo(p, v, lunes = false, linea = i < otros.lastIndex) }
+            otros.forEachIndexed { i, p -> FilaPaseo(p, v, lunes = false, linea = i < otros.lastIndex, fuimos = p.nombre in hechos, alMarcar = { marcar(p) }) }
         }
         Text("Precios por persona y horarios publicados, averiguados el ${Fechas.diaYMes(Paseos.FECHA)}. Pueden cambiar: confirmá antes de ir.", fontSize = 12.5.sp, color = k.suave)
         BotonFuerte("✓ Listo", alTocar = alVolver)
@@ -121,7 +125,7 @@ fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
 private val DIAS = listOf("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 @Composable
-private fun FilaPaseo(p: Paseos.Paseo, v: Vacaciones, lunes: Boolean, linea: Boolean, hora: String? = null) {
+private fun FilaPaseo(p: Paseos.Paseo, v: Vacaciones, lunes: Boolean, linea: Boolean, hora: String? = null, fuimos: Boolean = false, alMarcar: () -> Unit = {}) {
     val k = LocalColores.current
     val abrir = LocalUriHandler.current
     Row(Modifier.fillMaxWidth().clickable { runCatching { abrir.openUri(Paseos.camino(p, v.alojDir, v.destino)) } }.padding(vertical = 8.dp),
@@ -143,6 +147,8 @@ private fun FilaPaseo(p: Paseos.Paseo, v: Vacaciones, lunes: Boolean, linea: Boo
             Text("🕐 ${p.horario}", fontSize = 13.sp, color = k.texto, lineHeight = 17.sp)
             if (p.llegar.isNotEmpty()) Text("🚌 ${p.llegar}", fontSize = 12.5.sp, color = k.texto, lineHeight = 16.sp)
             Text(p.detalle, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
+            Text(if (fuimos) "✅ Ya fuimos" else "☐ Marcar que ya fuimos", Modifier.clickable(onClick = alMarcar).padding(vertical = 8.dp),
+                fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (fuimos) k.bien else k.suave)
             if (lunes && p.detalle.contains("Lunes cerrado")) Text("⚠️ Ese día es lunes: está cerrado.", fontSize = 12.5.sp, color = k.naranja)
         }
         Text(" ›", fontSize = 22.sp, color = k.suave)
