@@ -1,6 +1,5 @@
 package com.miplata.kotlin.nucleo
 
-import kotlin.math.min
 
 /* 🚗 En el camino: durante el viaje, lo que dice el plan (paradas para cargar nafta, peajes) contra lo que pasó de verdad.
    Todo sale de lo que ya está guardado en el viaje: anda sin internet. */
@@ -43,8 +42,8 @@ object EnElCamino {
         val r = mutableListOf<Parada>()
         if (plan != null && vj.kmPorLitro > 0) {
             val usp = plan.ultimaEstacion
-            /* de casa a Uspallata es llano: lo que se gasta ahí es lo que se vuelve a cargar en Uspallata */
-            val llano = (vj.kmAr - min(PlanCarga.KM_ULTIMA_AR, vj.kmAr)) / vj.kmPorLitro
+            /* lo que se gasta de casa a Uspallata (subiendo) es lo que se vuelve a cargar en Uspallata */
+            val llano = plan.hastaUltima
             val uspVuelta = (plan.desdeUltima - plan.litrosAlla).coerceAtLeast(0.0)
             val salida = (plan.litrosAca - llano - (if (vj.idaYVuelta) uspVuelta else 0.0)).coerceAtLeast(0.0)
             r += Parada(SALIDA, Tipo.NAFTA, "Salir con el tanque lleno", "en $desde, lo que le falte", Math.round(salida * pl).toDouble(), "ARS", salida)

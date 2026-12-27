@@ -52,6 +52,7 @@ import com.miplata.kotlin.nucleo.PlanCarga
 import com.miplata.kotlin.nucleo.Ruta
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.nucleo.Viaje
+import com.miplata.kotlin.nucleo.ViajeMarcado
 import com.miplata.kotlin.ui.LocalColores
 import com.miplata.kotlin.ui.aNumero
 import com.miplata.kotlin.ui.bien
@@ -88,20 +89,30 @@ object Tanqueo {
     fun cargas(ctx: Context, v: Vacaciones): List<DondeCargo.Carga> = runCatching {
         Json.parseToJsonElement(prefs(ctx).getString("c" + clave(v), null) ?: return emptyList()).jsonArray.map {
             val a = it.jsonArray
-            DondeCargo.Carga(a[0].jsonPrimitive.double, a[1].jsonPrimitive.double, a[2].jsonPrimitive.boolean)
+            DondeCargo.Carga(a[0].jsonPrimitive.double, a[1].jsonPrimitive.double, a[2].jsonPrimitive.boolean,
+                a.getOrNull(3)?.jsonPrimitive?.doubleOrNull, a.getOrNull(4)?.jsonPrimitive?.booleanOrNull ?: true)
         }
     }.getOrDefault(emptyList())
     fun sumarCarga(ctx: Context, v: Vacaciones, c: DondeCargo.Carga) {
         val l = cargas(ctx, v) + c
-        prefs(ctx).edit().putString("c" + clave(v), JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.odo), JsonPrimitive(it.litros), JsonPrimitive(it.lleno))) }).toString()).apply()
+        prefs(ctx).edit().putString("c" + clave(v), JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.odo), JsonPrimitive(it.litros), JsonPrimitive(it.lleno), JsonPrimitive(it.km), JsonPrimitive(it.ida))) }).toString()).apply()
     }
 
-    /** (km del GPS, litros que tenía el tanque ahí). null = todavía no se sabe. */
-    fun ref(ctx: Context, v: Vacaciones): Pair<Double, Double>? {
-        val t = prefs(ctx).getString("r" + clave(v), null) ?: return null
-        val p = t.split(';'); return (p.getOrNull(0)?.toDoubleOrNull() ?: return null) to (p.getOrNull(1)?.toDoubleOrNull() ?: return null)
+    /** (dónde estaba, litros que tenía el tanque ahí). null = todavía no se sabe. Guardado: "km del GPS;litros;km de la ruta;ida". */
+    fun ref(ctx: Context, v: Vacaciones): Pair<DondeCargo.Marca, Double>? {
+        val p = (prefs(ctx).getString("r" + clave(v), null) ?: return null).split(';')
+        return DondeCargo.Marca(p.getOrNull(0)?.toDoubleOrNull() ?: return null, p.getOrNull(2)?.toDoubleOrNull(), p.getOrNull(3) != "vuelta") to
+            (p.getOrNull(1)?.toDoubleOrNull() ?: return null)
     }
-    fun guardarRef(ctx: Context, v: Vacaciones, odo: Double, litros: Double) = prefs(ctx).edit().putString("r" + clave(v), "$odo;$litros").apply()
+    fun guardarRef(ctx: Context, v: Vacaciones, m: DondeCargo.Marca, litros: Double) =
+        prefs(ctx).edit().putString("r" + clave(v), "${m.odo};$litros;${m.km ?: ""};${if (m.ida) "ida" else "vuelta"}").apply()
+
+    /** El viaje que se está haciendo: el compartido con Mariela si tiene estaciones guardadas; si no, el que está abierto. */
+    fun viaje(ctx: Context): Vacaciones {
+        val o = Datos(ctx).crudo
+        val codigo = ctx.getSharedPreferences("compartir", Context.MODE_PRIVATE).getString("codigo", "") ?: ""
+        return ViajeMarcado.viaje(o, codigo)?.takeIf { mapa(ctx, it) != null } ?: Vacaciones.desde(o)
+    }
 
     /** Ida o vuelta elegido a mano (null = según la fecha). */
     fun sentido(ctx: Context, v: Vacaciones): Boolean? = prefs(ctx).getString("s" + clave(v), null)?.let { it == "ida" }
@@ -117,7 +128,7 @@ object Tanqueo {
 class Situacion(val mapa: DondeCargo.Mapa?, val pos: Pair<Double, Double>?, val km: Double?, val lejos: Double, val ida: Boolean,
                 val litros: Double?, val tanque: Double, val kml: Double, val kmlPlan: Double, val real: Pair<Double, Double>?,
                 val desdeCarga: Double?, val consejo: DondeCargo.Consejo?, val precioLocal: (Estacion) -> Double, val moneda: String,
-                val pesosPorLocal: Double, val avisos: List<String>, val siguiendo: Boolean)
+                val pesosPorLocal: Double, val avisos: List<String>, val siguiendo: Boolean, val marca: DondeCargo.Marca)
 
 fun situacion(ctx: Context, v: Vacaciones, pos: Pair<Double, Double>?, hoy: String): Situacion {
     val vj = v.viaje ?: Viaje()
@@ -125,22 +136,27 @@ fun situacion(ctx: Context, v: Vacaciones, pos: Pair<Double, Double>?, hoy: Stri
     val tanque = vj.tanque.takeIf { it > 0 } ?: 45.0
     val kmlPlan = vj.kmPorLitro.takeIf { it > 0 } ?: Viaje.KML_DUNA
     val cargas = Tanqueo.cargas(ctx, v)
-    val kml = DondeCargo.kmPorLitro(kmlPlan, cargas)
-    val odo = Seguimiento.odo(ctx)
-    val ref = Tanqueo.ref(ctx, v)
-    val litros = ref?.let { DondeCargo.litrosAhora(it.second, it.first, odo, kml, tanque) }
+    /* ⛰️ km/l siempre es el del llano: lo que se sube y se baja lo cuenta kmPlanos, solo, con el lugar donde está el auto */
+    val planos = { a: DondeCargo.Carga, b: DondeCargo.Carga -> DondeCargo.kmPlanos(m, a.marca, b.marca, Tanqueo.paseo(ctx, v)) }
+    val kml = DondeCargo.kmPorLitro(kmlPlan, cargas, planos)
     val ida = Tanqueo.sentido(ctx, v) ?: !(v.fechaVuelta.isNotBlank() && hoy >= v.fechaVuelta)
     val pesosPorLocal = aPesosDe(ctx, v).pesosPorLocal
     val precioAr = vj.precioLitro.takeIf { it > 0 } ?: Viaje.SUPER_ESTIMADA
     val precioCl = vj.precioAfuera.takeIf { it > 0 } ?: PeajesRuta.BENCINA_CL
     val precioLocal: (Estacion) -> Double = { e -> e.precio.takeIf { it > 0 } ?: if (e.pais == "AR") precioAr else precioCl }
     val (km, lejos) = if (m != null && pos != null) m.ubicar(pos.first, pos.second) else (null to Double.MAX_VALUE)
+    val marca = DondeCargo.Marca(Seguimiento.odo(ctx), km?.takeIf { lejos < 30 }, ida)
+    val ref = Tanqueo.ref(ctx, v)
+    val litros = ref?.let { (desde, tenia) -> DondeCargo.litrosAhora(tenia, DondeCargo.kmPlanos(m, desde, marca, Tanqueo.paseo(ctx, v)), kml, tanque) }
+    /* los km de verdad desde la última carga: los del GPS o, si estuvo apagado, los de la ruta */
+    val desdeCarga = ref?.let { (desde, _) -> val a = desde.km; val b = marca.km
+        max(max(0.0, marca.odo - desde.odo), if (a != null && b != null && desde.ida == ida && (b > a) == ida) abs(b - a) else 0.0) }
     val consejo = if (m != null && km != null && litros != null) DondeCargo.aconsejar(m, km, ida, litros, kml, tanque,
         precioEnPesos = { e -> if (e.pais == "AR") precioLocal(e) else precioLocal(e) * pesosPorLocal }, idaYVuelta = vj.idaYVuelta,
         paseo = Tanqueo.paseo(ctx, v)) else null
-    return Situacion(m, pos, km, lejos, ida, litros, tanque, kml, kmlPlan, DondeCargo.kmPorLitroReal(cargas),
-        ref?.let { max(0.0, odo - it.first) }, consejo, precioLocal, v.moneda.ifBlank { "CLP" }, pesosPorLocal, Tanqueo.avisos(ctx, v),
-        Seguimiento.prendido(ctx))
+    return Situacion(m, pos, km, lejos, ida, litros, tanque, kml, kmlPlan, DondeCargo.kmPorLitroReal(cargas, planos),
+        desdeCarga, consejo, precioLocal, v.moneda.ifBlank { "CLP" }, pesosPorLocal, Tanqueo.avisos(ctx, v),
+        Seguimiento.prendido(ctx), marca)
 }
 
 /** Dónde está el teléfono, en vivo mientras la pantalla está abierta (GPS y red). Sin permiso: lo último que marcó el seguimiento. */
@@ -284,8 +300,17 @@ private fun lineaConsumo(s: Situacion): String {
     val partes = ArrayList<String>()
     s.desdeCarga?.let { partes += "Hiciste ${it.toLong()} km desde la última carga" + (if (s.siguiendo) " (contados por GPS)." else ".") }
     val kmlTxt = "%.1f".format(s.kml).replace('.', ',')
-    partes += if (s.real != null) "🚗 Tu auto está haciendo $kmlTxt km/l (medido con tus cargas; el plan decía ${"%.1f".format(s.kmlPlan).replace('.', ',')})."
-        else "🚗 Se cuenta con $kmlTxt km/l (el del plan) hasta que cargues lleno dos veces."
+    partes += if (s.real != null) "🚗 Tu auto está haciendo $kmlTxt km/l en llano (medido con tus cargas; el plan decía ${"%.1f".format(s.kmlPlan).replace('.', ',')})."
+        else "🚗 Se cuenta con $kmlTxt km/l en llano (el del plan) hasta que cargues lleno dos veces."
+    /* ⛰️ lo que gasta en el pedazo de ruta donde está ahora */
+    val m = s.mapa; val km = s.km
+    if (m != null && m.conRelieve) {
+        val b = km?.takeIf { s.lejos < 30 }?.let { if (s.ida) min(m.total, it + 2) else max(0.0, it - 2) }
+        val f = if (km != null && b != null && abs(b - km) > 0.5) m.planos(km, b) / abs(b - km) else 1.0
+        val ahora = "≈ ${"%.1f".format(s.kml / f).replace('.', ',')} km/l"
+        partes += if (f > 1.05) "⛰️ Acá van en subida: se cuenta $ahora." else if (f < 0.97) "⬇️ Acá van en bajada: se cuenta $ahora."
+            else "⛰️ En las subidas cuenta más gasto y en las bajadas menos. Lo hace sola."
+    }
     return partes.joinToString("\n")
 }
 
@@ -441,7 +466,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
             s.litros == null -> Caja {
                 Etiqueta("Primero: ¿cuánto marca la aguja?")
                 Text("Tocá lo que ves en el tablero del auto. Desde ahí la app va descontando los km que hacés.", fontSize = 13.sp, color = k.suave)
-                Aguja(s) { f -> Tanqueo.guardarRef(ctx, v, Seguimiento.odo(ctx), f * s.tanque); reloj++ }
+                Aguja(s) { f -> Tanqueo.guardarRef(ctx, v, s.marca, f * s.tanque); reloj++ }
             }
             c == null -> Caja { Text(if (s.pos == null) "Esperando el GPS para decirte dónde cargar…" else "No pude ubicarte en la ruta.", color = k.suave) }
             else -> TarjetaConsejo(s, c, alLlevar = { est -> llevarA(ctx, est.lat, est.lon) },
@@ -471,7 +496,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
             Text("Si no coincide con lo que calcula la app, tocá lo que ves en el tablero y se corrige solo. " +
                 "Cada vez que tocás \"Ya cargué\", la app vuelve a medir cuántos km/l hace tu auto y mueve el punto de carga.",
                 fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
-            Aguja(s) { f -> Tanqueo.guardarRef(ctx, v, Seguimiento.odo(ctx), f * s.tanque); reloj++ }
+            Aguja(s) { f -> Tanqueo.guardarRef(ctx, v, s.marca, f * s.tanque); reloj++ }
             BotonSuave("✓ Ya cargué (en otra estación)") { cargue = null; cargueAbierto = true }
         }
 
@@ -480,10 +505,10 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("📍 Seguir el viaje con GPS", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
-                    Text(if (s.siguiendo) "Contando los km aunque apagues la pantalla. Si el auto queda quieto 40 minutos se apaga solo, para cuidar la batería."
-                        else "Prendelo al salir: cuenta los km (sin internet) para saber cuánta nafta te queda.", fontSize = 12.5.sp, color = k.suave)
+                    Text(if (s.siguiendo) "Va solo, aunque apagues la pantalla: en la notificación ves cuánta nafta queda, y suena 12 km antes de donde conviene cargar. Al llegar se apaga solo."
+                        else "El día que salen y el día que vuelven se prende solo al abrir la app. Manejando no hay que tocar nada.", fontSize = 12.5.sp, color = k.suave)
                 }
-                Switch(s.siguiendo, { on -> if (on) prenderSeguimiento() else Seguimiento.parar(ctx); alcance.launch { delay(600); reloj++ } })
+                Switch(s.siguiendo, { on -> if (on) prenderSeguimiento() else Seguimiento.parar(ctx, aMano = true); alcance.launch { delay(600); reloj++ } })
             }
         }
 
@@ -505,9 +530,8 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
         alTocar = { elegida = it; grande = false }, alCerrar = { grande = false }) }
 
     if (cargueAbierto) DialogoCargue(s, cargue ?: s.consejo?.estacion, v, alCerrar = { cargueAbierto = false }) { est, litros, lleno, monto, moneda, mariela, vence ->
-        val odo = Seguimiento.odo(ctx)
-        Tanqueo.sumarCarga(ctx, v, DondeCargo.Carga(odo, litros, lleno))
-        Tanqueo.guardarRef(ctx, v, odo, if (lleno) s.tanque else min(s.tanque, (s.litros ?: 0.0) + litros))
+        Tanqueo.sumarCarga(ctx, v, DondeCargo.Carga(s.marca.odo, litros, lleno, s.marca.km, s.marca.ida))
+        Tanqueo.guardarRef(ctx, v, s.marca, if (lleno) s.tanque else min(s.tanque, (s.litros ?: 0.0) + litros))
         val parada = com.miplata.kotlin.nucleo.EnElCamino.paradaDeCarga(com.miplata.kotlin.nucleo.EnElCamino.paradas(v), moneda, s.ida, est?.titulo ?: "")
         if (monto > 0) alAnotar(Anotado("Nafta" + (est?.let { " · ${it.titulo}" } ?: ""), monto, moneda,
             if (mariela) pesosConTarjeta(v, monto, moneda) else aPesosDe(ctx, v).de(monto, moneda), e.hoy, tipo = "nafta", litros = litros, parada = parada,

@@ -319,7 +319,7 @@ function pintarNafta() {
   const f = lt != null ? Math.max(0, Math.min(1, lt / tanque)) : 0;
   let h = `<div class="card"><div class="lab">🗺️ DÓNDE VAN · ${ida ? "🚗 IDA" : "🏠 VUELTA"}</div><canvas id="mapita" class="mapita"></canvas>
     <div class="tq">⛽ Tanque<div class="b"><i style="width:${Math.round(f * 100)}%"></i></div><b>${lt != null ? "≈ " + Math.round(lt) + " L" : "¿?"}</b></div>
-    <p class="chico suave">${lt != null ? `Lo calcula con lo que marcó la app${E.tanqueQuien ? " de " + esc(E.tanqueQuien) : ""}${hace >= 0 ? (hace < 1 ? " recién" : hace < 60 ? ` hace ${hace} min` : ` hace ${Math.round(hace / 60)} h`) : ""} y los km que hicieron desde ahí. El auto hace ${String(kml).replace(".", ",")} km/l.` : "La app todavía no marcó cuánto tiene el tanque."}</p>
+    <p class="chico suave">${lt != null ? `Lo calcula con lo que marcó la app${E.tanqueQuien ? " de " + esc(E.tanqueQuien) : ""}${hace >= 0 ? (hace < 1 ? " recién" : hace < 60 ? ` hace ${hace} min` : ` hace ${Math.round(hace / 60)} h`) : ""} y los km que hicieron desde ahí. El auto hace ${String(kml).replace(".", ",")} km/l en llano; subiendo se cuenta más gasto y bajando menos.` : "La app todavía no marcó cuánto tiene el tanque."}</p>
     ${!E.pos ? `<p class="chico" style="color:#c27a00">${E.gpsError === "permiso" ? "Para ver dónde están, dale permiso de ubicación a esta página." : "📡 Buscando el GPS…"}</p>` : lejos > 30 ? `<p class="chico" style="color:#c27a00">Estás a ${Math.round(lejos)} km de la ruta guardada.</p>` : ""}</div>`;
   if (c && c.estacion) {
     const e = c.estacion;

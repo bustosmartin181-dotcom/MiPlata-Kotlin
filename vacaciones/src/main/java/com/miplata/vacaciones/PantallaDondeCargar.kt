@@ -98,7 +98,7 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
             "🏠 Llegás a $desde" to "con unos ${litrosPlan((plan.llegasACasaCon ?: 0.0).coerceAtLeast(0.0))} L en el tanque")
 
         Caja {
-            Text("La cuenta usa ${"%.1f".format(s.kml).replace('.', ',')} km/l, un 15% más en la cordillera, un tanque de " +
+            Text("La cuenta usa ${"%.1f".format(s.kml).replace('.', ',')} km/l en llano (${if (m.conRelieve) "más gasto en cada subida y menos en las bajadas" else "un 15% más en la cordillera"}), un tanque de " +
                 "${litrosPlan(s.tanque)} L y siempre ${DondeCargo.RESERVA.toInt()} L de reserva. En el viaje, \"¿Dónde cargo?\" lo vuelve a " +
                 "calcular con el GPS y con lo que de verdad gasta tu auto.", fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
             BotonSuave("📍 Pasar a En la ruta (con GPS)", alTocar = irACarga)
