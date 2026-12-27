@@ -58,6 +58,8 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
     /** La primera vez espera a traer los viajes de Mis cosas antes de mostrar el panel. */
     var listo by remember { mutableStateOf(datos.migrado) }
     val aviso = remember { SnackbarHostState() }
+    val abrirPaseos by GuiaPaseos.abrirPaseos
+    LaunchedEffect(abrirPaseos) { if (abrirPaseos) pestana = Pestana.VIAJE }
     fun avisar(t: String) { alcance.launch { aviso.showSnackbar(t) } }
     fun avisarConDeshacer(t: String, deshacer: () -> Unit) { alcance.launch {
         if (aviso.showSnackbar(t, "Deshacer", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) deshacer() } }
@@ -160,6 +162,11 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     /* 💾 se guarda solo con cada cambio */
     LaunchedEffect(v) { datos.guardarViaje(v) }
     var parte by rememberSaveable { mutableStateOf(Parte.PANEL) }
+    /* 🎡 tocaron un aviso de la guía: derecho a Paseos */
+    val abrirPaseos by GuiaPaseos.abrirPaseos
+    LaunchedEffect(abrirPaseos) { if (abrirPaseos) { GuiaPaseos.abrirPaseos.value = false; if (com.miplata.kotlin.nucleo.Paseos.para(v.destino).isNotEmpty()) parte = Parte.PASEOS } }
+    /* si cambia la fecha del viaje, los avisos se corren */
+    LaunchedEffect(v.destino, v.fechaIda, v.dias) { kotlinx.coroutines.delay(800); withContext(Dispatchers.IO) { AvisosGuia.programar(ctx) } }
     var zonasVuelve by remember { mutableStateOf(Parte.PRECIOS) }
     var abrirProxima by remember { mutableStateOf(false) }
     var anotados by remember(v.destino, v.fechaIda, datos.crudo) { mutableStateOf(datos.anotados(v.destino, v.fechaIda)) }

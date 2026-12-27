@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
         CotizacionesDelDia.programar(applicationContext)
         PreciosDelDia.programar(applicationContext)
         AvisoVolver.programar(applicationContext)
+        AvisosGuia.programar(applicationContext)
+        tocaronGuia(intent)
         setContent {
             val modo = Pantalla.modo
             val oscuro = when (modo) { ModoPantalla.CLARO -> false; ModoPantalla.OSCURO -> true; ModoPantalla.AUTO -> isSystemInDarkTheme() }
@@ -60,10 +62,21 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         runCatching { datos.sincro?.subirCambio() }
+        /* 📍 la guía con GPS solo se puede prender con la app a la vista: la prende el aviso de la mañana, o vuelve si Android la cortó */
+        if (prenderGuia) { prenderGuia = false; GuiaPaseos.arrancar(applicationContext) }
+    }
+
+    private var prenderGuia = false
+    private fun tocaronGuia(i: Intent?) {
+        if (i?.getBooleanExtra(GuiaPaseos.ABRIR, false) != true) return
+        i.removeExtra(GuiaPaseos.ABRIR)
+        GuiaPaseos.abrirPaseos.value = true
+        prenderGuia = GuiaPaseos.avisos(applicationContext)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        tocaronGuia(intent)
         leerCompartido(intent)
     }
 }
