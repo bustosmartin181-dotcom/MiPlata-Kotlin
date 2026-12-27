@@ -28,11 +28,14 @@ object ParaGastar {
         return ida.sumOf { it.monto } to vuelta.sumOf { it.monto }
     }
 
-    /** Los pocos que conviene comprar acá: los peajes de la ida con un margen, redondeado para arriba. Con pesos argentinos salen más caros
+    const val MARGEN_IDA = 1.35
+
+    /** Los pocos que conviene comprar acá: los peajes de la ida con margen para la tarifa más cara
+        (en hora punta, entrar a Viña sale un tercio más), redondeado para arriba. Con pesos argentinos salen más caros
         que cambiando dólares allá, así que el resto se cambia allá. 0 = no hay peajes. */
     fun paraArrancar(ida: Double): Double {
         if (ida <= 0) return 0.0
-        val n = ida * 1.25
+        val n = ida * MARGEN_IDA
         val paso = Math.pow(10.0, Math.floor(Math.log10(n.coerceAtLeast(1.0)))) / 2
         return Math.ceil(n / paso - 1e-9) * paso
     }
