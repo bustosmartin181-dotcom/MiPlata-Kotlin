@@ -40,8 +40,8 @@ class Seguimiento : Service(), LocationListener {
         override fun run() {
             val mov = prefs(this@Seguimiento).getLong("mov", System.currentTimeMillis())
             val quieto = System.currentTimeMillis() - mov
-            /* la cola de la aduana puede durar horas: en medio de la ruta no se apaga, solo mira el GPS más espaciado */
-            if (quieto > QUIETO_MS && quieto < QUIETO_EN_RUTA_MS && enMedioDeLaRuta(this@Seguimiento)) {
+            /* la cola de la aduana puede durar horas: si les falta viaje no se apaga, solo mira el GPS más espaciado */
+            if (quieto > QUIETO_MS && quieto < QUIETO_EN_RUTA_MS && faltaViaje(this@Seguimiento)) {
                 if (!lento) { lento = true; escuchar() }
             } else if (quieto > QUIETO_MS) { avisarApagado(this@Seguimiento); parar(this@Seguimiento); stopSelf(); return }
             reloj.postDelayed(this, 5 * 60_000L)
@@ -122,7 +122,7 @@ class Seguimiento : Service(), LocationListener {
         private const val ID_APAGADO = 4208
         /** Cuánto tiempo quieto hasta que se apaga solo (40 minutos). */
         const val QUIETO_MS = 40 * 60_000L
-        /** Lo mismo en medio de la ruta (aduana, un corte): 6 horas. */
+        /** Lo mismo si les falta viaje (aduana, un corte, todavía no salieron): 6 horas. */
         const val QUIETO_EN_RUTA_MS = 6 * 3_600_000L
         private const val CANAL_CARGA = "donde_cargar"
         private const val ID_CARGA = 4209
@@ -136,11 +136,17 @@ class Seguimiento : Service(), LocationListener {
             situacion(ctx, v, ultimo(ctx)?.let { it.first to it.second }, Fechas.hoy()).takeIf { it.mapa != null }
         }.getOrNull()
 
-        /** Lejos de casa y del destino, sobre la ruta. */
-        private fun enMedioDeLaRuta(ctx: Context): Boolean {
+        /** Le falta viaje: está en medio de la ruta, o es el día de salir y todavía no arrancaron. */
+        private fun faltaViaje(ctx: Context): Boolean {
+            val v = runCatching { Tanqueo.viaje(ctx) }.getOrNull() ?: return false
             val s = ahora(ctx) ?: return false
             val km = s.km ?: return false
-            return s.lejos < 30 && km > 15 && km < s.mapa!!.total - 15
+            val hoy = Fechas.hoy(); val total = s.mapa!!.total
+            return s.lejos < 30 && when {
+                km < 15 -> s.ida && hoy == v.fechaIda
+                km > total - 15 -> !s.ida && hoy == v.fechaVuelta
+                else -> true
+            }
         }
 
         /** El día de la ida y el de la vuelta, al abrir la app, el seguimiento se prende solo (si no lo pararon a mano ese día ni llegaron ya). */
