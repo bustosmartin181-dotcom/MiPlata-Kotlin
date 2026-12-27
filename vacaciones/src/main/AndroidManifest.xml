@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 🎡 Guía de paseos: avisar a la hora justa (también con el teléfono dormido) y volver a programarlo al reiniciar. La app no se publica en Google Play. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Actualizarse sola: bajar el APK nuevo de GitHub y abrir el instalador de Android -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 📷 Cámara conversora: leer precios (todo en el teléfono, no se manda ninguna foto) -->
@@ -55,6 +60,15 @@
             </intent-filter>
         </activity>
         <service android:name=".Seguimiento" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".GuiaPaseos" android:exported="false" android:foregroundServiceType="location" />
+        <receiver android:name=".AvisosGuia" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.archivos"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/archivos" />
