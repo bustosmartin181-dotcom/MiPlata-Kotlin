@@ -125,7 +125,7 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                     if (d.cuando != DiaPorDia.Cuando.PASO) d.cosas.forEach { c -> 
                         val saca = c.lineas.any { DiaPorDia.sePuedeSacar(c, it) }
                         Renglon(c.icono, c.nombre, if (c.monto > 0) m(c.monto) else if (c.sacadas.isEmpty()) "Gratis" else "Nada",
-                            when { c.sacadas.size == 1 -> "sacaron: ${c.sacadas[0].nombre.lowercase()}"; c.sacadas.isNotEmpty() -> "sacaron ${c.sacadas.size} cosas"; c.tipo == "com" && saca -> "¿llevan algo de casa? sacalo con la ✕"; else -> "" }) { ventana = Ventana.DeCosa(d.fecha, c.tipo) }
+                            when { c.sacadas.size == 1 -> "sacaron: ${c.sacadas[0].nombre.lowercase()}"; c.sacadas.isNotEmpty() -> "sacaron ${c.sacadas.size} cosas"; c.tipo == "com" && saca -> "tocá para sacar algo"; else -> "" }) { ventana = Ventana.DeCosa(d.fecha, c.tipo) }
                     }
                     Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TINTA).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (i == plan.dias.lastIndex) (if (d.queda >= 0) "Llegan a casa con" else "Les faltan") else if (d.queda >= 0) "Esa noche les quedan" else "Ese día ya les faltan",
@@ -317,7 +317,7 @@ private fun AdondeVa(sacados: Set<String>, alSacar: (Set<String>) -> Unit) {
     Text("Lo que sacan con la ✕ va:", Modifier.padding(top = 12.dp, bottom = 6.dp), color = GRIS)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Opcion("🛟 A imprevistos", !reparte) { alSacar(sacados - DiaPorDia.REPARTIR) }
-        Opcion("✨ Repartido por día", reparte) { alSacar(sacados + DiaPorDia.REPARTIR) }
+        Opcion("✨ A cada día", reparte) { alSacar(sacados + DiaPorDia.REPARTIR) }
     }
 }
 
@@ -381,7 +381,7 @@ private fun VentanaSobra(p: DiaPorDia.Plan, sacados: Set<String>, alSacar: (Set<
     val otros = DiaPorDia.cambiosParaProbar(p.porDolar)
     var r by remember { mutableDoubleStateOf(p.porDolar) }
     Ventanita("Para imprevistos", "Es lo que sobra después de pagar todo. Si no pasa nada, vuelven con esta plata.", alCerrar) {
-        if (p.ahorro > 0) { Linea("Sobra del viaje", m(p.sobra - p.ahorro)); Linea("Lo que sacaron con la ✕", "+ " + m(p.ahorro)) }
+        if (p.ahorro > 0) { Linea("Sobra del viaje", m(p.sobra - p.ahorro)); Linea("Lo que sacaron", "+ " + m(p.ahorro)) }
         Linea("Tienen", usd(p.enDolares(p.sobra)), m(p.sobra), grande = true)
         AdondeVa(sacados, alSacar)
         Text("¿Y si pagan menos por el dólar?", Modifier.padding(top = 14.dp, bottom = 8.dp), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
