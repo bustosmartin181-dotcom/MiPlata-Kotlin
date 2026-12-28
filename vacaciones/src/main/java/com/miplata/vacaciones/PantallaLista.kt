@@ -28,65 +28,55 @@ import com.miplata.kotlin.ui.bien
 fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambiar: (ListaSalir) -> Unit, alVolver: () -> Unit,
                   sincro: Sincro? = null) {
     val k = LocalColores.current
-    /* los grupos completos arrancan plegados, para no marearse */
-    val abiertos = remember { mutableStateMapOf<Int, Boolean>() }
+    /* abre en el primer grupo al que le falta algo */
+    var elegido by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(lista.grupos.indexOfFirst { !it.completo }.coerceAtLeast(0)) }
     var agregandoEn by remember { mutableStateOf<Int?>(null) }
     var grupoNuevo by remember { mutableStateOf(false) }
     var borrarItem by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var borrarGrupo by remember { mutableStateOf<Int?>(null) }
     var destildar by remember { mutableStateOf(false) }
 
-    Cabecera("Lista para salir", "Ya viene todo cargado: solo tildá lo que vas preparando", alVolver)
+    val g = elegido.coerceIn(0, (lista.grupos.size - 1).coerceAtLeast(0))
+    Cabecera(if (lista.total > 0 && lista.faltan == 0) "¡Todo listo!" else if (lista.faltan == 1) "Falta 1 cosa" else "Faltan ${lista.faltan} cosas",
+        when { faltanDias == null -> null; faltanDias > 1 -> "Salen en $faltanDias días."; faltanDias == 1 -> "Salen mañana."; faltanDias == 0 -> "Salen hoy."; else -> null }, alVolver)
     /* 👫 si la comparten: cómo está la conexión con el otro teléfono */
     sincro?.let { CartelCompartido(it) }
-
-    /* 🎯 cuánto falta */
-    val frontera = lista.grupos.firstOrNull { it.n == "Frontera" }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).atardecer().padding(16.dp)) {
-        Text(listOfNotNull(destino.takeIf { it.isNotBlank() }?.uppercase(),
-            when { faltanDias == null -> null; faltanDias > 1 -> "SALEN EN $faltanDias DÍAS"; faltanDias == 1 -> "SALEN MAÑANA"; faltanDias == 0 -> "SALEN HOY"; else -> null })
-            .joinToString(" · ").ifEmpty { "TU VIAJE" }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-        Text(if (lista.total > 0 && lista.faltan == 0) "¡Todo listo! 🎉" else "${lista.hechos} de ${lista.total} listos",
-            color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(vertical = 6.dp))
-        Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.28f))) {
-            Box(Modifier.fillMaxWidth(if (lista.total > 0) lista.hechos / lista.total.toFloat() else 0f).fillMaxHeight()
-                .clip(RoundedCornerShape(6.dp)).background(Color.White))
-        }
-        if (frontera != null && frontera.total > frontera.hechos)
-            Text("Faltan ${frontera.total - frontera.hechos} de la frontera ⚠️", color = Color.White, fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+    val lleno by androidx.compose.animation.core.animateFloatAsState(if (lista.total > 0) lista.hechos / lista.total.toFloat() else 0f, androidx.compose.animation.core.tween(500), label = "lista")
+    Box(Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(16.dp).clip(RoundedCornerShape(9.dp)).background(TINTA.copy(alpha = .17f))) {
+        Box(Modifier.fillMaxWidth(lleno).fillMaxHeight().background(TINTA))
     }
-    Spacer(Modifier.height(12.dp))
+    Lienzo(400f, 190f, Modifier.padding(top = 8.dp).fillMaxWidth().aspectRatio(400f / 190f)) { valija() }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        lista.grupos.forEachIndexed { g, grupo ->
-            val abierto = abiertos[g] ?: !grupo.completo
-            Caja {
-                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { abiertos[g] = !abierto }, onLongClick = { borrarGrupo = g }),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Etiqueta("${grupo.icono} ${grupo.n}", Modifier.weight(1f))
-                    Text(if (grupo.completo) "✓ listo" else "${grupo.hechos} de ${grupo.total}", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold,
-                        color = if (grupo.completo) k.bien else k.suave)
-                    Text(if (abierto) "  ▴" else "  ▾", fontSize = 12.5.sp, color = k.suave)
-                }
-                if (abierto) {
-                    grupo.items.forEachIndexed { i, it ->
-                        RenglonTilde(it.t, it.nota, it.hecho, it.quien.takeIf { sincro != null } ?: "", sincro?.gente.orEmpty(), alTocar = { alCambiar(lista.tildar(g, i)) }, alMantener = { borrarItem = g to i })
+        Caja {
+            lista.grupos.withIndex().chunked(3).forEach { fila ->
+                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    fila.forEach { (i, grupo) ->
+                        val on = i == g; val letra = if (!on) k.texto else if (k.oscuro) TINTA else SOL
+                        Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(if (!on) k.campo else if (k.oscuro) SOL else TINTA)
+                            .combinedClickable(onClick = { elegido = i }, onLongClick = { borrarGrupo = i }).heightIn(min = 54.dp).padding(horizontal = 4.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text(grupo.n, color = letra, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(if (grupo.completo) "✓ listo" else "${grupo.hechos} de ${grupo.total}", color = if (on) letra else if (grupo.completo) k.bien else k.suave, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                    /* opcional y discreto: la lista ya viene completa */
-                    Text("＋ algo tuyo", fontSize = 12.sp, color = k.suave,
-                        modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(8.dp)).clickable { agregandoEn = g }.padding(horizontal = 6.dp, vertical = 2.dp))
+                    repeat(3 - fila.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            Column {
+                lista.grupos.getOrNull(g)?.items?.forEachIndexed { i, it ->
+                    RenglonTilde(it.t, it.nota, it.hecho, it.quien.takeIf { sincro != null } ?: "", sincro?.gente.orEmpty(), alTocar = { alCambiar(lista.tildar(g, i)) }, alMantener = { borrarItem = g to i })
+                }
+            }
+            if (lista.grupos.isNotEmpty()) BotonSuave("＋ Algo más") { agregandoEn = g }
+            Text("Para sacar algo, mantenelo apretado.", fontSize = 14.sp, color = k.suave)
+            if (lista.grupos.getOrNull(g)?.n == "Frontera") Text("Sale de lo que piden ARCA (Aduana), Migraciones, el SAG y Carabineros de Chile (diciembre de 2026). Confirmalo unos días antes de salir.",
+                fontSize = 14.sp, color = k.suave, lineHeight = 18.sp)
         }
-        if (frontera != null) Text("Lo de la frontera sale de lo que piden ARCA (Aduana), Migraciones, el SAG y Carabineros de Chile (dic 2026). Confirmalo igual unos días antes de salir.",
-            fontSize = 12.sp, color = k.suave, lineHeight = 16.sp)
-        Caja(alTocar = { destildar = true }) {
-            Text("↺ Destildar todo", fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = k.texto)
-            Text("Para el próximo viaje: deja la lista igual pero sin tildes.", fontSize = 12.5.sp, color = k.suave)
+        Caja {
+            Toque("＋", "Agregar un grupo", "playa, mascota, lo que quieran") { grupoNuevo = true }
+            Toque("↺", "Destildar todo", "para el próximo viaje", linea = false) { destildar = true }
         }
-        Text("Tocá sin soltar un renglón o un grupo para sacarlo · ＋ grupo propio", fontSize = 12.sp, color = k.suave,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { grupoNuevo = true }.padding(vertical = 4.dp))
     }
 
     agregandoEn?.let { g ->
@@ -119,27 +109,27 @@ fun PantallaLista(lista: ListaSalir, faltanDias: Int?, destino: String, alCambia
         dismissButton = { TextButton(onClick = { destildar = false }) { Text("No") } })
 }
 
-/** Un renglón con su cuadradito: verde y tachado cuando está hecho. Tocar = tildar; mantener = borrar. */
+/** Un renglón con su redondel: verde y tachado cuando está hecho. Tocar = tildar; mantener = borrar. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun RenglonTilde(texto: String, nota: String, hecho: Boolean, quien: String, gente: List<String>, alTocar: () -> Unit, alMantener: () -> Unit) {
     val k = LocalColores.current
-    val forma = RoundedCornerShape(7.dp)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = alTocar, onLongClick = alMantener)
-        .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(26.dp).clip(forma).background(if (hecho) k.bien else Color.Transparent)
-            .border(2.dp, if (hecho) k.bien else k.linea, forma), contentAlignment = Alignment.Center) {
-            if (hecho) Text("✓", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
-        }
-        Spacer(Modifier.width(12.dp))
+        .heightIn(min = 58.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(texto, fontSize = 15.sp, color = if (hecho) k.suave else k.texto,
+            Text(texto, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = if (hecho) k.suave else k.texto,
                 textDecoration = if (hecho) TextDecoration.LineThrough else null)
-            if (nota.isNotBlank() && !hecho) Text(nota, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
+            if (nota.isNotBlank() && !hecho) Text(nota, fontSize = 14.sp, color = k.suave, lineHeight = 18.sp)
         }
         /* 👫 quién lo tildó */
         if (hecho && quien.isNotBlank()) { Spacer(Modifier.width(8.dp)); Carita(quien, gente) }
+        Spacer(Modifier.width(10.dp))
+        val redondo = androidx.compose.foundation.shape.CircleShape
+        Box(Modifier.size(40.dp).clip(redondo).background(if (hecho) k.bien else Color.Transparent).border(2.5.dp, if (hecho) k.bien else k.linea, redondo), contentAlignment = Alignment.Center) {
+            if (hecho) Text("✓", color = if (k.oscuro) TINTA else Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+        }
     }
+    Rayita()
 }
 
 /** Una ventanita para escribir un texto corto. */

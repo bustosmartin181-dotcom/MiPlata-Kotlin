@@ -2,7 +2,6 @@ package com.miplata.vacaciones
 
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +34,7 @@ import com.miplata.kotlin.ui.nivelDe
    y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
 
 /** Las partes del viaje. */
-enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE, PRECIOS, ZONAS, PASEOS, CUENTAS }
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE, PRECIOS, ZONAS, PASEOS, CUENTAS, TODO }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
@@ -171,9 +170,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     }
     if (nuevo != null) {
         val hechas = anotados.map { it.parada }.toSet()
-        PantallaInicio(v, nuevo, plata, com.miplata.kotlin.nucleo.DiaPorDia.sellos(v, lista, hechas), hechas, e.hoy, ir, alAnotar = { anotando = true },
-            alCambio = alConvertir, alAjustes = alAjustes, alVolverAlojamiento = ::alAlojamiento, alVolverListo = alVolverListo, sacados = sacados, alSacar = alSacar, arriba = arriba)
-        if (anotando) DialogoAnotar(null, e.moneda, v, e.hoy, alGuardar = { alAnotar(it); anotando = false }, alQuitar = null, alCerrar = { anotando = false })
+        PantallaInicio(v, nuevo, plata, com.miplata.kotlin.nucleo.DiaPorDia.sellos(v, lista, hechas), hechas, e.hoy, ir, alVolverListo = alVolverListo, sacados = sacados, alSacar = alSacar, arriba = arriba)
         return
     }
     /* 🏖️ lo que se usa allá, primero y a un toque */
@@ -269,7 +266,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             }
         }
     }
-    Text("↕️ Ordenar el panel", fontSize = 14.sp, color = k.verde, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    Text("↕️ Ordenar el panel", fontSize = 15.sp, color = LocalSobre.current, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable { ordenando = true }.padding(12.dp))
     if (ordenando) DialogoOrdenar(orden, alCerrar = { ordenando = false }) { nuevo -> orden = nuevo; guardarOrdenPanel(ctxOrden, nuevo) }
 }
@@ -376,7 +373,7 @@ private fun SinViaje(alEmpezar: () -> Unit) {
         Text("Pegá el link del alojamiento o escribí el destino: la ruta, la nafta, los peajes y el cambio salen solos.",
             color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp)
         Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).clickable(onClick = alEmpezar).padding(horizontal = 18.dp, vertical = 12.dp)) {
-            Text("Armar el viaje →", color = Color(0xFFC2409A), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            Text("Armar el viaje →", color = CORAL, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
         }
     }
     Spacer(Modifier.height(10.dp))
@@ -398,7 +395,7 @@ fun Compartir(v: Vacaciones, hoy: String, plata: LaPlata, alCargarAlojamiento: (
     }
     fun tocar(porWhatsApp: Boolean) { if (faltaAloj) preguntar = porWhatsApp else mandar(porWhatsApp) }
     BotonWhatsApp(habilitado = v.destino.isNotBlank()) { tocar(true) }
-    Text("o compartirlo por otro lado", fontSize = 13.sp, color = k.suave, fontWeight = FontWeight.SemiBold,
+    Text("o compartirlo por otro lado", fontSize = 14.sp, color = LocalSobre.current, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.fillMaxWidth().clickable { tocar(false) }.padding(vertical = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     preguntar?.let { porWhatsApp ->
         AlertDialog(onDismissRequest = { preguntar = null }, containerColor = k.tarjeta,
@@ -453,7 +450,7 @@ private fun DialogoOrdenar(inicial: List<String>, alCerrar: () -> Unit, alGuarda
             orden.forEachIndexed { i, id ->
                 val nombre = BLOQUES_PANEL.firstOrNull { it.first == id }?.second ?: id
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (id == movido) Color(0xFFFF7A45).copy(alpha = 0.12f) else Color.Transparent).padding(vertical = 4.dp, horizontal = 4.dp),
+                    .background(if (id == movido) SOL.copy(alpha = 0.35f) else Color.Transparent).padding(vertical = 4.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(nombre, Modifier.weight(1f), fontSize = 15.sp, color = k.texto)
                     listOf(-1 to "▲", 1 to "▼").forEach { (d, f) ->

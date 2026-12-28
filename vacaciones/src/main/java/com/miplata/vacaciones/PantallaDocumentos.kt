@@ -48,7 +48,6 @@ import androidx.core.content.FileProvider
 import com.miplata.kotlin.nucleo.Documento
 import com.miplata.kotlin.nucleo.Documentos
 import com.miplata.kotlin.ui.LocalColores
-import com.miplata.kotlin.ui.bien
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -156,25 +155,16 @@ fun PantallaDocumentos(docs: List<Documento>, alCambiar: (List<Documento>) -> Un
     }
     fun deGaleria(d: Documento) { fotoPara(d); galeria.launch("image/*") }
 
-    Cabecera("Documentos", "Fotos guardadas en este teléfono, para mostrar sin señal", alVolver)
-    Caja(relleno = 12.dp) {
-        Text("📴 Sin señal no pasa nada: todo queda guardado en este teléfono, no en la nube. Llevá igual los originales.",
-            fontSize = 13.sp, color = k.bien, lineHeight = 17.sp)
-    }
-    Spacer(Modifier.height(12.dp))
+    Cabecera("Documentos", "Sin señal también se abren.", alVolver)
     if (guardando) { LinearProgressIndicator(Modifier.fillMaxWidth()); Spacer(Modifier.height(8.dp)) }
-
-    val columnas = 2
-    (docs.map { it as Documento? } + listOf(null)).chunked(columnas).forEach { fila ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
-            fila.forEach { d ->
-                if (d == null) BotonPunteado("📷  Agregar", Modifier.weight(1f).fillMaxHeight()) { nuevo = true }
-                else TarjetaDocumento(d, carpeta, Modifier.weight(1f).fillMaxHeight()) { abierto = d.id }
-            }
-            if (fila.size < columnas) Spacer(Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(10.dp))
+    /* 👛 las tarjetas, una detrás de la otra, metidas en el bolsillo */
+    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+        docs.forEachIndexed { i, d -> TarjetaDocumento(d, carpeta, TARJETAS[i % TARJETAS.size], Modifier.padding(top = PASO * i)) { abierto = d.id } }
+        Bolsillito(if (docs.isEmpty()) "Todavía está vacía. Sumá la foto del DNI, la licencia o la reserva." else "Quedan solo en este teléfono, no en la nube.",
+            Modifier.padding(top = if (docs.isEmpty()) 0.dp else PASO * docs.size))
     }
+    BotonEscena("📷 Sumar una foto", SOL, TINTA, Modifier.padding(horizontal = 4.dp).fillMaxWidth()) { nuevo = true }
+    Suelto("Lleven igual los originales.", Modifier.padding(top = 14.dp))
 
     if (nuevo) DialogoNuevoDocumento(alCerrar = { nuevo = false }) { n, icono, conCamara ->
         nuevo = false
@@ -196,18 +186,31 @@ fun PantallaDocumentos(docs: List<Documento>, alCambiar: (List<Documento>) -> Un
     }
 }
 
+private val PASO = 84.dp
+private val TARJETAS = listOf(Color(0xFFCFE9EE), Color(0xFF8FC7B4), Color(0xFFF2B39A), Color(0xFFC8D98F), SOL, PAPEL)
+
 @Composable
-private fun TarjetaDocumento(d: Documento, carpeta: File, modifier: Modifier, alTocar: () -> Unit) {
-    val k = LocalColores.current
+private fun TarjetaDocumento(d: Documento, carpeta: File, color: Color, modifier: Modifier, alTocar: () -> Unit) {
     val img = rememberFoto(d.fotos.firstOrNull()?.let { File(carpeta, it) }, 400)
-    Caja(modifier, relleno = 10.dp, alTocar = alTocar) {
-        Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp)).background(k.campo), contentAlignment = Alignment.Center) {
-            if (img != null) Image(img, d.n, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Text(d.icono, fontSize = 34.sp)
+    Row(modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(20.dp)).background(color).clickable(onClick = alTocar).padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(d.n, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 24.sp, color = TINTA, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(Documentos.detalle(d), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = TINTA, maxLines = 1)
         }
-        Text(d.icono + " " + d.n, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = k.texto, maxLines = 2)
-        Text(Documentos.detalle(d), fontSize = 11.5.sp, color = k.suave)
+        Spacer(Modifier.width(10.dp))
+        if (img != null) Image(img, null, Modifier.size(72.dp, 54.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+        else Text(d.icono, fontSize = 30.sp)
     }
+}
+
+@Composable
+private fun Bolsillito(texto: String, modifier: Modifier) = Box(modifier.fillMaxWidth().height(112.dp)
+    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 28.dp, bottomEnd = 28.dp)).background(Color(0xFF521522)), contentAlignment = Alignment.Center) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+        drawRoundRect(Color(0xFFB8596B), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx()))),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()))
+    }
+    Text(texto, Modifier.padding(horizontal = 26.dp), color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

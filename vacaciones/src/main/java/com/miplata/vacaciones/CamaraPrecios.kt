@@ -277,17 +277,4 @@ private fun Congelado(foto: Bitmap?, n: Double, c: CuentasEfectivo, hora: String
 
 /** El botón grande de arriba de Cambio. */
 @Composable
-fun BotonCamara(alTocar: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFF7A45), Color(0xFFE8487E), Color(0xFF8A4BE0))))
-        .clickable(onClick = alTocar).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-            Text("📷", fontSize = 26.sp)
-        }
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text("Apuntá a un precio", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Lo leo con la cámara y te lo paso a pesos (efectivo)", color = Color.White.copy(alpha = 0.95f), fontSize = 13.5.sp)
-        }
-    }
-}
+fun BotonCamara(alTocar: () -> Unit) = BotonFuerte("📷 Apuntar la cámara a un precio", alTocar = alTocar)

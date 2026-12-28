@@ -26,7 +26,6 @@ import com.miplata.kotlin.nucleo.ZonasDestino
 import com.miplata.kotlin.ui.CampoMonto
 import com.miplata.kotlin.ui.LocalColores
 import com.miplata.kotlin.ui.bien
-import com.miplata.kotlin.ui.dinero
 import com.miplata.kotlin.ui.montoMoneda
 
 /* 🏘️ ¿Dónde conviene alojarse? Tu reserva contra otra zona (Concón, Valparaíso, Reñaca…).
@@ -44,7 +43,7 @@ private object ZonasGuardadas {
 }
 
 private fun clp(n: Double) = montoMoneda(n, "CLP")
-private val ROSA = Color(0xFFE8487E)
+private val ROSA = CORAL
 
 @Composable
 fun PantallaZonas(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alVolver: () -> Unit) {
@@ -104,9 +103,9 @@ fun PantallaZonas(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alVo
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(k.tarjeta)
                 .border(2.dp, color, RoundedCornerShape(20.dp)).padding(16.dp)) {
                 Text(if (ahorra) "${elegida.uppercase()} TE AHORRA" else "${elegida.uppercase()} TE SALE MÁS",
-                    fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = color)
+                    fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = color)
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(vertical = 4.dp)) {
-                    Text(clp(Math.abs(a.total)), fontSize = 24.sp, fontWeight = FontWeight.Black, color = k.texto)
+                    Text(clp(Math.abs(a.total)), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
                     Spacer(Modifier.width(8.dp))
                     Text(arTxt(aPesos.de(Math.abs(a.total), "CLP")), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.suave,
                         modifier = Modifier.padding(bottom = 3.dp))
@@ -125,7 +124,7 @@ fun PantallaZonas(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alVo
 
         Caja(relleno = 12.dp) {
             Text("🔎 El robot busca todos los días a las 8 en Viña, Concón, Valparaíso y Reñaca. Cuando una zona junta precios, aparece sola acá. " +
-                "Esta pantalla no cambia tu viaje: si te cambiás, cargá el alojamiento nuevo en Alojamiento.", fontSize = 13.sp, color = k.suave, lineHeight = 17.sp)
+                "Esta pantalla no cambia tu viaje: si te cambiás, cargá el alojamiento nuevo en Alojamiento.", fontSize = 14.sp, color = k.suave, lineHeight = 18.sp)
         }
     }
 
@@ -158,7 +157,7 @@ private fun ChipZona(z: String, reservada: Boolean, elegida: Boolean, alTocar: (
         elegida -> ROSA.copy(alpha = 0.12f) to ROSA
         else -> k.tarjeta to k.texto
     }
-    Text((ZonasDestino.ICONO[z] ?: "📍") + " " + z, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = color,
+    Text((ZonasDestino.ICONO[z] ?: "📍") + " " + z, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = color,
         modifier = Modifier.clip(forma).background(fondo)
             .border(if (elegida) 2.dp else 1.dp, if (elegida) ROSA else if (reservada) k.texto else k.linea, forma)
             .clickable(enabled = !reservada, onClick = alTocar).padding(horizontal = 12.dp, vertical = 7.dp))
@@ -174,7 +173,7 @@ private fun TarjetaZona(o: ZonasDestino.Opcion, cartel: String, colorCartel: Col
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text((ZonasDestino.ICONO[o.zona] ?: "📍") + " " + o.zona, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = k.texto,
                 modifier = Modifier.weight(1f))
-            Text(cartel, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colorCartel,
+            Text(cartel, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = colorCartel,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colorCartel.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp))
         }
         Fila("Alojamiento", o.alojamiento?.let { clp(it) } ?: "—", alojDetalle + if (alEditar != null) "  ✏️ cambiar" else "",
@@ -187,7 +186,7 @@ private fun TarjetaZona(o: ZonasDestino.Opcion, cartel: String, colorCartel: Col
         else {
             Fila("Micro a Viña (ida y vuelta, 2)", clp(o.micro), "${o.diasAVina} días que van a Viña · ${clp(o.pasaje)} c/pasaje", linea = alDias != null, montoAbajo = enAr(o.micro, "CLP"))
             if (alDias != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                Text("¿Cuántos días van a Viña?", fontSize = 13.sp, color = k.suave, modifier = Modifier.weight(1f))
+                Text("¿Cuántos días van a Viña?", fontSize = 14.sp, color = k.suave, modifier = Modifier.weight(1f))
                 Boton("−") { alDias((o.diasAVina - 1).coerceAtLeast(0)) }
                 Text("${o.diasAVina}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.texto, modifier = Modifier.padding(horizontal = 12.dp))
                 Boton("+") { alDias((o.diasAVina + 1).coerceAtMost(o.noches + 1)) }
@@ -196,7 +195,7 @@ private fun TarjetaZona(o: ZonasDestino.Opcion, cartel: String, colorCartel: Col
         if (o.pocosDatos) Text("⚠️ De ${o.zona} el robot encontró " + when (propios) { 0 -> "ningún precio"; 1 -> "1 solo precio"; else -> "$propios precios" } +
             " de comer afuera. No te pongo los de otra zona como si fueran de acá" +
             (if (o.comidaDia == null) ": la comida no entra en la cuenta hasta que haya datos." else "."),
-            fontSize = 12.5.sp, color = Color(0xFF5A4214), lineHeight = 17.sp,
+            fontSize = 14.sp, color = Color(0xFF5A4214), lineHeight = 18.sp,
             modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF8EC)).padding(10.dp))
     }
 }
@@ -224,7 +223,7 @@ private fun DetalleZona(z: String, lista: PreciosDestino.Lista, hoy: String) {
         }
         val faltan = listOf("menu_dia" to "Menú del día", "cafe" to "Café", "helado" to "Helado", "cerveza" to "Cerveza")
             .filter { (c, _) -> afuera.none { it.clave == c } }.map { it.second }
-        if (afuera.isNotEmpty() && faltan.isNotEmpty()) Text("Sin precios de acá: ${faltan.joinToString(", ")}.", fontSize = 12.5.sp, color = k.suave)
+        if (afuera.isNotEmpty() && faltan.isNotEmpty()) Text("Sin precios de acá: ${faltan.joinToString(", ")}.", fontSize = 14.sp, color = k.suave)
     }
     Caja {
         Etiqueta("Alojamiento por noche")
@@ -232,7 +231,7 @@ private fun DetalleZona(z: String, lista: PreciosDestino.Lista, hoy: String) {
         if (a != null) Fila("Lo que publica la gente", clp(a.precio), "${a.n} publicaciones · ${clp(a.min)} a ${clp(a.max)}", linea = false, montoAbajo = enAr(a.precio, "CLP"))
         else Fila("Lo que publica la gente", "sin datos", "ninguna publicación con precio claro (o una sola)", colorMonto = k.suave, linea = false)
         Text("Airbnb y Booking no dejan leer sus precios desde afuera. Para comparar, cargá vos el que encontraste (✏️ en la zona).",
-            fontSize = 12.5.sp, color = Color(0xFF5A4214), lineHeight = 17.sp,
+            fontSize = 14.sp, color = Color(0xFF5A4214), lineHeight = 18.sp,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF8EC)).padding(10.dp))
     }
 }

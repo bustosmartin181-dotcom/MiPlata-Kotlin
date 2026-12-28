@@ -30,8 +30,6 @@ import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.PreciosDestino
 import com.miplata.kotlin.nucleo.Vacaciones
 import com.miplata.kotlin.ui.LocalColores
-import com.miplata.kotlin.ui.bien
-import com.miplata.kotlin.ui.dinero
 import com.miplata.kotlin.ui.montoMoneda
 import com.miplata.kotlin.ui.nivelDe
 import kotlinx.coroutines.Dispatchers
@@ -120,7 +118,7 @@ fun TarjetaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alA
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Precios de Viña al día", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
-                    Text("Se bajan solos la próxima vez que haya internet", fontSize = 12.5.sp, color = k.suave)
+                    Text("Se bajan solos la próxima vez que haya internet", fontSize = 14.sp, color = k.suave)
                 }
             }
         }
@@ -130,28 +128,28 @@ fun TarjetaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, alA
     val aPesos = aPesosDelViaje(v)
     val guia = nivelDe(v)?.comida?.takeIf { v.moneda == "CLP" && it > 0 }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-        .background(Brush.linearGradient(listOf(Color(0xFFFF7A45), Color(0xFFE8487E), Color(0xFF8A4BE0))))
+        .background(Brush.linearGradient(listOf(CORAL, Color(0xFF7A2436))))
         .clickable(onClick = alAbrir).padding(16.dp)) {
-        Text("🔎 PRECIOS DE VIÑA AL DÍA", color = blanco.copy(alpha = 0.9f), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-        Text("Tu día allá: ${clp(dia.total)}", color = blanco, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 4.dp))
-        Text("pesos chilenos, para los dos · ${arTxt(aPesos.de(dia.total, "CLP"))}", color = blanco.copy(alpha = 0.95f), fontSize = 13.5.sp)
+        Text("🔎 PRECIOS DE VIÑA AL DÍA", color = blanco.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+        Text("Tu día allá: ${clp(dia.total)}", color = blanco, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
+        Text("pesos chilenos, para los dos · ${arTxt(aPesos.de(dia.total, "CLP"))}", color = blanco.copy(alpha = 0.95f), fontSize = 14.sp)
         if (guia != null) {
             val cambio = Math.round((dia.comida / guia - 1) * 100)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Comida (guía)" to clp(guia), "Comida ahora" to clp(dia.comida), "Cambio" to (if (cambio > 0) "+" else "") + "$cambio%").forEach { (t, n) ->
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(blanco.copy(alpha = 0.2f)).padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(t, color = blanco, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        Text(n, color = blanco, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                        Text(t, color = blanco, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(n, color = blanco, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
         }
         Text("Actualizado ${cuando(lista.actualizado, hoy)} · ${lista.items.size} precios de ${lista.publicaciones} publicaciones",
-            color = blanco.copy(alpha = 0.9f), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            color = blanco.copy(alpha = 0.9f), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
         Box(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(blanco).padding(10.dp),
             contentAlignment = Alignment.Center) {
-            Text("Ver de dónde sale ›", color = Color(0xFFE8487E), fontWeight = FontWeight.Black, fontSize = 15.sp)
+            Text("Ver de dónde sale ›", color = CORAL, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
         }
     }
 }
@@ -162,7 +160,7 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
                    alZonas: (() -> Unit)? = null) {
     val k = LocalColores.current
     val ctx = LocalContext.current
-    Cabecera("Precios de Viña", if (lista != null) "Actualizado ${cuando(lista.actualizado, hoy)}" else null, alVolver = alVolver)
+    Cabecera("Un día en Viña", "Lo que sale comer y moverse, para los dos.", alVolver = alVolver)
     if (lista == null) {
         Caja { Text("Todavía no hay precios guardados. Se bajan solos cuando el teléfono tiene internet.", fontSize = 14.sp, color = k.suave) }
         return
@@ -170,23 +168,15 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
     val dia = remember(lista) { PreciosDestino.dia(lista) }
     val aPesos = aPesosDelViaje(v)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Caja {
-            Etiqueta("Un día para los dos", ayuda = "Es un día como lo van a hacer ustedes: desayuno y cena cocinando en el depto con cosas del súper, " +
-                "almuerzo afuera (menú del día) y una merienda. Cada cosa usa el precio del medio de lo que publicó la gente este último tiempo. " +
-                "Si de algo no hay precio publicado, se usa un valor de referencia y dice \"estimado\". En Chile, sin internet, se usa lo último que se bajó.")
-            dia.renglones.forEach { r ->
-                Fila("${r.icono} ${r.nombre}", clp(r.monto), r.detalle + if (r.todoReal) "" else " · estimado", linea = true, montoAbajo = enAr(r.monto, "CLP"))
-            }
-            Fila("Total por día", clp(dia.total), grande = true, linea = false, montoAbajo = arTxt(aPesos.de(dia.total, "CLP")))
-        }
+        dia.renglones.forEach { r -> EtiquetaPrecio(r.nombre, r.detalle + if (r.todoReal) "" else " (estimado)", clp(r.monto), enAr(r.monto, "CLP")) }
+        EtiquetaPrecio("Por día", "actualizado ${cuando(lista.actualizado, hoy)}", clp(dia.total), arTxt(aPesos.de(dia.total, "CLP")), fuerte = true)
         /* ✅ pasar la comida de estos precios al plan (Gastos allá); las salidas no se tocan */
         if (e != null && v.moneda == "CLP") {
             var confirmando by remember { mutableStateOf(false) }
             val nueva = Math.round(dia.comida / 100.0) * 100.0
             val actual = e.comidaEnAlla(v)
-            if (Math.abs(actual - nueva) < 100) Text("✓ Gastos allá ya usa estos precios: ${clp(nueva)} de comida por día.",
-                fontSize = 13.5.sp, color = k.bien, fontWeight = FontWeight.Bold)
-            else BotonFuerte("✅ Usar estos precios en Gastos allá") { confirmando = true }
+            if (Math.abs(actual - nueva) < 100) Suelto("✓ El plan ya usa estos precios: ${clp(nueva)} de comida por día.")
+            else BotonEscena("Usar estos precios en el plan", CORAL, Color.White) { confirmando = true }
             if (confirmando) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmando = false }, containerColor = k.tarjeta,
                 title = { Text("¿Usar los precios de Viña?", fontWeight = FontWeight.Bold) },
                 text = { Text("La comida por día en Gastos allá pasa de ${clp(actual)} a ${clp(nueva)} (para los dos, sin la micro). " +
@@ -194,17 +184,16 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmando = false; e.ponerComida(nueva, v) }) { Text("Usar", fontWeight = FontWeight.Bold) } },
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmando = false }) { Text("No") } })
         }
-        if (alZonas != null) BotonSuave("🏘️ ¿Dónde conviene alojarse? Comparar zonas", alTocar = alZonas)
+        if (alZonas != null) Caja { Toque("🏘️", "Comparar zonas", "Viña, Concón, Valparaíso o Reñaca", linea = false, alTocar = alZonas) }
         lista.masSubio?.let { s ->
             Caja(relleno = 12.dp) {
                 Fila("Lo que más subió: ${s.nombre}", "▲", "${clp(s.antes!!)} → ${clp(s.precio)}", colorMonto = k.rojo, linea = false)
             }
         }
-        listOf("afuera" to "☕ Afuera", "super" to "🛒 Súper", "transporte" to "🚌 Moverse").forEach { (g, titulo) ->
+        listOf("afuera" to "☕ Cada precio: comer afuera", "super" to "🛒 Cada precio: súper", "transporte" to "🚌 Cada precio: moverse").forEach { (g, titulo) ->
             val items = lista.items.filter { it.grupo == g }
             if (items.isEmpty()) return@forEach
-            Caja {
-                Etiqueta(titulo)
+            Desplegable(titulo) {
                 items.forEachIndexed { i, it ->
                     val f = it.fuentes.firstOrNull()
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
@@ -215,13 +204,13 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
                                 Text(it.nombre, fontSize = 15.sp, color = k.texto)
                                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                     it.fuentes.map { x -> x.tipo }.distinct().take(3).forEach { t -> ChipFuente(t); Spacer(Modifier.width(4.dp)) }
-                                    Text(haceDias(f?.fecha, hoy) + if (it.n > 1) " · ${it.n} fuentes" else "", fontSize = 11.5.sp, color = k.suave)
+                                    Text(haceDias(f?.fecha, hoy) + if (it.n > 1) " · ${it.n} fuentes" else "", fontSize = 14.sp, color = k.suave)
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(clp(it.precio), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.texto)
-                                enAr(it.precio, "CLP")?.let { ar -> Text(ar, fontSize = 12.sp, color = k.suave) }
-                                if (it.max > it.min) Text("${clp(it.min)} a ${clp(it.max)}", fontSize = 11.5.sp, color = k.suave)
+                                enAr(it.precio, "CLP")?.let { ar -> Text(ar, fontSize = 14.sp, color = k.suave) }
+                                if (it.max > it.min) Text("${clp(it.min)} a ${clp(it.max)}", fontSize = 14.sp, color = k.suave)
                             }
                         }
                     }
@@ -229,25 +218,25 @@ fun PantallaPrecios(v: Vacaciones, lista: PreciosDestino.Lista?, hoy: String, al
                 }
             }
         }
-        if (lista.descartados.isNotEmpty()) Caja {
-            Etiqueta("Descartados", ayuda = "Precios que aparecieron pero no se usan: publicados hace más de 2 meses, o muy distintos a todos los demás.")
+        if (lista.descartados.isNotEmpty()) Desplegable("🧹 Precios que no se usan") {
+            Text("Publicados hace más de 2 meses, o muy distintos a todos los demás.", fontSize = 14.sp, color = k.suave)
             lista.descartados.take(5).forEach { d ->
                 val nombre = lista.items.firstOrNull { it.clave == d.clave }?.nombre ?: d.clave.replace('_', ' ').replaceFirstChar { it.uppercase() }
                 Row {
                     Column(Modifier.weight(1f)) {
                         Text(nombre, fontSize = 14.sp, color = k.suave, textDecoration = TextDecoration.LineThrough)
-                        Text("${d.tipo} · ${haceDias(d.fecha, hoy)} · ${d.motivo}", fontSize = 11.5.sp, color = k.suave)
+                        Text("${d.tipo} · ${haceDias(d.fecha, hoy)} · ${d.motivo}", fontSize = 14.sp, color = k.suave)
                     }
                     Text(clp(d.clp), fontSize = 14.sp, color = k.suave, textDecoration = TextDecoration.LineThrough)
                 }
             }
         }
-        Caja {
-            Etiqueta("🔎 Cómo averigua solo")
+        Desplegable("🔎 De dónde salen") {
+            Text("Es un día con desayuno y cena en el depto, almuerzo afuera (menú del día) y una merienda. Cada cosa usa el precio del medio de lo que publicó la gente. Si de algo no hay, dice estimado.", fontSize = 14.sp, color = k.suave, lineHeight = 18.sp)
             listOf("📶" to "Todos los días un robot busca en TikTok (por hashtags como #viñadelmar o #preciosenchile) y en la web lo publicado sobre precios en Viña.",
                 "🤖" to "Gemini lee lo que dicen los videos y las páginas, y saca solo los precios claros en pesos chilenos.",
                 "🧹" to "Se descarta lo viejo y lo raro. El teléfono baja el resultado con wifi y lo guarda para usarlo sin señal.").forEach { (i, t) ->
-                Row { Text(i, fontSize = 17.sp); Spacer(Modifier.width(10.dp)); Text(t, fontSize = 13.sp, color = k.suave, lineHeight = 17.sp) }
+                Row { Text(i, fontSize = 17.sp); Spacer(Modifier.width(10.dp)); Text(t, fontSize = 14.sp, color = k.suave, lineHeight = 18.sp) }
             }
         }
     }
@@ -262,6 +251,6 @@ private fun ChipFuente(tipo: String) {
         "super" -> Triple("súper", Color(0xFFE6F7EE), Color(0xFF0C7A4A))
         else -> Triple("web", Color(0xFFE7F0FF), Color(0xFF1C5FD4))
     }
-    Text(texto, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = color,
+    Text(texto, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = color,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(fondo).padding(horizontal = 7.dp, vertical = 2.dp))
 }

@@ -43,15 +43,15 @@ fun PantallaDestino(e: EstadoViaje, alCaptura: () -> Unit, alListo: () -> Unit) 
                         e.avisoLink = "No hay ningún link copiado. En Airbnb abrí la propiedad, tocá Compartir → Copiar link y volvé a tocar acá."
                     else { e.avisoLink = null; e.destino = t.trim(); e.lugarDestino = null; e.olvidarRuta() }
                 }
-                e.avisoLink?.let { Text(it, fontSize = 12.5.sp, color = k.naranja) }
+                e.avisoLink?.let { Text(it, fontSize = 14.sp, color = k.naranja) }
                 Text("Sirve el de Airbnb, Booking, Despegar o cualquier sitio (también Google Maps): con el link solo sé a dónde van y guardo el alojamiento.",
-                    fontSize = 12.5.sp, color = k.suave)
+                    fontSize = 14.sp, color = k.suave)
             }
             if (e.linkAloj.isNotBlank()) Text("🏠 " + LinkAlojamiento.partes(e.nombreAloj).first.ifBlank { "Alojamiento guardado" } +
-                (if (e.alojLat != 0.0) " · la ruta llega hasta la puerta" else ""), fontSize = 13.sp, color = k.bien, fontWeight = FontWeight.SemiBold)
-            e.resumenLectura?.let { Text("✨ Leído: $it", fontSize = 13.sp, color = k.bien) }
+                (if (e.alojLat != 0.0) " · la ruta llega hasta la puerta" else ""), fontSize = 14.sp, color = k.bien, fontWeight = FontWeight.SemiBold)
+            e.resumenLectura?.let { Text("✨ Leído: $it", fontSize = 14.sp, color = k.bien) }
             BotonSuave(if (e.leyendoCaptura) "Leyendo la captura…" else "📷 Leer fechas y precio de una captura", cargando = e.leyendoCaptura, alTocar = alCaptura)
-            e.avisoCaptura?.let { Text(it, fontSize = 12.5.sp, color = k.rojo) }
+            e.avisoCaptura?.let { Text(it, fontSize = 14.sp, color = k.rojo) }
         }
         Caja {
             Etiqueta("🏁 ¿De dónde salen?")
@@ -62,14 +62,14 @@ fun PantallaDestino(e: EstadoViaje, alCaptura: () -> Unit, alListo: () -> Unit) 
             CampoFecha("Salen el", e.fechaIda, { e.fechaIda = it })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Noches allá", fontSize = 13.sp, color = k.suave)
+                    Text("Noches allá", fontSize = 14.sp, color = k.suave)
                     Text("${e.dias} noche${if (e.dias > 1) "s" else ""}", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
                 }
                 BotonSuave("−", Modifier.width(54.dp)) { if (e.dias > 1) e.dias-- }
                 Spacer(Modifier.width(8.dp))
                 BotonFuerte("+", Modifier.width(54.dp)) { if (e.dias < 60) e.dias++ }
             }
-            Text("Sin contar los días de ruta: esos los calculo yo.", fontSize = 12.5.sp, color = k.suave)
+            Text("Sin contar los días de ruta: esos los calculo yo.", fontSize = 14.sp, color = k.suave)
         }
         Caja {
             Etiqueta("🚗 ¿Cómo van?")
@@ -80,6 +80,6 @@ fun PantallaDestino(e: EstadoViaje, alCaptura: () -> Unit, alListo: () -> Unit) 
             Interruptor("🐶 Viajamos con mascota", e.conMascota, { e.conMascota = it }, "Para buscar alojamiento que la acepte")
         }
         BotonFuerte("✓ Listo", habilitado = e.destino.isNotBlank(), alTocar = alListo)
-        if (e.destino.isBlank()) Text("Escribí a dónde van para seguir.", fontSize = 12.5.sp, color = k.suave)
+        if (e.destino.isBlank()) Text("Escribí a dónde van para seguir.", fontSize = 14.sp, color = k.suave)
     }
 }

@@ -2,10 +2,8 @@ package com.miplata.vacaciones
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -36,15 +34,15 @@ import com.miplata.kotlin.ui.bien
 import com.miplata.kotlin.ui.dinero
 import com.miplata.kotlin.ui.horasTxt
 import com.miplata.kotlin.ui.kmTxt
-import com.miplata.kotlin.ui.litrosTxt
 import com.miplata.kotlin.ui.montoMoneda
 import com.miplata.kotlin.ui.textoMonto
 
 /* 🗺️ 2 · La ruta: el camino dibujado por tramos y lo que sale ida y vuelta (nafta en Argentina, bencina allá,
    cada peaje). Abajo, para el que quiere tocar: el auto, los precios, las horas al volante y los peajes uno por uno. */
 
+/** [c] = las paradas del plan (viaje en auto). [loAnotado] = anotar por tipo, el bolsillo y plan contra real. [alOtro] = medir otro destino. */
 @Composable
-fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
+fun PantallaRuta(e: EstadoViaje, v: Vacaciones, hoy: String, plata: LaPlata, c: Paradas?, sincro: Sincro?, alVolver: () -> Unit, alOtro: () -> Unit, loAnotado: @Composable () -> Unit = {}) {
     val k = LocalColores.current
     LaunchedEffect(Unit) { if (e.faltaMedir) e.calcularRuta() }
 
@@ -55,26 +53,42 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
             CampoMonto(e.pasajes, { e.pasajes = it }, "Todos los pasajes, ida y vuelta")
             Text("Sumá también el traslado al aeropuerto si lo vas a pagar. Si van en auto, cambialo tocando la tarjeta del panel.", fontSize = 12.5.sp, color = k.suave)
         }
-        Spacer(Modifier.height(12.dp)); BotonFuerte("✓ Listo", alTocar = alVolver); return
+        return
     }
 
     val iyv = e.idaYVuelta
     val mon = Divisas.moneda(e.moneda)
-    Cabecera("La ruta", if (iyv) "ida y vuelta en auto" else "solo ida, en auto", alVolver)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (e.kmIda > 0) BotonSuave("🔄 Volver a medir la ruta", cargando = e.calculando) { e.calcularRuta() }
-        else BotonFuerte(if (e.calculando) "Midiendo la ruta…" else "📍 Medir la ruta", cargando = e.calculando) { e.calcularRuta() }
+    val dibujo = tieneDibujo(e, v)
+    val dia = com.miplata.kotlin.nucleo.EnElCamino.diaDelViaje(v, hoy)
+    var vuelta by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(iyv && dia != null && dia > v.diasViaje / 2 + 1) }
+    var abierto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val lugar = Ruta.corto(e.destino).substringBefore(',')
+    Cabecera(if (vuelta) "La vuelta a casa" else "El camino a $lugar", null, alVolver)
+    EscenaRuta(e, v, hoy, plata, c ?: Paradas(emptyList(), emptyMap(), { _, _ -> 0.0 }, {}, {}, {}), vuelta) { vuelta = it }
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        /* 👫 si viajan de a dos: cómo está la conexión (en la cordillera, "sin señal": se manda solo después) */
+        sincro?.let { CartelCompartido(it) }
+        if (c != null && e.kmIda > 0) Caja {
+            Etiqueta(if (vuelta) "Para volver" else "Para la ida")
+            val deAlla = plata.plan?.dias.orEmpty().flatMap { it.cosas }.firstOrNull { it.tipo == if (vuelta) "vue" else "ida" }?.monto
+                ?: c.todas.filter { it.vuelta == vuelta && it.moneda == v.moneda && it.moneda != "ARS" && it.id !in c.hechas }.sumOf { it.monto }
+            if (deAlla > 0) Fila("${mon.bandera} " + if (vuelta && c.todas.any { it.id == "alla" }) "Peajes y bencina de allá" else "Peajes de allá", montoMoneda(deAlla, v.moneda),
+                if (vuelta) "no se toca hasta ese día" else "con margen, por si toca el horario caro")
+            val deAca = c.todas.filter { it.vuelta == vuelta && it.moneda == "ARS" && it.id != com.miplata.kotlin.nucleo.EnElCamino.SALIDA && it.id !in c.hechas }
+            if (deAca.sumOf { it.monto } > 0) Fila(if (deAca.any { it.litros > 0 } && deAca.any { it.litros <= 0 }) "🇦🇷 Peaje y nafta de acá" else if (deAca.any { it.litros > 0 }) "🇦🇷 Nafta de acá" else "🇦🇷 Peajes de acá",
+                dinero(deAca.sumOf { it.monto }), "de los pesos de la cuenta")
+            fun ver(t: String) { abierto = if (abierto == t) "" else t }
+            fun flecha(t: String) = if (abierto == t) "▴" else "▾"
+            Toque("🧾", "Cuánto sale todo el camino", "paso por paso, ida y vuelta", flecha("cuanto")) { ver("cuanto") }
+            Toque("🚗", "El auto, la nafta y los peajes", "consumo, tanque, descansos y frontera", flecha("auto")) { ver("auto") }
+            Toque("📊", "Lo que anotaron", "contra el plan, y la plata que queda", flecha("real")) { ver("real") }
+            Toque("🌎", "Medir otro destino", "no toca este viaje", linea = false, alTocar = alOtro)
+        }
+        if (abierto == "real") loAnotado()
 
-        /* ---- el camino ---- */
-        Caja {
+        /* ---- el camino por tramos (los viajes que no tienen dibujo) ---- */
+        if (!dibujo) Caja {
             Etiqueta("El camino")
-            if (e.calculando) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Midiendo el camino, la frontera y los peajes…", fontSize = 12.5.sp, color = k.suave)
-            }
-            else if (e.buscandoParadas) Text("✓ Ruta medida. Sigo buscando las estaciones y el nombre de las paradas (hasta 2 minutos); ya podés usar todo.",
-                fontSize = 12.5.sp, color = k.suave)
-            e.avisoRuta?.let { Text(it, fontSize = 13.sp, color = k.rojo) }
             val desde = Ruta.corto(e.desde.ifBlank { Vacaciones.DESDE_FABRICA })
             val puntos = buildList {
                 add(desde to listOfNotNull(if (e.fechaIda.isNotBlank()) "sale el ${Fechas.diaYMes(e.fechaIda)}" else null,
@@ -96,7 +110,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
         }
 
         /* ---- cuánto sale: 🚗 la ida y 🏠 la vuelta por separado, cada una con sus pasos en orden ---- */
-        if (e.kmIda > 0) {
+        if (e.kmIda > 0 && (abierto == "cuanto" || !dibujo)) {
             val tramos = RutaPorTramo.tramos(v)
             val desdeC = Ruta.corto(e.desde.ifBlank { Vacaciones.DESDE_FABRICA }).substringBefore(',')
             val destC = Ruta.corto(e.destino).substringBefore(',')
@@ -107,11 +121,10 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 CajaTramo(t, if (t.vuelta) "VUELTA · $destC → $desdeC" else "IDA · $desdeC → $destC", (fecha ?: "") + km)
             }
             if (v.peajesDelCamino != null && !v.peajesDeLista && v.cambio <= 0 && e.peajesAuto)
-                Text("🚧 Tengo la lista de peajes, pero falta el cambio del peso chileno: tocá Cambio y actualizalo.", fontSize = 12.5.sp, color = k.rojo)
+                Text("🚧 Tengo la lista de peajes, pero falta el cambio del peso chileno: tocá Cambio y actualizalo.", modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(k.tarjeta).padding(12.dp), fontSize = 14.sp, color = k.rojo)
             if (tramos.isNotEmpty()) TotalRuta(tramos, v.planCarga != null)
-            e.avisoNafta?.let { Text(it, fontSize = 12.sp, color = k.suave) }
-            if (v.naftaPartida && v.planCarga == null) Text("💡 Poné cuántos litros entran en el tanque (en \"El auto y la nafta\") y te armo el plan: dónde llenar y cuánto cargar allá.",
-                fontSize = 12.5.sp, color = k.suave)
+            e.avisoNafta?.let { Suelto(it) }
+            if (v.naftaPartida && v.planCarga == null) Suelto("💡 Poné cuántos litros entran en el tanque (en \"El auto y la nafta\") y te armo el plan: dónde llenar y cuánto cargar allá.")
         }
 
         /* 🧳 la ruta sola no es lo que sale el viaje: el total, con dormir y comer */
@@ -155,7 +168,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
             Text("Si no lo cambiaste, es un estimado: unos US$ ${ViajeRuta.NOCHE_USD.toInt()} la noche.", fontSize = 12.5.sp, color = k.suave)
         }
 
-        if (e.kmIda > 0) {
+        if (e.kmIda > 0 && (abierto == "auto" || c == null)) {
             Desplegable("⛽ El auto y la nafta") {
                 CampoNumero(e.kml, { e.kml = it }, "¿Cuántos km hace con 1 litro?", "km/l")
                 CampoMonto(e.precioLitro, { e.precioLitro = it }, "Litro de súper en Argentina")
@@ -178,7 +191,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 }
                 Text("Parar a descansar cada", fontSize = 13.sp, color = k.suave)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(1.5 to "1½ h", 2.0 to "2 h", 2.5 to "2½ h", 3.0 to "3 h").forEach { (c, t) ->
+                    listOf(1.5 to "1:30 h", 2.0 to "2 h", 2.5 to "2:30 h", 3.0 to "3 h").forEach { (c, t) ->
                         Opcion("", t, null, e.cadaHoras == c, Modifier.weight(1f)) { e.cambiarDescanso(c) } }
                 }
                 e.descansos.forEach { p ->
@@ -199,7 +212,7 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                         if (iyv) true to lista.filter { it.vaDeVuelta }.reversed() else null)
                     tandas.forEach { (vuelta, ps) ->
                         Text(if (vuelta) "🏠 DE VUELTA · ${ps.size}" else "🚗 DE IDA · ${ps.size}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.sp, color = if (vuelta) androidx.compose.ui.graphics.Color(0xFF6A5ADF) else androidx.compose.ui.graphics.Color(0xFFE8487E),
+                            letterSpacing = 1.sp, color = if (vuelta) androidx.compose.ui.graphics.Color(0xFF0A7550) else androidx.compose.ui.graphics.Color(0xFFD8432F),
                             modifier = Modifier.padding(top = 6.dp))
                         if (ps.isEmpty()) Text("No hay peajes en este sentido.", fontSize = 13.sp, color = k.suave)
                         ps.forEach { p ->
@@ -236,8 +249,6 @@ fun PantallaRuta(e: EstadoViaje, v: Vacaciones, alVolver: () -> Unit) {
                 Text("Confirmá los requisitos en Migraciones antes de salir. Para tildarlos, usá 🧳 Lista para salir en el panel.", fontSize = 12.sp, color = k.suave)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        BotonFuerte("✓ Listo", alTocar = alVolver)
     }
 }
 
@@ -247,8 +258,8 @@ fun Desplegable(titulo: String, abiertoAlEmpezar: Boolean = false, contenido: @C
     val k = LocalColores.current
     var abierto by remember { mutableStateOf(abiertoAlEmpezar) }
     Caja {
-        Row(Modifier.fillMaxWidth().clickable { abierto = !abierto }, verticalAlignment = Alignment.CenterVertically) {
-            Text(titulo, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = k.texto)
+        Row(Modifier.fillMaxWidth().clickable { abierto = !abierto }.heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(titulo, Modifier.weight(1f), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = k.texto)
             Text(if (abierto) "▴" else "▾", fontSize = 16.sp, color = k.suave)
         }
         AnimatedVisibility(abierto) { Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = contenido) }
@@ -259,10 +270,10 @@ fun Desplegable(titulo: String, abiertoAlEmpezar: Boolean = false, contenido: @C
 @Composable
 private fun CajaTramo(t: RutaPorTramo.Tramo, titulo: String, sub: String) {
     val k = LocalColores.current
-    val forma = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-    val color = if (t.vuelta) Brush.linearGradient(listOf(Color(0xFF8A4BE0), Color(0xFF4B6BE0)))
-        else Brush.linearGradient(listOf(Color(0xFFFF7A45), Color(0xFFE8487E)))
-    Column(Modifier.fillMaxWidth().clip(forma).background(k.tarjeta).border(1.dp, k.linea, forma)) {
+    val forma = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+    val color = if (t.vuelta) Brush.linearGradient(listOf(MAR, HONDO))
+        else Brush.linearGradient(listOf(CORAL, Color(0xFFB3352F)))
+    Column(Modifier.fillMaxWidth().clip(forma).background(k.tarjeta)) {
         Row(Modifier.fillMaxWidth().background(color).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (t.vuelta) "🏠" else "🚗", fontSize = 26.sp)
             Spacer(Modifier.width(10.dp))

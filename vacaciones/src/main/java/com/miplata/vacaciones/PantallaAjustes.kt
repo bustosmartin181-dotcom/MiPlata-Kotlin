@@ -26,16 +26,17 @@ import kotlinx.coroutines.withContext
 
 /** El modo de pantalla elegido, guardado en el teléfono. */
 object Pantalla {
-    var modo by mutableStateOf(ModoPantalla.AUTO)
-    /** El inicio tiene cielo claro arriba y mar oscuro abajo: los íconos del teléfono se acomodan. */
-    var enElInicio by mutableStateOf(false)
+    var modo by mutableStateOf(ModoPantalla.CLARO)
+    /** La escena que se está viendo: los íconos del teléfono (hora, batería) se acomodan a su color. */
+    var escena by mutableStateOf(ESCENA_INICIO)
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
-    fun cargar(ctx: Context) { modo = runCatching { ModoPantalla.valueOf(prefs(ctx).getString("pantalla", null) ?: "AUTO") }.getOrDefault(ModoPantalla.AUTO) }
-    fun cambiar(ctx: Context, m: ModoPantalla) { modo = m; prefs(ctx).edit().putString("pantalla", m.name).apply() }
+    /* se guarda con otro nombre que antes: con el diseño nuevo todos arrancan en claro, como la maqueta */
+    fun cargar(ctx: Context) { modo = runCatching { ModoPantalla.valueOf(prefs(ctx).getString("hojas", null) ?: "CLARO") }.getOrDefault(ModoPantalla.CLARO) }
+    fun cambiar(ctx: Context, m: ModoPantalla) { modo = m; prefs(ctx).edit().putString("hojas", m.name).apply() }
 }
 
 @Composable
-fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, alIrAlViaje: () -> Unit = {}) {
+fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, alIrAlViaje: () -> Unit = {}, alDestino: () -> Unit = {}, alVolver: () -> Unit = {}) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -45,10 +46,19 @@ fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     var traer by remember { mutableStateOf(false) }
     val hayMiPlata = aguinaldo != null
 
-    Cabecera("Ajustes")
+    var abierta by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val v = remember(datos.crudo, datos.vuelta) { com.miplata.kotlin.nucleo.Vacaciones.desde(datos.crudo) }
+    /* un renglón que abre su parte abajo; se abre una por vez */
+    @Composable fun Parte(id: String, icono: String, titulo: String, detalle: String, contenido: @Composable () -> Unit) {
+        Caja(relleno = 12.dp) { Toque(icono, titulo, detalle, if (abierta == id) "▴" else "▾", linea = false) { abierta = if (abierta == id) "" else id } }
+        if (abierta == id) contenido()
+    }
+    Cabecera("Ajustes", null, alVolver)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         /* 🧪 primero de todo, para encontrarlo rápido */
-        SeccionSimulador(datos, avisar)
+        SobreSol { SeccionSimulador(datos, avisar) }
+        Caja(relleno = 12.dp) { Toque("📅", "Destino y fechas", if (v.destino.isBlank()) "todavía no elegiste" else com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(',') +
+            (if (v.fechaIda.isNotEmpty()) ", del ${com.miplata.kotlin.nucleo.Fechas.diaYMes(v.fechaIda)} al ${com.miplata.kotlin.nucleo.Fechas.diaYMes(v.fechaVuelta)}" else ""), linea = false, alTocar = alDestino) }
         Caja {
             Etiqueta("🎨 Pantalla")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -56,22 +66,20 @@ fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     Opcion(m.icono, m.nombre, null, Pantalla.modo == m, Modifier.weight(1f)) { Pantalla.cambiar(ctx, m) }
                 }
             }
-            Text("Auto cambia solo cuando el teléfono pasa a modo oscuro.", fontSize = 12.5.sp, color = k.suave)
+            Text("Auto cambia solo cuando el teléfono pasa a modo oscuro.", fontSize = 14.sp, color = k.suave)
         }
         /* 🧳 los viajes guardados, copiar, Gemini y borrar (antes estaban en el menú de Mi viaje) */
-        SeccionMisViajes(datos, avisar, alIrAlViaje)
+        Parte("viajes", "🧳", "Mis viajes", "cambiar, copiar o borrar") { SeccionMisViajes(datos, avisar, alIrAlViaje) }
         /* 👫 compartir el viaje con quien viaja con vos */
-        SeccionDeADos(datos, avisar)
-        Caja {
-            Etiqueta("🔗 Mi plata")
+        Parte("dos", "👫", "Viajar de a dos", if (datos.sincro?.activo == true) "compartido ${datos.sincro?.conQuienes.orEmpty()}".trim() else "que lo vea quien viaja con vos") { SeccionDeADos(datos, avisar) }
+        Parte("cosas", "🔗", "Mis cosas", if (hayMiPlata) "✓ lee tu aguinaldo" else "no la encontré") { Caja {
             Fila(if (hayMiPlata) "Conectada" else "No la encontré", if (hayMiPlata) "✓" else "!",
                 if (hayMiPlata) "lee tu aguinaldo: ${dinero(aguinaldo ?: 0.0)}" else "Actualizá Mi plata y abrí Mis vacaciones de nuevo",
                 colorMonto = if (hayMiPlata) k.bien else k.naranja)
             Fila("Traer de nuevo mis viajes", "›", "los de Mis cosas reemplazan a los de acá", linea = PuenteMiPlata.instalada(ctx)) { if (hayMiPlata) traer = true }
             if (PuenteMiPlata.instalada(ctx)) Fila("Abrir Mis cosas", "↗", linea = false) { PuenteMiPlata.abrir(ctx) }
-        }
-        Caja {
-            Etiqueta("✨ Inteligencia artificial")
+        } }
+        Parte("ia", "✨", "Inteligencia artificial", if (Gemini.clave(ctx).isNotBlank()) "clave guardada" else "falta la clave") { Caja {
             Fila("Clave de Gemini", "›", if (Gemini.clave(ctx).isNotBlank()) "guardada" else "falta: sin ella no leo capturas") { claves = !claves }
             Fila("Clave de Poe (respaldo)", "›", if (Poe.clave(ctx).isNotBlank()) "guardada" else "opcional", linea = claves) { claves = !claves }
             if (claves) {
@@ -81,9 +89,9 @@ fun PantallaAjustes(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     visualTransformation = PasswordVisualTransformation())
                 BotonFuerte("Guardar las claves") { Gemini.guardarClave(ctx, gemini); Poe.guardarClave(ctx, poe); claves = false; avisar("Claves guardadas") }
             }
-        }
+        } }
         Caja {
-            Etiqueta("ℹ️ Acerca de")
+            Etiqueta("La app")
             Fila("Mis vacaciones ${runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""}", "",
                 "se actualiza sola: al abrir, si hay una nueva te ofrece Actualizar", linea = false)
             BotonSuave("⬇️ Buscar actualización") { PedidoActualizacion.pedido++ }
@@ -110,9 +118,9 @@ private fun SeccionSimulador(datos: Datos, avisar: (String) -> Unit) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     Caja {
-        Etiqueta("🧪 Simulador de vacaciones")
-        Text("Probá cuánto saldría ir a cualquier lugar del mundo. No toca tu viaje ni tu plata.", fontSize = 14.sp, color = k.texto)
-        BotonFuerte("🌎 Abrir el simulador") {
+        Etiqueta("¿Y si vamos a otro lado?")
+        Text("Probá cuánto sale cualquier viaje. No toca tu viaje ni tu plata.", fontSize = 14.sp, color = k.texto)
+        BotonEscena("🌎 Abrir el simulador", TINTA, androidx.compose.ui.graphics.Color.White) {
             val v = com.miplata.kotlin.nucleo.Vacaciones.desde(datos.crudo)
             val tema = when (Pantalla.modo) { ModoPantalla.CLARO -> "claro"; ModoPantalla.OSCURO -> "oscuro"; ModoPantalla.AUTO -> "" }
             val link = com.miplata.kotlin.nucleo.SimuladorWeb.link(v, com.miplata.kotlin.ui.cotizacionesGuardadas(ctx), tema)
@@ -138,7 +146,7 @@ private fun SeccionMisViajes(datos: Datos, avisar: (String) -> Unit, alIrAlViaje
         if (t > 0) " · ${dinero(t)}" else ""
     fun ir(i: Int?) { datos.cambiarDeViaje(v, i); alIrAlViaje() }
     Caja {
-        Etiqueta("🧳 Mis viajes")
+        Etiqueta("Los viajes guardados")
         Fila("✓ " + nombre(v.destino, v.total), "", "abierto" + datosDelViaje(v, completo = false) + if (loVe(v)) " · 👫 lo ve $quienes" else "")
         otros.forEachIndexed { i, o ->
             Fila(nombre(o.destino, o.total), "›", (if (loVe(o)) "👫 lo ve $quienes" else "tocá para abrirlo") + datosDelViaje(o, completo = false),
