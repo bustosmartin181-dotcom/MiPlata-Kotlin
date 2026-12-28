@@ -49,10 +49,11 @@ class MainActivity : ComponentActivity() {
             val modo = Pantalla.modo
             val oscuro = when (modo) { ModoPantalla.CLARO -> false; ModoPantalla.OSCURO -> true; ModoPantalla.AUTO -> isSystemInDarkTheme() }
             /* los íconos de arriba (hora, batería) en blanco o en negro según el modo elegido */
-            LaunchedEffect(oscuro) {
+            LaunchedEffect(oscuro, Pantalla.enElInicio) {
                 val estilo = if (oscuro) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                enableEdgeToEdge(statusBarStyle = estilo, navigationBarStyle = estilo)
+                if (Pantalla.enElInicio) enableEdgeToEdge(SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+                else enableEdgeToEdge(statusBarStyle = estilo, navigationBarStyle = estilo)
             }
             TemaVacaciones(modo) { App(datos, compartido) }
         }

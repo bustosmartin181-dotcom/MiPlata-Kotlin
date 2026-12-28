@@ -2,9 +2,9 @@
    Primero intenta traer la versión nueva; si no hay internet, usa la guardada.
    El lector de la camarita (ocr/, ~7 MB) va en un cajón aparte que no se borra al cambiar de versión:
    se baja una sola vez y después se usa siempre el guardado. */
-const CACHE = "viaje-v3";
+const CACHE = "viaje-v4";
 const OCR = "viaje-ocr-v1";
-const ARCHIVOS = ["./", "./index.html", "./app.js", "./camara.js", "./icono.png", "./manifest.json"];
+const ARCHIVOS = ["./", "./index.html", "./app.js", "./camara.js", "./outfit.woff2", "./icono.png", "./manifest.json"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS.map((a) => new Request(a, { cache: "no-cache" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== OCR).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

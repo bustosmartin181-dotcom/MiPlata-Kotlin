@@ -88,7 +88,7 @@ fun PantallaGastos(e: EstadoViaje, v: Vacaciones, anotados: List<Anotado>, alAno
             }, grande = true, linea = false)
         }
 
-        if (plata != null && pg != null) CajaPorDia(plata, corta = false) else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = false)
+        if (plata?.plan != null) CajaAlcanza(plata.plan) else if (plata != null && pg != null) CajaPorDia(plata, corta = false) else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = false)
 
         /* ---- ✍️ lo que ya gastaron ---- */
         Caja {

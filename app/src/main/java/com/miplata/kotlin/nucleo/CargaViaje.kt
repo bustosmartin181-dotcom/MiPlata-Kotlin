@@ -26,6 +26,16 @@ data class CargaViaje(
     val tienen: Map<String, Double> = emptyMap(),
     /** No compran acá la moneda de allá: cambian dólares al cruzar. */
     val cambianAlla: Boolean = false,
+    /** 👛 Lo que tienen, contado: la cuenta se acomoda para que les quede justo eso. Se aplica una sola vez por [id]. */
+    val contaron: Map<String, Double> = emptyMap(),
+    /** Para no aplicar dos veces lo contado, aunque vuelvan a tocar el link. */
+    val id: String = "",
+    /** Cuánto dan allá por un dólar (0 = no se carga). */
+    val porDolar: Double = 0.0,
+    /** 💳 El primer tanque va con la tarjeta de Mariela. */
+    val tanqueMariela: Boolean = false,
+    /** 🧳 Lo que ya está listo de la Lista para salir (parte del texto). Lo que no está en la lista se suma, tildado. */
+    val hechos: List<String> = emptyList(),
 ) {
     fun esPara(v: Vacaciones) = v.destino.contains(lugar, true)
 
@@ -38,7 +48,17 @@ data class CargaViaje(
             if (a == null) v.rubros + nuevo else v.rubros.map { if (it === a) nuevo else it }
         }
         return v.copy(dias = dias, fechaIda = fechaIda.ifEmpty { v.fechaIda }, rubros = rubros,
-            alojPagado = v.alojPagado || (alojPagado && alojTotal > 0), alojDir = alojDir.ifEmpty { v.alojDir })
+            alojPagado = v.alojPagado || (alojPagado && alojTotal > 0), alojDir = alojDir.ifEmpty { v.alojDir }, tanqueMariela = v.tanqueMariela || tanqueMariela)
+    }
+
+    /** La lista con lo que ya está hecho tildado. Tildar dos veces no cambia nada. */
+    fun enLaLista(l: ListaSalir): ListaSalir = hechos.fold(l) { a, t ->
+        if (a.grupos.any { g -> g.items.any { t.lowercase() in it.t.lowercase() } })
+            a.copy(grupos = a.grupos.map { g -> g.copy(items = g.items.map { if (t.lowercase() in it.t.lowercase()) it.copy(hecho = true) else it }) })
+        else {
+            val i = a.grupos.indexOfFirst { it.n == "El auto" }.coerceAtLeast(0)
+            a.copy(grupos = a.grupos.mapIndexed { j, g -> if (i == j) g.copy(items = g.items + ItemLista(t, hecho = true)) else g })
+        }
     }
 
     enum class Compra { NUEVA, YA_ESTABA, CORREGIDA, NO_TOCADA }
@@ -80,7 +100,8 @@ data class CargaViaje(
         "aloj" to JsonPrimitive(alojTotal), "pag" to JsonPrimitive(alojPagado), "dir" to JsonPrimitive(alojDir), "f" to JsonPrimitive(fecha),
         "arr" to JsonPrimitive(arranque), "donde" to JsonPrimitive(donde), "falta" to JsonObject(falta.mapValues { JsonPrimitive(it.value) }),
         "prex" to JsonPrimitive(prex), "tienen" to JsonObject(tienen.mapValues { JsonPrimitive(it.value) }),
-        "alla" to JsonPrimitive(cambianAlla),
+        "alla" to JsonPrimitive(cambianAlla), "cont" to JsonObject(contaron.mapValues { JsonPrimitive(it.value) }), "id" to JsonPrimitive(id),
+        "pd" to JsonPrimitive(porDolar), "tm" to JsonPrimitive(tanqueMariela), "hechos" to JsonArray(hechos.map { JsonPrimitive(it) }),
     )).toString().toByteArray())
 
     companion object {
@@ -99,7 +120,9 @@ data class CargaViaje(
             CargaViaje(t("lugar"), f("ida"), n("noches").toInt().coerceIn(0, 60), n("usd"), n("ars"), n("aloj"),
                 (o["pag"] as? JsonPrimitive)?.booleanOrNull == true, t("dir").take(120), f("f"),
                 n("arr"), t("donde").take(30), montos("falta"), n("prex"), montos("tienen"),
-                (o["alla"] as? JsonPrimitive)?.booleanOrNull == true).takeIf { it.lugar.isNotBlank() }
+                (o["alla"] as? JsonPrimitive)?.booleanOrNull == true, montos("cont"), t("id").take(20), n("pd"),
+                (o["tm"] as? JsonPrimitive)?.booleanOrNull == true,
+                (o["hechos"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.take(60)?.ifEmpty { null } }.take(20)).takeIf { it.lugar.isNotBlank() }
         }.getOrNull()
     }
 }

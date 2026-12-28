@@ -20,8 +20,8 @@ class PaseosTest {
     @Test fun itinerarioOpcional() {
         val d = Paseos.itinerario("Viña del Mar, Chile", 5)
         assertEquals((1..6).toList(), d.map { it.dia })
-        assertEquals(listOf(0, 0, 42_700, 5_000, 23_000, 10_500), d.map { it.paraDos })
-        assertEquals(81_200, d.sumOf { it.paraDos })
+        assertEquals(listOf(0, 0, 42_700, 5_000, 21_000, 10_500), d.map { it.paraDos })
+        assertEquals(79_200, d.sumOf { it.paraDos })
         assertEquals(listOf("Mercado El Cardonal"), Paseos.siSobraTiempo("Viña del Mar, Chile", 5).map { it.nombre })
         assertEquals(3, Paseos.itinerario("Viña del Mar", 2).size)
         assertEquals("CLP 4.500", Paseos.para("Viña del Mar").first { it.nombre == "Museo Fonck" }.precio)

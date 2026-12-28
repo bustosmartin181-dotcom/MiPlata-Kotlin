@@ -27,6 +27,8 @@ import kotlinx.coroutines.withContext
 /** El modo de pantalla elegido, guardado en el teléfono. */
 object Pantalla {
     var modo by mutableStateOf(ModoPantalla.AUTO)
+    /** El inicio tiene cielo claro arriba y mar oscuro abajo: los íconos del teléfono se acomodan. */
+    var enElInicio by mutableStateOf(false)
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
     fun cargar(ctx: Context) { modo = runCatching { ModoPantalla.valueOf(prefs(ctx).getString("pantalla", null) ?: "AUTO") }.getOrDefault(ModoPantalla.AUTO) }
     fun cambiar(ctx: Context, m: ModoPantalla) { modo = m; prefs(ctx).edit().putString("pantalla", m.name).apply() }

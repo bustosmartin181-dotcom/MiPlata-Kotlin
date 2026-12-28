@@ -17,19 +17,23 @@ object Paseos {
     /** @param clp lo que sale por persona, en pesos chilenos (0 = gratis; -1 = depende de lo que pidan). @param extra lo que se paga una sola vez (el auto).
      *  @param busqueda lo que se le pide a Google Maps. @param llegar qué micro o tren tomar. @param punto null = la guía con GPS no lo busca. */
     data class Paseo(val icono: String, val nombre: String, val clp: Int, val horario: String, val detalle: String,
-                     val busqueda: String, val como: Como, val extra: Int = 0, val llegar: String = "", val punto: Punto? = null) {
+                     val busqueda: String, val como: Como, val extra: Int = 0, val llegar: String = "", val punto: Punto? = null,
+                     /** Lo que sale antes de las 19 (0 = lo mismo a toda hora). */
+                     val antesDeLas19: Int = 0) {
         val gratis: Boolean get() = clp == 0 && extra == 0
         val precio: String get() = if (gratis) "Gratis" else if (clp < 0) "A la carta" else "CLP " + miles(clp)
         val paraDos: Int get() = clp.coerceAtLeast(0) * 2 + extra
     }
 
     /** Un lugar del día y a qué hora. [salir] = a qué hora conviene arrancar para llegar (ahí avisa el teléfono). */
-    data class Turno(val paseo: Paseo, val hora: String, val salir: String = hora)
+    data class Turno(val paseo: Paseo, val hora: String, val salir: String = hora) {
+        val paraDos: Int get() = if (paseo.antesDeLas19 > 0 && minutos(hora) < 19 * 60) paseo.antesDeLas19 * 2 + paseo.extra else paseo.paraDos
+    }
 
     /** Un día sugerido. [dia] 1 = el que llegan. [aparte] = lo que se paga además de las entradas, para los dos, y [aparteDe] dice qué es. */
     data class Dia(val dia: Int, val titulo: String, val consejo: String, val turnos: List<Turno>, val aparte: Int = 0, val aparteDe: String = "") {
         val paseos: List<Paseo> get() = turnos.map { it.paseo }
-        val paraDos: Int get() = paseos.sumOf { it.paraDos } + aparte
+        val paraDos: Int get() = turnos.sumOf { it.paraDos } + aparte
     }
 
     /** "10:30" → minutos desde las 0. */
@@ -61,7 +65,7 @@ object Paseos {
             punto = en(-33.02313, -71.56974, 170, 120, "1-7 08:00-21:00")),
         Paseo("🏰", "Castillo Wulff", 0, "A cualquier hora", "Sobre las rocas, frente al mar: se mira gratis de afuera. No pudimos confirmar que hoy se pueda entrar.", "Castillo Wulff, Avenida Marina 37, Viña del Mar", Como.A_PIE,
             punto = en(-33.019235, -71.564862, 100, 20, "1-7 08:00-21:00")),
-        Paseo("🎡", "La Gran Rueda", 7000, "Lunes de 15 a 23, martes a jueves de 12 a 23, viernes de 12 a 24, sábado de 11 a 24, domingo de 11 a 23", "Antes de las 19 sale CLP 6.000. En Avenida Perú, frente al casino. Las entradas se sacan por tur.com o en los tótems de ahí: pregunten si toman efectivo.", "Avenida Perú 100, Viña del Mar", Como.A_PIE,
+        Paseo("🎡", "La Gran Rueda", 7000, "Lunes de 15 a 23, martes a jueves de 12 a 23, viernes de 12 a 24, sábado de 11 a 24, domingo de 11 a 23", "Antes de las 19 sale CLP 6.000. En Avenida Perú, frente al casino. Las entradas se sacan por tur.com o en los tótems de ahí: pregunten si toman efectivo.", "Avenida Perú 100, Viña del Mar", Como.A_PIE, antesDeLas19 = 6000,
             punto = en(-33.0180, -71.5615, 200, 40, "1-1 15:00-23:00, 2-4 12:00-23:00, 5-5 12:00-24:00, 6-6 11:00-24:00, 7-7 11:00-23:00")),
         Paseo("🌊", "Muelle Vergara", 0, "Mejor antes de las 18", "Lindo de día. Quienes trabajan ahí cuentan que de noche se pone inseguro.", "Muelle Vergara, Viña del Mar", Como.A_PIE,
             punto = en(-33.011293, -71.554629, 160, 30, "1-7 08:00-18:30")),

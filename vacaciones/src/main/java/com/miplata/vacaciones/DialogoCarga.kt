@@ -33,6 +33,10 @@ fun DialogoCarga(c: CargaViaje, v: Vacaciones, alCerrar: () -> Unit, alCargar: (
                     if (c.alojTotal > 0) "🏠 Alojamiento: ${montoMoneda(c.alojTotal, "USD")}" + (if (c.alojPagado) ", ya pagado" else "") else null,
                     if (c.alojDir.isNotBlank()) "📍 ${c.alojDir}" else null,
                     c.falta.filter { it.value > 0 }.takeIf { it.isNotEmpty() }?.let { f -> "🛒 Falta comprar: " + f.entries.joinToString(" y ") { montoMoneda(it.value, it.key) } },
+                    c.contaron.filter { it.value > 0 }.takeIf { it.isNotEmpty() }?.let { m -> "👛 Tienen " + m.entries.joinToString(" y ") { montoMoneda(it.value, it.key) } },
+                    if (c.porDolar > 0) "💱 Por dólar les dan ${montoMoneda(c.porDolar, v.moneda)}" else null,
+                    if (c.tanqueMariela) "💳 El primer tanque, con la tarjeta de Mariela" else null,
+                    if (c.hechos.isNotEmpty()) "✅ Ya está listo: ${c.hechos.joinToString(", ")}" else null,
                     if (c.prex > 0) "📱 En Prex: ${montoMoneda(c.prex, "USD")}" else null,
                 ).forEach { Text(it, fontSize = 15.sp, color = k.texto) }
                 Text((if (c.arranque > 0) "La cuenta de la plata empieza de nuevo con estos números; los gastos y las compras que anotaste quedan. " else "Lo demás queda como está. ") + "Si algo ya estaba cargado, no se repite.", fontSize = 12.5.sp, color = k.suave)

@@ -287,6 +287,14 @@ class Datos(ctx: Context) {
             val nueva = lista.filter { !it.esAlojamiento } + pago
             if (nueva != lista) guardarAnotados(v.destino, v.fechaIda, nueva)
         }
+        if (c.hechos.isNotEmpty()) c.enLaLista(lista(v.fuera, v.enAuto, v.moneda)).let { if (it != lista(v.fuera, v.enAuto, v.moneda)) guardarLista(it) }
+        /* 👛 lo contado va al final, con los pagos ya puestos, y una sola vez por link */
+        val yaContados = (crudo["cargas"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        if (c.contaron.isNotEmpty() && c.id.isNotEmpty() && c.id !in yaContados) {
+            val b2 = bolsillo(v.destino, v.fechaIda).copy(contado = true, prex = 0.0, falta = mapOf("USD" to 0.0, v.moneda to 0.0), cambianAlla = c.cambianAlla)
+            guardarBolsillo(v.destino, v.fechaIda, b2.copy(inicio = com.miplata.kotlin.nucleo.LoQueQueda.inicioPara(c.contaron, anotados(v.destino, v.fechaIda).salioDe(b2), b2.cambios)))
+            cambiar { JsonObject(it + ("cargas" to JsonArray((yaContados + c.id).map { x -> JsonPrimitive(x) }))) }
+        }
         vuelta++
         return if (c.dolares > 0 && compra == com.miplata.kotlin.nucleo.CargaViaje.Compra.NO_TOCADA)
             "✓ Cargado. Ya tenías otros dólares cargados: esos no los toqué" else "✓ Listo, ya está todo cargado"

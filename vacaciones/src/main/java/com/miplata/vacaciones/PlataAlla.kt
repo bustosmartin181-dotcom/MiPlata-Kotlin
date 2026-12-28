@@ -54,16 +54,26 @@ class LaPlata(val pg: ParaGastar.Resultado?, val faltan: List<PlataDelViaje.Comp
               /** No compran acá la moneda de allá: cambian dólares al cruzar. */
               val cambianAlla: Boolean = false,
               /** 🛣️ Los últimos días: lo que hay que guardar para volver (null = no toca). */
-              val volver: ParaVolver.Aviso? = null)
+              val volver: ParaVolver.Aviso? = null,
+              /** 🏔️ La plata día por día (null = no es un viaje a Chile con fecha). */
+              val plan: com.miplata.kotlin.nucleo.DiaPorDia.Plan? = null)
 
-fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: List<Anotado>, hoy: String, volverListo: Boolean = false): LaPlata {
+fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: List<Anotado>, hoy: String, volverListo: Boolean = false,
+            base: com.miplata.kotlin.nucleo.DiaPorDia.Base? = null): LaPlata {
     val tienen = quedaPorMoneda(b, anotados); val hechas = anotados.map { it.parada }.toSet()
     val pg = paraGastar(ctx, v, b, anotados, hoy)
     val precioDolar = LoQueQueda.precioDeCompra("USD", b.cambios, 0.0).takeIf { it > 0 } ?: dolarBanco(ctx, v)
     val faltan = pg?.let { PlataDelViaje.faltaComprar(v, it, b.falta, precioDolar, cuentasEfectivo(ctx, v.moneda).pesosAca, hoy, b.cambianAlla) }.orEmpty()
     return LaPlata(pg, faltan, PlataDelViaje.pesos(v, tienen, faltan, hechas), b.donde, v.fechaIda.isEmpty() || hoy < v.fechaIda,
         PlataDelViaje.enPrex(b.prex ?: 0.0.takeIf { v.moneda != "CLP" }, pg?.dolares ?: 0.0), b.cambianAlla && (pg?.local ?: 0.0) <= 0,
-        ParaVolver.calcular(v, hechas, hoy, volverListo))
+        ParaVolver.calcular(v, hechas, hoy, volverListo),
+        if (base != null && pg != null) com.miplata.kotlin.nucleo.DiaPorDia.calcular(base, pg, EnElCamino.paradas(v), anotados.paraElPlan(), hoy) else null)
+}
+
+/** Los gastos para la cuenta día por día. Lo que pagó Mariela con su tarjeta (o "no hizo falta") cumple la parada sin sacar plata. */
+fun List<Anotado>.paraElPlan(): List<com.miplata.kotlin.nucleo.DiaPorDia.Gasto> = map {
+    if (it.mariela || it.monto <= 0) com.miplata.kotlin.nucleo.DiaPorDia.Gasto(0.0, it.moneda, "", it.parada)
+    else com.miplata.kotlin.nucleo.DiaPorDia.Gasto(it.monto, it.moneda, it.fecha, it.parada)
 }
 
 /** 🇦🇷 Un monto de allá de "Para gastar" en pesos argentinos: sale de los dólares, así que va al dólar oficial y al cambio de esa cuenta. */
@@ -125,8 +135,7 @@ private fun nombreDe(moneda: String) = if (moneda == "USD") "Dólares" else if (
 private fun paraQueSirve(moneda: String, alla: String, donde: String): Ayuda {
     val lugar = pais(alla); val deAlla = nombreDe(alla).lowercase()
     return when (moneda) {
-        "USD" -> Ayuda("🇺🇸 ¿Para qué sirven los dólares?", "Son la plata para gastar en $lugar." +
-            (if (alla == "CLP") "\n\n📱 Una parte va en Prex, para pagar con el celu." else "") + "\n\n💵 Otra va en billetes, para cambiar allá.")
+        "USD" -> Ayuda("🇺🇸 ¿Para qué sirven los dólares?", "Son la plata para gastar en $lugar.\n\n💵 Van en billetes y se cambian allá.")
         "ARS" -> Ayuda("🇦🇷 ¿Para qué sirven los argentinos?", "⛽ Para la nafta y el peaje de este lado.\n\n🇺🇸 Para comprar dólares. Con los dólares, allá sacan los $deAlla.\n\n🔒 El resto queda de respaldo" +
             (if (donde.isNotEmpty()) " en $donde" else "") + ".\n\nEn $lugar no sirven.")
         else -> Ayuda("${Divisas.moneda(alla).bandera} ¿Para qué sirven los $deAlla?", "🛣️ Para los peajes de ida, que se pagan en efectivo.\n\n💵 Conviene sacarlos cambiando dólares.\n\n🛒 Con pesos argentinos salen más caros: si comprás, que sean esos pocos.")
@@ -278,32 +287,6 @@ private fun FaltaComprar(plata: LaPlata, alCambiarAlla: (Boolean) -> Unit, alCor
         Text("Los ${nombreDe(alla).lowercase()} los sacás cambiando dólares al cruzar.", Modifier.weight(1f), fontSize = 13.5.sp, lineHeight = 18.sp, color = k.suave)
         Text("Volver", Modifier.clip(RoundedCornerShape(10.dp)).clickable { alCambiarAlla(false) }.padding(10.dp), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
     }
-}
-
-/** 🧳 Cómo lo llevan: qué va en Prex y qué en la mano. Se toca el de Prex y lo de la mano sale solo.
-    Los montos salen antes de viajar; allá queda dónde sirve cada una. */
-@Composable
-fun CajaComoLlevarla(plata: LaPlata, alPrex: (Double) -> Unit) {
-    val p = plata.pg ?: return
-    if (plata.prex <= 0 && p.moneda != "CLP") return   // dónde sirve cada una lo averiguamos para Chile
-    val ll = PlataDelViaje.comoLlevarla(p, plata.prex)
-    val k = LocalColores.current
-    var tocado by remember { mutableStateOf(false) }
-    val antes = plata.antesDeSalir && p.dolares > 0
-    Caja(relleno = 16.dp) {
-        Text(if (antes) "🧳 CÓMO LO LLEVÁS" else "🧳 CON QUÉ PAGAR", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
-        if (antes) {
-            Corregible("📱 En Prex", dolaresTxt(ll.prex), enAr(ll.prex, "USD"), "súper, restaurantes y negocios", null, true) { tocado = true }
-            Fila("💵 En mano", dolaresTxt(ll.billetesUsd), "para cambiar allá", montoAbajo = enAr(ll.billetesUsd, "USD"), grande = true)
-            if (ll.billetesAlla > 0) Fila("💵 En mano", montoMoneda(ll.billetesAlla, p.moneda), "peajes, ferias y propinas", montoAbajo = enAr(ll.billetesAlla, p.moneda), grande = true)
-        } else {
-            Fila("💵 En mano", "", "peajes, ferias y propinas")
-            Fila("📱 Con Prex", "", "súper, restaurantes y negocios")
-        }
-        Fila("❓ Preguntá antes", "", "bencina, tren y museos: puede que no tomen Prex", linea = false)
-    }
-    if (tocado) DialogoNumero("📱 ¿Cuántos dólares van en Prex?", "Dólares", "USD", ll.prex, "El resto de los ${dolaresTxt(p.dolares)} queda en mano.",
-        alGuardar = { alPrex(it.coerceAtMost(p.dolares)); tocado = false }) { tocado = false }
 }
 
 /** 🇦🇷 Los pesos argentinos, partidos en para qué son. Va plegado. */

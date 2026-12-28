@@ -114,11 +114,32 @@ small.arg,.gastar small.arg,.gastar2 small.arg,.pdet small.arg{display:block;fon
 .disp{background:linear-gradient(135deg,#12a36626,#12a3660d);border:1px solid #12a36655;border-radius:16px;padding:12px;margin-top:10px}.disp[data-sec]{cursor:pointer}.disp small{display:block;font-size:13.5px;font-weight:800}.disp b{display:block;font-size:28px;font-weight:900;line-height:1.2}.disp em{display:block;font-style:normal;font-size:13px;color:var(--suave);line-height:1.4}.disp em.rojo{color:#d6336c}
 .hpago{margin:2px 0 12px}.hpago small{display:block;font-size:13px;color:var(--suave);font-weight:700;margin-bottom:6px}.pago{display:flex;gap:8px}.pago button{flex:1;border:2px solid transparent;background:var(--campo);color:var(--texto);border-radius:14px;padding:11px 6px;font-weight:800;font-size:14px;font-family:inherit}.pago button.on{border-color:var(--rosa)}
 #hvl{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px}#hvl[hidden]{display:none}#hvl input{margin:0;width:auto;flex:1}
+@font-face{font-family:Outfit;src:url(outfit.woff2) format("woff2");font-weight:100 900;font-display:swap}
+body.nuevo{background:#0a4a5a}body.nuevo #app{padding:0 0 calc(104px + env(safe-area-inset-bottom));max-width:480px}
+.ini,.vent{color:#13283a;font:16px/1.4 Outfit,Roboto,system-ui,sans-serif}.ini button,.dock a,.vent button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left;text-decoration:none}
+.cielo{background:linear-gradient(#ffb469,#ffd99b 55%,#ffeccb);padding:calc(14px + env(safe-area-inset-top)) 18px 0;overflow:hidden}.top{display:flex;justify-content:space-between;gap:10px;font-weight:600}
+.ini h1{font-size:43px;line-height:1.02;font-weight:800;margin:14px 0 8px;letter-spacing:-.02em;max-width:8.6em}
+.vuelve{display:inline-flex;align-items:center;gap:8px;min-height:48px;font-size:18px!important}.vuelve b{background:#13283a;color:#ffcf5c;border-radius:99px;padding:4px 13px;font-weight:800;white-space:nowrap}.vuelve u{text-underline-offset:4px;font-size:15px}
+.cord{display:block;width:calc(100% + 36px);margin:0 -18px}.cord text{font:800 13.5px Outfit,Roboto,sans-serif;fill:#13283a}.cord .on{font-size:19px}.cord g{cursor:pointer}
+.dias{display:flex;padding:0 6px}.ini .dias button{flex:1;min-width:0;min-height:56px;text-align:center;color:#cfe9ee;font-weight:600;font-size:14.5px;line-height:1.15;border-radius:16px}.dias b{display:block;font-size:19px;font-weight:800}.ini .dias button[aria-pressed=true]{background:#ffcf5c;color:#13283a}
+.dia{background:#fffaf0;border-radius:28px;margin:10px 12px 0;padding:18px}.dia h2{font-size:25px;line-height:1.1;margin:0 0 10px;font-weight:800}
+.g{display:flex;width:100%;align-items:center;gap:12px;min-height:56px;border-top:1.5px dashed #dccfb4!important;padding:8px 0}.g i{font-style:normal;font-size:25px}.g span{flex:1;font-weight:600;line-height:1.2}.g b{white-space:nowrap;font-weight:800}.g .lib{color:#0a7550}
+.noche{background:#13283a;color:#fff;border-radius:20px;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;font-weight:600}.noche b{font-size:30px;color:#ffcf5c;font-weight:800;line-height:1;white-space:nowrap}
+.sec{color:#fff;padding:22px 0 0}.sec h2{margin:0 18px 2px;font-size:23px;font-weight:800;line-height:1.2}.sec p{margin:0 18px 8px;color:#cfe9ee}.hueco{padding:12px 12px 0}.hueco .cartel{margin:0}.ini .pie,.ini .pie a{color:#cfe9ee}
+.sellos{display:flex;gap:12px;overflow-x:auto;padding:8px 18px 12px;scrollbar-width:none}.ini .sello{flex:none;width:118px;height:118px;border-radius:50%;border:4px double currentColor;display:grid;place-content:center;text-align:center;font-weight:800;font-size:14px;line-height:1.1;transform:rotate(-7deg);color:#8df0c6}.ini .sello:nth-child(even){transform:rotate(5deg)}.sello i{font-style:normal;font-size:26px}.sello small{font-weight:600;font-size:13px;margin-top:3px}.ini .sello.c{color:#ffcf5c}
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(456px,calc(100% - 24px));background:#fffaf0;border-radius:26px;display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr 1fr;align-items:center;padding:7px;box-shadow:0 10px 30px #0007;z-index:3}.ini .dock>*{display:block;text-align:center;font-size:13px;font-weight:600;min-height:56px;line-height:1.15;padding-top:5px}.dock i{display:block;font-style:normal;font-size:22px}.ini .dock .mas2{background:#d8432f;color:#fff;border-radius:20px;font-size:16px;font-weight:800;min-height:60px;padding:0}
+.fondo.medio{align-items:center;background:#04222bcc;padding:16px}.vent{background:#fffaf0;border-radius:28px;padding:20px;width:min(376px,100%);max-height:86vh;overflow:auto;animation:salta .24s cubic-bezier(.2,1.3,.5,1)}@keyframes salta{from{transform:scale(.8);opacity:0}}@media(prefers-reduced-motion:reduce){.vent{animation:none}}
+.vent h3{font-size:24px;line-height:1.1;margin:0 0 6px;font-weight:800}.vent p{margin:0 0 8px;color:#51636e}.f{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1.5px dashed #dccfb4;font-weight:600}.f small{display:block;color:#51636e;font-weight:400;font-size:14px}.f b{white-space:nowrap;font-weight:800}.f.t{font-size:20px;font-weight:800}.f.ok b{color:#0a7550}.f.mal b{color:#d8432f}
+.op{display:flex;gap:8px;margin:8px 0 10px}.vent .op button{flex:1;min-height:54px;text-align:center;border-radius:16px;background:#f0e4ca;font-weight:800;line-height:1.15}.op small{display:block;font-weight:600;font-size:13px}.vent .op [aria-pressed=true]{background:#13283a;color:#ffcf5c}
+.men{display:grid;grid-template-columns:1fr 1fr;gap:8px}.vent .men button,.vent .tipo{background:#f0e4ca;color:#13283a;border-radius:16px;padding:12px;font-weight:600;line-height:1.2}.men i{display:block;font-style:normal;font-size:24px}.vent .tipo{text-align:center;padding:12px 4px;font-size:14px}
+.vent .ok,.vent .ok2{width:100%;min-height:52px;border-radius:18px;background:#13283a;color:#fff;text-align:center;font-weight:800;margin-top:10px}.vent .ok2{background:#f0e4ca;color:#13283a;margin-top:12px}
+.cartel.ver{position:static;font-size:13.5px;font-weight:400}.hueco .volver{margin:0;border-radius:28px;background:#fff1cf;border:0;color:#13283a}.hueco .volver small.arg{color:#51636e}.ini .volver button{background:#13283a;color:#fff;border-radius:16px;padding:14px 18px;font-weight:800}
+.ini button:focus-visible,.vent button:focus-visible{outline:3px solid #ffcf5c;outline-offset:2px}
 </style>
 </head>
 <body>
 <div id="app"><div class="vacio">Abriendo el viaje…</div></div>
 <div id="aviso"></div>
-<script type="module" src="app.js?v=417"></script>
+<script type="module" src="app.js?v=418"></script>
 </body>
 </html>
