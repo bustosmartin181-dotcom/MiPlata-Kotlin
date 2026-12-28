@@ -65,7 +65,7 @@ private val ESPUMA = Color(0xFFCFE9EE)
 private val RAYA = Color(0xFFDCCFB4)
 
 private sealed interface Ventana {
-    data class DeCosa(val cosa: DiaPorDia.Cosa) : Ventana
+    data class DeCosa(val fecha: String, val tipo: String) : Ventana
     data class DeReal(val dia: DiaPorDia.Dia) : Ventana
     data class DeSello(val sello: DiaPorDia.Sello) : Ventana
     data object Sobra : Ventana
@@ -77,7 +77,7 @@ private fun usd(n: Long) = "US$\u00A0$n"
 @Composable
 fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: List<DiaPorDia.Sello>, hechas: Set<String>, hoy: String,
                    ir: (Parte) -> Unit, alAnotar: () -> Unit, alCambio: () -> Unit, alAjustes: () -> Unit, alVolverAlojamiento: () -> Unit,
-                   alVolverListo: (Boolean) -> Unit, arriba: @Composable () -> Unit = {}) {
+                   alVolverListo: (Boolean) -> Unit, sacados: Set<String> = emptySet(), alSacar: (Set<String>) -> Unit = {}, arriba: @Composable () -> Unit = {}) {
     val deHoy = plan.dias.indexOfFirst { it.cuando == DiaPorDia.Cuando.HOY }
     val termino = plan.dias.all { it.cuando == DiaPorDia.Cuando.PASO }
     var elegido by rememberSaveable(hoy, v.fechaIda) { mutableIntStateOf(if (termino) plan.dias.lastIndex else deHoy.coerceAtLeast(0)) }
@@ -100,9 +100,9 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                         }
                         Text(titular(plan, deHoy >= 0, termino), Modifier.padding(top = 6.dp, bottom = 6.dp).widthIn(max = 350.dp), fontSize = 43.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp)
                         if (plan.alcanza) Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { ventana = Ventana.Sobra }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (termino) "Volvieron con" else "Vuelven con", fontSize = 18.sp)
+                            Text(if (termino) "Volvieron con" else "🛟 Para imprevistos", fontSize = 18.sp)
                             Text(usd(plan.enDolares(plan.sobra)), Modifier.padding(horizontal = 8.dp).clip(CircleShape).background(TINTA).padding(horizontal = 13.dp, vertical = 5.dp), color = SOL, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                            if (!termino) Text("¿y si baja?", fontSize = 15.sp, textDecoration = TextDecoration.Underline)
+                            if (!termino) Text("ver", fontSize = 15.sp, textDecoration = TextDecoration.Underline)
                         }
                     }
                     Cordillera(saldos, i) { elegido = it }
@@ -122,7 +122,11 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                     Text(d.titulo, Modifier.padding(bottom = 8.dp), fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
                     if (d.cuando != DiaPorDia.Cuando.FALTA && (d.real > 0 || d.cuando == DiaPorDia.Cuando.PASO))
                         Renglon("🧾", if (d.cuando == DiaPorDia.Cuando.HOY) "Ya anotaron hoy" else "Lo que anotaron ese día", if (d.real > 0) m(d.real) else "Nada") { ventana = Ventana.DeReal(d) }
-                    if (d.cuando != DiaPorDia.Cuando.PASO) d.cosas.forEach { c -> Renglon(c.icono, c.nombre, if (c.monto > 0) m(c.monto) else "Gratis") { ventana = Ventana.DeCosa(c) } }
+                    if (d.cuando != DiaPorDia.Cuando.PASO) d.cosas.forEach { c -> 
+                        val saca = c.lineas.any { DiaPorDia.sePuedeSacar(c, it) }
+                        Renglon(c.icono, c.nombre, if (c.monto > 0) m(c.monto) else if (c.sacadas.isEmpty()) "Gratis" else "Nada",
+                            when { c.sacadas.size == 1 -> "sacaron: ${c.sacadas[0].nombre.lowercase()}"; c.sacadas.isNotEmpty() -> "sacaron ${c.sacadas.size} cosas"; c.tipo == "com" && saca -> "tocá para sacar algo"; else -> "" }) { ventana = Ventana.DeCosa(d.fecha, c.tipo) }
+                    }
                     Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TINTA).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (i == plan.dias.lastIndex) (if (d.queda >= 0) "Llegan a casa con" else "Les faltan") else if (d.queda >= 0) "Esa noche les quedan" else "Ese día ya les faltan",
                             Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -148,13 +152,14 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
         }
         when (val w = ventana) {
             null -> {}
-            is Ventana.DeCosa -> VentanaCosa(w.cosa, ::m) { ventana = null }
+            is Ventana.DeCosa -> plan.dias.firstOrNull { it.fecha == w.fecha }?.cosas?.firstOrNull { it.tipo == w.tipo }?.let { c ->
+                VentanaCosa(c, w.fecha, plan, sacados, alSacar, ::m) { ventana = null } }
             is Ventana.DeReal -> Ventanita("Lo que anotaron ese día", null, { ventana = null }, "Ver los gastos" to { ventana = null; ir(Parte.GASTOS) }) {
                 Linea("Gastaron", m(w.dia.real)); Linea("El plan era", m(w.dia.plan))
                 val de = w.dia.plan - w.dia.real
                 Linea(if (de >= 0) "Gastaron menos" else "Se pasaron", m(Math.abs(de)), grande = true, color = if (de >= 0) VERDE else CORAL)
             }
-            Ventana.Sobra -> VentanaSobra(plan, ::m) { ventana = null }
+            Ventana.Sobra -> VentanaSobra(plan, sacados, alSacar, ::m) { ventana = null }
             is Ventana.DeSello -> VentanaSello(w.sello, v, plata, hechas, { ventana = null }) { ventana = null; ir(it) }
             Ventana.Mas -> Ventanita("Todo lo demás", null, { ventana = null }) {
                 val paseos = com.miplata.kotlin.nucleo.Paseos.para(v.destino).isNotEmpty()
@@ -232,11 +237,15 @@ private fun Cordillera(saldos: List<Long>, elegido: Int, alElegir: (Int) -> Unit
 }
 
 @Composable
-private fun Renglon(icono: String, nombre: String, monto: String, alTocar: () -> Unit) {
+private fun Renglon(icono: String, nombre: String, monto: String, sub: String = "", alTocar: () -> Unit) {
     Rayita()
     Row(Modifier.fillMaxWidth().clickable(onClick = alTocar).heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(icono, fontSize = 25.sp); Spacer(Modifier.width(12.dp))
-        Text(nombre, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, lineHeight = 19.sp)
+        Column(Modifier.weight(1f)) {
+            Text(nombre, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp)
+            if (sub.isNotEmpty()) Text(sub, color = GRIS, fontSize = 14.sp, lineHeight = 17.sp)
+        }
+        Spacer(Modifier.width(8.dp))
         Text(monto, fontWeight = FontWeight.ExtraBold, color = if (monto == "Gratis") VERDE else TINTA, maxLines = 1)
     }
 }
@@ -300,21 +309,82 @@ private fun Linea(nombre: String, monto: String, sub: String = "", grande: Boole
     }
 }
 
+/** 🛟 A dónde va lo que sacan con la ✕: a imprevistos (de fábrica) o repartido en los días. */
 @Composable
-private fun VentanaCosa(c: DiaPorDia.Cosa, m: (Double) -> String, alCerrar: () -> Unit) {
+private fun AdondeVa(sacados: Set<String>, alSacar: (Set<String>) -> Unit) {
+    if (sacados.none { it != DiaPorDia.REPARTIR }) return
+    val reparte = DiaPorDia.REPARTIR in sacados
+    Text("Lo que sacan con la ✕ va:", Modifier.padding(top = 12.dp, bottom = 6.dp), color = GRIS)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Opcion("🛟 A imprevistos", !reparte) { alSacar(sacados - DiaPorDia.REPARTIR) }
+        Opcion("✨ A cada día", reparte) { alSacar(sacados + DiaPorDia.REPARTIR) }
+    }
+}
+
+@Composable
+private fun RowScope.Opcion(texto: String, on: Boolean, tocar: () -> Unit) =
+    Text(texto, Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) TINTA else ARENA).clickable(onClick = tocar).heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 6.dp, vertical = 8.dp),
+        color = if (on) SOL else TINTA, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+
+/** Lo de ese día, con una ✕ en cada producto o paseo para sacar lo que no van a gastar. */
+@Composable
+private fun VentanaCosa(c: DiaPorDia.Cosa, fecha: String, plan: DiaPorDia.Plan, sacados: Set<String>, alSacar: (Set<String>) -> Unit, m: (Double) -> String, alCerrar: () -> Unit) {
     val suma = c.lineas.sumOf { it.monto.coerceAtLeast(0.0) }
-    Ventanita(c.nombre, when (c.tipo) { "com" -> "Un día, para los dos."; "ida" -> "En efectivo. Van con margen, por si toca el horario más caro."; "vue" -> "No se toca hasta ese día."; "pas" -> "Para los dos."; else -> null }, alCerrar) {
-        c.lineas.forEach { l -> Linea("${l.icono} ${l.nombre}", if (l.monto > 0) m(l.monto) else if (l.monto < 0) "Comida" else "Gratis", l.sub) }
+    var abierta by remember { mutableStateOf<String?>(null) }
+    val dia = "${Fechas.nombreDia(Fechas.dia(fecha)).lowercase()} ${fecha.takeLast(2).toInt()}"
+    Ventanita(c.nombre, when (c.tipo) { "com" -> "El $dia, para los dos. Tocá la ✕ en lo que llevan de casa o no van a gastar."; "ida" -> "En efectivo. Van con margen, por si toca el horario más caro."; "vue" -> "No se toca hasta ese día."
+        "pas" -> if (c.lineas.any { DiaPorDia.sePuedeSacar(c, it) }) "Para los dos. Tocá la ✕ en lo que no van a hacer." else "Para los dos."; "ext" -> "De lo que sacaron con la ✕."; else -> null }, alCerrar) {
+        var grupo = ""
+        c.lineas.forEach { l ->
+            if (l.grupo != grupo) { grupo = l.grupo; Text(grupo, Modifier.padding(top = 12.dp, bottom = 4.dp), color = CORAL, fontWeight = FontWeight.ExtraBold) }
+            if (!DiaPorDia.sePuedeSacar(c, l)) Linea("${l.icono} ${l.nombre}", if (l.monto > 0) m(l.monto) else if (l.monto < 0) "Comida" else "Gratis", l.sub)
+            else {
+                Rayita()
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                        Text("${l.icono} ${l.nombre}", fontWeight = FontWeight.SemiBold, lineHeight = 19.sp)
+                        if (l.sub.isNotEmpty()) Text(l.sub, color = GRIS, fontSize = 14.sp, lineHeight = 17.sp)
+                    }
+                    Text(m(l.monto), Modifier.padding(start = 8.dp), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable { if (c.tipo == "com") abierta = if (abierta == l.nombre) null else l.nombre else alSacar(sacados + DiaPorDia.clave(fecha, c, l)) }
+                        .semantics { contentDescription = "Sacar ${l.nombre}" }, contentAlignment = Alignment.Center) { Text("✕", color = CORAL, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) }
+                }
+                if (abierta == l.nombre) Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Opcion("Solo el $dia", false) { abierta = null; alSacar(sacados + DiaPorDia.clave(fecha, c, l)) }
+                    Opcion("Todos los días", true) { abierta = null; alSacar(sacados + DiaPorDia.clave(DiaPorDia.TODOS, c, l)) }
+                }
+            }
+        }
         if (c.monto > 0) Linea(if (c.tipo == "pas" || Math.abs(suma - c.monto) < 1) "Total" else "Separamos", m(c.monto), if (Math.abs(suma - c.monto) < 1) "" else "redondeado para arriba", grande = true)
+        if (c.sacadas.isNotEmpty()) {
+            Text("Lo que sacaron", Modifier.padding(top = 12.dp, bottom = 4.dp), color = VERDE, fontWeight = FontWeight.ExtraBold)
+            c.sacadas.forEach { l ->
+                val todos = DiaPorDia.clave(DiaPorDia.TODOS, c, l)
+                Rayita()
+                Row(Modifier.fillMaxWidth().clickable { alSacar(sacados - todos - DiaPorDia.clave(fecha, c, l)) }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                        Text("${l.icono} ${l.nombre}", color = GRIS, textDecoration = TextDecoration.LineThrough, lineHeight = 19.sp)
+                        Text(m(l.monto) + if (todos in sacados) ", todos los días" else ", solo este día", color = GRIS, fontSize = 14.sp, lineHeight = 17.sp)
+                    }
+                    Text("↩ Volver a poner", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            AdondeVa(sacados, alSacar)
+            if (DiaPorDia.REPARTIR !in sacados && plan.alcanza) Linea("🛟 Para imprevistos", usd(plan.enDolares(plan.sobra)), grande = true)
+        }
     }
 }
 
 /** ¿Y si por el dólar les dan menos? Se toca un precio y se ve cuánto sobra. */
 @Composable
-private fun VentanaSobra(p: DiaPorDia.Plan, m: (Double) -> String, alCerrar: () -> Unit) {
+private fun VentanaSobra(p: DiaPorDia.Plan, sacados: Set<String>, alSacar: (Set<String>) -> Unit, m: (Double) -> String, alCerrar: () -> Unit) {
     val otros = DiaPorDia.cambiosParaProbar(p.porDolar)
     var r by remember { mutableDoubleStateOf(p.porDolar) }
-    Ventanita("¿Y si pagan menos por el dólar?", "Tocá un precio.", alCerrar) {
+    Ventanita("Para imprevistos", "Es lo que sobra después de pagar todo. Si no pasa nada, vuelven con esta plata.", alCerrar) {
+        if (p.ahorro > 0) { Linea("Sobra del viaje", m(p.sobra - p.ahorro)); Linea("Lo que sacaron", "+ " + m(p.ahorro)) }
+        Linea("Tienen", usd(p.enDolares(p.sobra)), m(p.sobra), grande = true)
+        AdondeVa(sacados, alSacar)
+        Text("¿Y si pagan menos por el dólar?", Modifier.padding(top = 14.dp, bottom = 8.dp), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
         Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             otros.forEachIndexed { i, x ->
                 val on = x == r
@@ -363,6 +433,6 @@ fun CajaAlcanza(p: DiaPorDia.Plan) {
     Caja(relleno = 16.dp) {
         Text(if (p.alcanza) "🏔️ Alcanza para todo" else "🏔️ Faltan ${usd(-p.enDolares(p.sobra))}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = if (p.alcanza) k.texto else k.rojo)
         Fila("Gastan en todo el viaje", montoMoneda(p.gastan, p.moneda), "peajes, comida, micro, paseos y la vuelta", linea = p.alcanza)
-        if (p.alcanza) Fila("Vuelven con", usd(p.enDolares(p.sobra)), grande = true, linea = false)
+        if (p.alcanza) Fila("🛟 Para imprevistos", usd(p.enDolares(p.sobra)), "si no pasa nada, vuelven con esto", grande = true, linea = false)
     }
 }

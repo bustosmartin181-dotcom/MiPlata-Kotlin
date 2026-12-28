@@ -10,8 +10,8 @@ import {
   collection, doc, onSnapshot, setDoc, deleteDoc, serverTimestamp,
 } from "firebase/firestore";
 import { leerMapa, aconsejar, ubicar, litrosAca, titulo, dibujar } from "./nafta.js";
-import { calcular, paraElPlan, sellos, cambiosParaProbar } from "./dias.js";
-import { inicio, elegidoAlAbrir, linea, ventanaCosa, usd } from "./inicio.js";
+import { REPARTIR, calcular, paraElPlan, sellos, cambiosParaProbar } from "./dias.js";
+import { adondeVa, inicio, elegidoAlAbrir, linea, ventanaCosa, usd } from "./inicio.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyBoeZQ1niyZxlgQx3O4Kj_aNwQLEp_1QC8",
@@ -34,7 +34,7 @@ let pestana = localStorage.getItem("pestana2") || "gastos";
 let enInicio = !history.state?.vista;
 if (!enInicio) pestana = history.state.vista;
 let diaElegido = null;
-const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, volver: null, resumen: null, mapa: null, tanque: null, pos: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
+const E = { lista: new Map(), gastos: new Map(), viaje: null, cambio: null, volver: null, sacados: null, resumen: null, mapa: null, tanque: null, pos: null, gente: [], pend: { lista: new Set(), gastos: new Set() }, sinSenal: !navigator.onLine, listo: { lista: false, gastos: false }, ultimo: 0 };
 const abiertos = JSON.parse(localStorage.getItem("abiertos") || "{}");
 
 const TIPOS = [
@@ -98,6 +98,7 @@ function escuchar() {
   onSnapshot(doc(r, "estado", "viaje"), (d) => { E.viaje = parse(d.get("j")); pintar(); }, fallo);
   onSnapshot(doc(r, "estado", "resumen"), (d) => { E.resumen = parse(d.get("j")); pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "volver"), (d) => { E.volver = parse(d.get("j")); pintarSiQuieto(); const s = $("#volverP"); if (s) s.innerHTML = paraVolverCard(false); }, fallo);
+  onSnapshot(doc(r, "estado", "sacados"), (d) => { E.sacados = parse(d.get("j")); pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "cambio"), (d) => { E.cambio = parse(d.get("j")); if (pestana === "cambio" && escribiendoCambio()) pintarResultado(); else pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "mapa"), (d) => { E.mapa = leerMapa(parse(d.get("j"))); if (pestana === "nafta") pintarSiQuieto(); }, fallo);
   onSnapshot(doc(r, "estado", "tanque"), (d) => { E.tanque = parse(d.get("j")); E.tanqueQuien = d.get("q") || ""; if (pestana === "nafta") pintarSiQuieto(); }, fallo);
@@ -779,7 +780,7 @@ function detalleGastar(p) {
     <p class="suave chico">Si un número no es ese, ${esc(otroNombre())} lo corrige en su app.</p></div>`;
   const pl = elPlan();
   const separa = [p.ida + p.vuelta > 0 ? `${m(p.ida + p.vuelta)} para ${p.vuelta > 0 ? `peajes y bencina de ${P}` : `peajes de ${P}`}` : "", p.aloj > 0 ? `${m(p.aloj)} del alojamiento sin pagar` : ""].filter((x) => x);
-  if (pl) h += `<div class="card gastar2"><b class="gran${pl.alcanza ? "" : " rojo"}">${pl.alcanza ? "🏔️ Alcanza para todo" : `Faltan ${usd(-pl.enDolares(pl.sobra))}`}</b>${fila2("Gastan en todo el viaje", "peajes, comida, micro, paseos y la vuelta", enMon(pl.gastan, pl.mon))}${pl.alcanza ? fila2("Vuelven con", "", usd(pl.enDolares(pl.sobra)), "ptotal") : ""}</div>`;
+  if (pl) h += `<div class="card gastar2"><b class="gran${pl.alcanza ? "" : " rojo"}">${pl.alcanza ? "🏔️ Alcanza para todo" : `Faltan ${usd(-pl.enDolares(pl.sobra))}`}</b>${fila2("Gastan en todo el viaje", "peajes, comida, micro, paseos y la vuelta", enMon(pl.gastan, pl.mon))}${pl.alcanza ? fila2("🛟 Para imprevistos", "si no pasa nada, vuelven con esto", usd(pl.enDolares(pl.sobra)), "ptotal") : ""}</div>`;
   else h += `<div class="card gastar2">${porDia(p)}${separa.length ? `<p class="suave chico">Ya separé ${separa.join(" y ")}.</p>` : ""}</div>`;
   if (ars) {
     const comprar = (p.comprar || []).reduce((a, c) => a + c.p, 0), nafta = rutaDeAca(r), sin = ars.q - comprar - nafta;
@@ -801,7 +802,37 @@ function paraQueSirve(mo) {
 /* ---------------- 🏔️ el inicio: la plata día por día ---------------- */
 function elPlan() {
   const r = E.resumen, p = r && r.dpd && E.listo.gastos ? paraGastar(r) : null;
-  return p && calcular(r.dpd, p, r.paradas || [], paraElPlan([...E.gastos.values()]), hoy());
+  return p && calcular(r.dpd, p, r.paradas || [], paraElPlan([...E.gastos.values()]), hoy(), losSacados());
+}
+/** ✕ Lo que sacaron del plan de este viaje. dpd.x = la app de Martin ya entiende la ✕. */
+const losSacados = () => { const r = E.resumen, s = E.sacados; return new Set(r && r.dpd && r.dpd.x && s && s.f === r.dpd.dias[0].f ? s.l || [] : []); };
+function guardarSacados(l) {
+  E.sacados = { f: E.resumen.dpd.dias[0].f, l: [...l].sort() };
+  setDoc(doc(raiz(), "estado", "sacados"), registro(E.sacados)).catch((e) => console.warn(e));
+  const p = elPlan(); if (p && enInicio) pintarInicio(p);
+}
+/** Los toques de "¿a dónde va?": devuelve true si era uno de esos. */
+function tocoAdonde(t) {
+  const b = t.closest("[data-rep]"); if (!b) return false;
+  const l = losSacados(); if (b.dataset.rep === "1") l.add(REPARTIR); else l.delete(REPARTIR);
+  guardarSacados(l); return true;
+}
+/** La ventanita de la comida o los paseos: se vuelve a dibujar con cada ✕, sin cerrarse. */
+function ventanaDelDia(fecha, tipo) {
+  let abierta = null;
+  const que = () => { const p = elPlan(), d = p && p.dias.find((x) => x.f === fecha), c = d && d.cosas.find((x) => x.tipo === tipo);
+    return c && ventanaCosa(c, (n) => enMon(n, p.mon), { f: fecha, p, sacados: losSacados(), saca: !!E.resumen.dpd.x, abierta }); };
+  const v = que(); if (!v) return;
+  const f = ventana(...v);
+  f.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-abre],[data-saca],[data-pone],[data-rep]"); if (!b) return;
+    const l = losSacados();
+    if (b.dataset.abre) abierta = abierta === b.dataset.abre ? null : b.dataset.abre;
+    else if (b.dataset.saca) { abierta = null; l.add(b.dataset.saca); guardarSacados(l); }
+    else if (b.dataset.pone) { l.delete(b.dataset.pone); l.delete(b.dataset.pone2); guardarSacados(l); }
+    else tocoAdonde(e.target);
+    const n = que(); if (n) f.querySelector(".cuerpo").innerHTML = n[2]; else f.remove();
+  });
 }
 const items = () => [...E.lista.values()].filter((o) => o.k === "i");
 const lasHechas = () => new Set([...E.gastos.values()].map((g) => g.pa).filter((x) => x));
@@ -809,7 +840,7 @@ function pintarInicio(p) {
   const corrido = $(".sellos")?.scrollLeft || 0;
   if (diaElegido === null || !p.dias[diaElegido]) diaElegido = elegidoAlAbrir(p);
   const alerta = E.sinSenal || E.pend.lista.size + E.pend.gastos.size > 0;
-  $("#app").innerHTML = inicio({ p, sel: diaElegido, hoy: hoy(), yo, plata: (n) => enMon(n, p.mon), sellos: sellos(E.resumen, items(), lasHechas()), alojamiento: linkAlojamiento(),
+  $("#app").innerHTML = inicio({ p, sel: diaElegido, hoy: hoy(), yo, plata: (n) => enMon(n, p.mon), saca: !!E.resumen.dpd.x, sellos: sellos(E.resumen, items(), lasHechas()), alojamiento: linkAlojamiento(),
     arriba: alerta ? cartel() : "", volver: paraVolverCard(true), abajo: (alerta ? "" : cartel()) + `<div class="pie">Viaje ${esc(mostrar(codigo))} · sos <b>${esc(yo)}</b> · <a href="#" id="cambiarNombre">cambiar</a></div>` });
   $(".sellos").scrollLeft = corrido;
 }
@@ -818,7 +849,7 @@ function ventana(tit, sub, html, boton) {
   const f = document.createElement("div"); f.className = "fondo medio";
   f.innerHTML = `<div class="vent" role="dialog" aria-label="${esc(tit)}"><h3>${esc(tit)}</h3>${sub ? `<p>${esc(sub)}</p>` : ""}<div class="cuerpo">${html}</div>${boton ? `<button class="ok2">${esc(boton[0])}</button>` : ""}<button class="ok">Listo</button></div>`;
   document.body.appendChild(f);
-  f.addEventListener("click", (e) => { if (e.target === f || e.target.closest(".ok, [data-cierra]")) f.remove(); });
+  f.addEventListener("click", (e) => { if (e.target === f || e.target.closest("button.ok, [data-cierra]")) f.remove(); });
   if (boton) f.querySelector(".ok2").addEventListener("click", () => { f.remove(); boton[1](); });
   return f;
 }
@@ -830,13 +861,13 @@ function abrirVentana(que) {
   else if (que === "mas") ventana("Todo lo demás", "", `<div class="men">${[["🧾", "Gastos y paradas", `data-ir="gastos"`], (r.paseos || []).length ? ["🎡", "Paseos y playa", `data-sec="paseos"`] : null, ["💰", "La plata", `data-sec="plata"`],
     E.mapa ? ["⛽", "Nafta", `data-ir="nafta"`] : null, ["🏠", "Alojamiento", `data-sec="aloj"`], ["🗺️", "La ruta", `data-sec="ruta"`], ["📋", "Cuánto sale el viaje", `data-ir="cuentas"`]].filter((x) => x).map(([i, n, a]) => `<button data-cierra ${a}><i>${i}</i>${n}</button>`).join("")}</div>`);
   else if (que === "real") { const de = d.plan - d.real; ventana("Lo que anotaron ese día", "", linea("Gastaron", m(d.real)) + linea("El plan era", m(d.plan)) + linea(de >= 0 ? "Gastaron menos" : "Se pasaron", m(Math.abs(de)), "", signo(de >= 0)), ["Ver los gastos", () => irA("gastos")]); }
-  else if (que.startsWith("cosa")) { const c = d.cosas[+que.slice(4)]; if (c) ventana(...ventanaCosa(c, m)); }
+  else if (que.startsWith("cosa")) { const c = d.cosas[+que.slice(4)]; if (c) ventanaDelDia(d.f, c.tipo); }
   else if (que === "sobra") {
-    const probar = cambiosParaProbar(p.r), cuerpo = (x) => { const s = p.sobraA(x);
-      return `<div class="op">${probar.map((y, i) => `<button data-c="${y}" aria-pressed="${y === x}">${miles(y)}<small>${["ahora", "si baja", "si baja más"][i]}</small></button>`).join("")}</div>` + linea("Tienen", m(p.gastan + s)) + linea("Gastan en todo el viaje", m(p.gastan)) +
+    const probar = cambiosParaProbar(p.r), cuerpo = (x) => { const p = elPlan(), s = p.sobraA(x);
+      return (p.ahorro > 0 ? linea("Sobra del viaje", m(p.sobra - p.ahorro)) + linea("Lo que sacaron", "+ " + m(p.ahorro)) : "") + linea("Tienen", usd(p.enDolares(p.sobra)), m(p.sobra), "ok") + adondeVa(losSacados()) + `<h4>¿Y si pagan menos por el dólar?</h4><div class="op">${probar.map((y, i) => `<button data-c="${y}" aria-pressed="${y === x}">${miles(y)}<small>${["ahora", "si baja", "si baja más"][i]}</small></button>`).join("")}</div>` + linea("Tienen", m(p.gastan + s)) + linea("Gastan en todo el viaje", m(p.gastan)) +
         linea(s >= 0 ? "Les sobran" : "Les faltan", m(Math.abs(s)), "unos " + usd(Math.floor(Math.abs(s) / x + 1e-6)), signo(s >= 0)) + (p.cambioMinimo > 0 ? `<p>Alcanza mientras paguen ${m(p.cambioMinimo)} o más.</p>` : ""); };
-    const f = ventana("¿Y si pagan menos por el dólar?", "Tocá un precio.", cuerpo(p.r));
-    f.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) f.querySelector(".cuerpo").innerHTML = cuerpo(+b.dataset.c); });
+    const f = ventana("Para imprevistos", "Es lo que sobra después de pagar todo. Si no pasa nada, vuelven con esta plata.", cuerpo(p.r));
+    f.addEventListener("click", (e) => { if (tocoAdonde(e.target)) f.querySelector(".cuerpo").innerHTML = cuerpo(p.r); const b = e.target.closest("[data-c]"); if (b) f.querySelector(".cuerpo").innerHTML = cuerpo(+b.dataset.c); });
   } else if (que.startsWith("sello-")) {
     const s = sellos(r, items(), lasHechas()).find((x) => "sello-" + x.clave === que); if (!s) return;
     if (s.clave === "aloj") ventana("Alojamiento", `${r.noches} noches${r.alojNom ? ", " + r.alojNom : ""}.`, linea(r.alojPag ? "Ya pagado" : "Falta pagar", r.alojNoche > 0 ? plata(r.alojNoche * r.noches, r.alojMon) : pesos(r.aloj), "", signo(r.alojPag)), ["Ver el alojamiento", () => seccion("aloj")]);

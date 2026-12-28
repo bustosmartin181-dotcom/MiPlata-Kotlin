@@ -229,6 +229,11 @@ class Sincro private constructor(private val ctx: Context) {
         raiz()?.collection("estado")?.document("volver")?.set(registro(j))?.addOnFailureListener { Log.w(TAG, "volver", it) }
     }
 
+    /** ✕ Lo que sacaron del plan: lo puede tocar cualquiera de los dos, acá o en la página. */
+    fun subirSacados(j: JsonObject) {
+        raiz()?.collection("estado")?.document("sacados")?.set(registro(j))?.addOnFailureListener { Log.w(TAG, "sacados", it) }
+    }
+
     /** Se eligió compartir otro viaje: manda enseguida su plan, sus gastos y su plata en lugar de lo que había. */
     fun compartirOtro(plan: JsonObject, gastosDeAntes: List<Anotado>, gastos: List<Anotado>, plata: JsonObject) {
         mano.removeCallbacks(mandarViaje)
@@ -388,6 +393,11 @@ class Sincro private constructor(private val ctx: Context) {
             if (d.metadata.hasPendingWrites()) return@let
             val j = leer(d.getString("j")) ?: return@let
             if (j != datos.crudo["volver"]) { datos.ponerVolver(j); huboCambio() }
+        }
+        s.documents.firstOrNull { it.id == "sacados" }?.let { d ->
+            if (d.metadata.hasPendingWrites()) return@let
+            val j = leer(d.getString("j")) ?: return@let
+            if (j != datos.crudo["sacados"]) { datos.ponerSacados(j); huboCambio() }
         }
         s.documents.firstOrNull { it.id == "bolsillo" }?.let { d ->
             if (d.metadata.hasPendingWrites()) return@let

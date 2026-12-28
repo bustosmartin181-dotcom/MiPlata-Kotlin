@@ -59,7 +59,7 @@ class LaPlata(val pg: ParaGastar.Resultado?, val faltan: List<PlataDelViaje.Comp
               val plan: com.miplata.kotlin.nucleo.DiaPorDia.Plan? = null)
 
 fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: List<Anotado>, hoy: String, volverListo: Boolean = false,
-            base: com.miplata.kotlin.nucleo.DiaPorDia.Base? = null): LaPlata {
+            base: com.miplata.kotlin.nucleo.DiaPorDia.Base? = null, sacados: Set<String> = emptySet()): LaPlata {
     val tienen = quedaPorMoneda(b, anotados); val hechas = anotados.map { it.parada }.toSet()
     val pg = paraGastar(ctx, v, b, anotados, hoy)
     val precioDolar = LoQueQueda.precioDeCompra("USD", b.cambios, 0.0).takeIf { it > 0 } ?: dolarBanco(ctx, v)
@@ -67,7 +67,7 @@ fun laPlata(ctx: android.content.Context, v: Vacaciones, b: Bolsillo, anotados: 
     return LaPlata(pg, faltan, PlataDelViaje.pesos(v, tienen, faltan, hechas), b.donde, v.fechaIda.isEmpty() || hoy < v.fechaIda,
         PlataDelViaje.enPrex(b.prex ?: 0.0.takeIf { v.moneda != "CLP" }, pg?.dolares ?: 0.0), b.cambianAlla && (pg?.local ?: 0.0) <= 0,
         ParaVolver.calcular(v, hechas, hoy, volverListo),
-        if (base != null && pg != null) com.miplata.kotlin.nucleo.DiaPorDia.calcular(base, pg, EnElCamino.paradas(v), anotados.paraElPlan(), hoy) else null)
+        if (base != null && pg != null) com.miplata.kotlin.nucleo.DiaPorDia.calcular(base, pg, EnElCamino.paradas(v), anotados.paraElPlan(), hoy, sacados) else null)
 }
 
 /** Los gastos para la cuenta día por día. Lo que pagó Mariela con su tarjeta (o "no hizo falta") cumple la parada sin sacar plata. */

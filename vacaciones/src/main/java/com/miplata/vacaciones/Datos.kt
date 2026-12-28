@@ -338,6 +338,15 @@ class Datos(ctx: Context) {
     }
     fun ponerVolver(j: JsonObject) = cambiar { JsonObject(it + ("volver" to j)) }
 
+    /* ✕ Lo que sacaron del plan porque no lo gastan (las claves son de nucleo/DiaPorDia). Vale para el viaje que sale ese día, y se comparte */
+    fun sacados(fechaIda: String): Set<String> = (crudo["sacados"] as? JsonObject)?.takeIf { fechaIda.isNotEmpty() && (it["f"] as? JsonPrimitive)?.contentOrNull == fechaIda }
+        ?.let { (it["l"] as? JsonArray).orEmpty().mapNotNull { x -> (x as? JsonPrimitive)?.contentOrNull }.toSet() }.orEmpty()
+    fun guardarSacados(fechaIda: String, l: Set<String>) {
+        val j = JsonObject(mapOf("f" to JsonPrimitive(fechaIda), "l" to JsonArray(l.sorted().map { JsonPrimitive(it) })))
+        ponerSacados(j); sincro?.takeIf { it.esElAbierto }?.subirSacados(j)
+    }
+    fun ponerSacados(j: JsonObject) = cambiar { JsonObject(it + ("sacados" to j)) }
+
     /* 🧳 La lista para salir (una sola, se reusa de viaje en viaje) y 📇 los documentos (sus fotos van en la carpeta "documentos") */
     fun lista(fuera: Boolean, enAuto: Boolean, moneda: String) = com.miplata.kotlin.nucleo.ListaSalir.desde(crudo, fuera, enAuto, moneda)
     /** Guarda la lista. Si el viaje está compartido, le pone id a lo nuevo, anota quién tildó y se lo manda al otro teléfono. */
