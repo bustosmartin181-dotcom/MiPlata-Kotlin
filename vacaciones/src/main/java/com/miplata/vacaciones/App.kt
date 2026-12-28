@@ -10,23 +10,20 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.miplata.kotlin.ia.Gemini
 import com.miplata.kotlin.ia.Poe
 import com.miplata.kotlin.nucleo.Fechas
@@ -43,13 +40,26 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
-/* 🧭 Mis vacaciones: abajo, 3 botones fijos (Mi viaje · Cambio · Ajustes). En Mi viaje, el panel y sus partes. */
+/* 🧭 Mis vacaciones: cada pantalla es una escena y abajo quedan siempre los mismos botones (Cambio · Volver · ＋ Gasto · Nafta · Más). */
 
-private enum class Pestana(val icono: String, val nombre: String) { VIAJE("🏖️", "Mi viaje"), CAMBIO("💱", "Cambio"), AJUSTES("⚙️", "Ajustes") }
+private enum class Pestana { VIAJE, CAMBIO, AJUSTES }
+
+/** Por dónde vinieron: "Atrás" vuelve a la pantalla anterior, que puede ser el inicio o el menú. */
+class Recorrido(inicial: List<Parte> = listOf(Parte.PANEL)) {
+    var pasos by mutableStateOf(inicial); private set
+    val aca: Parte get() = pasos.last()
+    fun ir(p: Parte) { val i = pasos.indexOf(p); pasos = if (i >= 0) pasos.take(i + 1) else pasos + p }
+    fun volver() { if (pasos.size > 1) pasos = pasos.dropLast(1) }
+    /** Desde los botones de abajo se arranca de nuevo: atrás lleva al inicio. */
+    fun directo(p: Parte) { pasos = if (p == Parte.PANEL) listOf(p) else listOf(Parte.PANEL, p) }
+    companion object {
+        val Guardado = Saver<Recorrido, String>({ r -> r.pasos.joinToString(",") { it.name } },
+            { t -> Recorrido(t.split(",").mapNotNull { n -> Parte.entries.firstOrNull { it.name == n } }.ifEmpty { listOf(Parte.PANEL) }) })
+    }
+}
 
 @Composable
 fun App(datos: Datos, compartido: MutableState<String?>) {
-    val k = LocalColores.current
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
     var pestana by rememberSaveable { mutableStateOf(Pestana.VIAJE) }
@@ -58,8 +68,14 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
     /** La primera vez espera a traer los viajes de Mis cosas antes de mostrar el panel. */
     var listo by remember { mutableStateOf(datos.migrado) }
     val aviso = remember { SnackbarHostState() }
+    val recorrido = rememberSaveable(datos.vuelta, saver = Recorrido.Guardado) { Recorrido() }
+    var anotando by remember { mutableStateOf(false) }
     BackHandler(enabled = pestana != Pestana.VIAJE) { pestana = Pestana.VIAJE }
-    val enInicio = pestana == Pestana.VIAJE && Pantalla.enElInicio
+    /* el color de la escena que se ve: de ahí salen el de arriba de todo y los íconos de la hora y la batería */
+    var escenaDelViaje by remember { mutableStateOf(ESCENA_INICIO) }
+    val escena = when (pestana) { Pestana.VIAJE -> escenaDelViaje; Pestana.CAMBIO -> ESCENA_CAMBIO; Pestana.AJUSTES -> ESCENA_AJUSTES }
+    LaunchedEffect(escena) { Pantalla.escena = escena }
+    val enlaces = LocalUriHandler.current
     val abrirPaseos by GuiaPaseos.abrirPaseos
     LaunchedEffect(abrirPaseos) { if (abrirPaseos) pestana = Pestana.VIAJE }
     fun avisar(t: String) { alcance.launch { aviso.showSnackbar(t) } }
@@ -102,13 +118,13 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
         }
     }
 
-    Scaffold(containerColor = if (enInicio) CIELO else k.fondo, snackbarHost = { SnackbarHost(aviso, if (enInicio) Modifier.navigationBarsPadding().padding(bottom = 88.dp) else Modifier) }, contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = { if (!enInicio) BarraDeAbajo(pestana) { pestana = it } }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
+    val elViaje = Vacaciones.desde(datos.crudo)
+    Box(Modifier.fillMaxSize().background(escena.arriba)) {
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
             when (pestana) {
                 Pestana.VIAJE -> if (!listo) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    else key(datos.vuelta) { MiViaje(datos, aguinaldo, ::avisar, ::avisarConDeshacer, alConvertir = { pestana = Pestana.CAMBIO }, alAjustes = { pestana = Pestana.AJUSTES }) }
-                Pestana.CAMBIO -> Desplazable { PantallaCambio(Vacaciones.desde(datos.crudo).moneda, alAnotar = { n, monto, mon, pesos ->
+                    else key(datos.vuelta) { MiViaje(datos, aguinaldo, recorrido, ::avisar, ::avisarConDeshacer, alCambiarEscena = { escenaDelViaje = it }, alConvertir = { pestana = Pestana.CAMBIO }, alAjustes = { pestana = Pestana.AJUSTES }) }
+                Pestana.CAMBIO -> Desplazable(ESCENA_CAMBIO) { PantallaCambio(elViaje.moneda, alVolver = { pestana = Pestana.VIAJE }, alAnotar = { n, monto, mon, pesos ->
                     val v = Vacaciones.desde(datos.crudo)
                     if (v.destino.isBlank()) avisar("Primero armá el viaje en Mi viaje")
                     else {
@@ -116,10 +132,22 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
                         avisar("✓ Anotado en Lo que ya gastaron")
                     }
                 }) }
-                Pestana.AJUSTES -> Desplazable { PantallaAjustes(datos, aguinaldo, ::avisar, alIrAlViaje = { pestana = Pestana.VIAJE }) }
+                Pestana.AJUSTES -> Desplazable(ESCENA_AJUSTES) { PantallaAjustes(datos, aguinaldo, ::avisar, alIrAlViaje = { recorrido.directo(Parte.PANEL); pestana = Pestana.VIAJE },
+                    alDestino = { recorrido.ir(Parte.DESTINO); pestana = Pestana.VIAJE }, alVolver = { pestana = Pestana.VIAJE }) }
             }
         }
+        fun abrir(p: Parte) { recorrido.directo(p); pestana = Pestana.VIAJE }
+        if (listo) Muelle(Modifier.align(Alignment.BottomCenter), recorrido.aca.takeIf { pestana == Pestana.VIAJE }, pestana == Pestana.CAMBIO,
+            alCambio = { pestana = Pestana.CAMBIO },
+            alVolver = { val q = direccionDelAlojamiento(elViaje)
+                if (q.isBlank()) abrir(Parte.ALOJAMIENTO) else runCatching { enlaces.openUri("https://www.google.com/maps/search/?api=1&query=" + android.net.Uri.encode(q)) } },
+            alAnotar = { if (elViaje.destino.isBlank()) avisar("Primero armá el viaje") else anotando = true },
+            alNafta = if (elViaje.enAuto && elViaje.destino.isNotBlank()) ({ abrir(Parte.CARGA) }) else null, alMas = { abrir(Parte.TODO) })
+        SnackbarHost(aviso, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp))
     }
+    if (anotando) DialogoAnotar(null, elViaje.moneda, elViaje, Fechas.hoy(), alGuardar = {
+        datos.guardarAnotados(elViaje.destino, elViaje.fechaIda, datos.anotados(elViaje.destino, elViaje.fechaIda) + it); anotando = false; avisar("✓ Anotado")
+    }, alQuitar = null, alCerrar = { anotando = false })
 
     AvisoActualizacion()
 
@@ -156,9 +184,16 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
     }
 }
 
-/** Mi viaje: el panel y sus 5 partes. Cada parte vuelve al panel con ← o con el botón Atrás del teléfono. */
+/** Lo que hay que buscar en Maps para volver a donde duermen ("" si todavía no se sabe). */
+private fun direccionDelAlojamiento(v: Vacaciones): String {
+    val ciudad = com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(',')
+    val a = v.alojDir.trim()
+    return if (a.isNotBlank()) a + (if (a.contains(ciudad, true)) "" else ", $ciudad") else if (v.alojLat != 0.0) "${v.alojLat},${v.alojLon}" else ""
+}
+
+/** Mi viaje: el inicio y todas sus pantallas. Cada una vuelve a la anterior con ‹ o con el botón Atrás del teléfono. */
 @Composable
-private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, avisarConDeshacer: (String, () -> Unit) -> Unit, alConvertir: () -> Unit, alAjustes: () -> Unit) {
+private fun MiViaje(datos: Datos, aguinaldo: Double?, recorrido: Recorrido, avisar: (String) -> Unit, avisarConDeshacer: (String, () -> Unit) -> Unit, alCambiarEscena: (Escena) -> Unit, alConvertir: () -> Unit, alAjustes: () -> Unit) {
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
     val e = remember { EstadoViaje(datos.crudo, ctx, alcance) { datos.guardarViaje(it) } }
@@ -166,13 +201,13 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     val v = e.armar()
     /* 💾 se guarda solo con cada cambio */
     LaunchedEffect(v) { datos.guardarViaje(v) }
-    var parte by rememberSaveable { mutableStateOf(Parte.PANEL) }
+    val parte = recorrido.aca
+    val ir: (Parte) -> Unit = { recorrido.ir(it) }
     /* 🎡 tocaron un aviso de la guía: derecho a Paseos */
     val abrirPaseos by GuiaPaseos.abrirPaseos
-    LaunchedEffect(abrirPaseos) { if (abrirPaseos) { GuiaPaseos.abrirPaseos.value = false; if (com.miplata.kotlin.nucleo.Paseos.para(v.destino).isNotEmpty()) parte = Parte.PASEOS } }
+    LaunchedEffect(abrirPaseos) { if (abrirPaseos) { GuiaPaseos.abrirPaseos.value = false; if (com.miplata.kotlin.nucleo.Paseos.para(v.destino).isNotEmpty()) recorrido.directo(Parte.PASEOS) } }
     /* si cambia la fecha del viaje, los avisos se corren */
     LaunchedEffect(v.destino, v.fechaIda, v.dias) { kotlinx.coroutines.delay(800); withContext(Dispatchers.IO) { AvisosGuia.programar(ctx) } }
-    var zonasVuelve by remember { mutableStateOf(Parte.PRECIOS) }
     var abrirProxima by remember { mutableStateOf(false) }
     var anotados by remember(v.destino, v.fechaIda, datos.crudo) { mutableStateOf(datos.anotados(v.destino, v.fechaIda)) }
     /* 💳 el primer tanque ya anotado manda: si lo pagó Mariela con su tarjeta (o no), el plan queda igual */
@@ -214,20 +249,23 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     val sincro = compartiendo?.takeIf { it.esElAbierto }
     val quienMira = compartiendo?.gente?.firstOrNull { !it.equals(compartiendo.yo, true) } ?: ""
     var cambiarCompartido by remember { mutableStateOf(false) }
-    BackHandler(enabled = parte != Parte.PANEL) { parte = when (parte) { Parte.DONDE -> Parte.PLATA; Parte.ZONAS -> zonasVuelve; else -> Parte.PANEL } }
+    BackHandler(enabled = parte != Parte.PANEL) { recorrido.volver() }
     val elegirCaptura = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> u?.let { e.leerCaptura(it) } }
     fun captura() = elegirCaptura.launch("image/*")
-    val volver = { parte = Parte.PANEL }
+    val volver: () -> Unit = { recorrido.volver() }
     val precios = rememberPrecios()
     val guardado = datos.bolsillo(v.destino, v.fechaIda)
     val bolsillo = guardado.conFondo(datos.fondo.total)
     val base = remember(v, precios) { com.miplata.kotlin.nucleo.DiaPorDia.base(v, precios) }
     val sacados = datos.sacados(v.fechaIda)
     val plata = laPlata(ctx, v, bolsillo, anotados, e.hoy, datos.volverListo(v.fechaVuelta), base, sacados)
-    /* 🏔️ el inicio nuevo va de borde a borde y con sus propios botones abajo */
+    /* 🏔️ el inicio de la cordillera dibuja su propio fondo; sin plan (viaje a medio armar) va sobre papel */
     val nuevoInicio = parte == Parte.PANEL && plata.plan != null
-    LaunchedEffect(nuevoInicio) { Pantalla.enElInicio = nuevoInicio }
-    DisposableEffect(Unit) { onDispose { Pantalla.enElInicio = false } }
+    val k = LocalColores.current
+    val sobrePapel = remember(k) { Escena(k.fondo, k.texto, iconosOscuros = !k.oscuro) }
+    fun escenaVista(p: Parte) = if (p != Parte.PANEL) escenaDe(p) else if (plata.plan != null) ESCENA_INICIO else sobrePapel
+    val escena = remember(parte, nuevoInicio, sobrePapel) { escenaVista(parte) }
+    LaunchedEffect(escena) { alCambiarEscena(escena) }
     /* 📅 si la app queda abierta de un día para el otro, la fecha se corre sola */
     LaunchedEffect(Unit) { while (true) { e.hoy = com.miplata.kotlin.nucleo.Fechas.hoy(); kotlinx.coroutines.delay(60_000) } }
     PermisoParaAvisar(v, e.hoy)
@@ -259,10 +297,10 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     }
 
     AnimatedContent(parte, Modifier.fillMaxSize(), label = "parte", transitionSpec = {
-        if (targetState == Parte.PANEL) (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+        if (targetState == Parte.PANEL || targetState == Parte.TODO && initialState != Parte.PANEL) (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
         else (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
     }) { p ->
-        CompositionLocalProvider(LocalAPesos provides aPesosDelViaje(v)) { Desplazable(suelto = p == Parte.PANEL && plata.plan != null) {
+        CompositionLocalProvider(LocalAPesos provides aPesosDelViaje(v)) { Desplazable(escenaVista(p), suelto = p == Parte.PANEL && plata.plan != null) {
             when (p) {
                 Parte.PANEL, Parte.CUENTAS -> {
                     val cartel: @Composable () -> Unit = {
@@ -273,25 +311,27 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                         quienMira, alCerrar = { cambiarCompartido = false }) { cambiarCompartido = false; datos.compartirElAbierto(); avisar("👫 Listo: ahora ve este viaje, con el mismo link") }
                     }
                     if (plata.plan == null) cartel()
-                    PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = { parte = it },
+                    PantallaPanel(e, v, datos.fondo.total, datos.fondo.aportes.size, ir = ir,
                     alCambiarDeViaje = { i -> datos.cambiarDeViaje(v, i) }, alBorrar = { datos.borrarViaje(); avisar("Viaje borrado") },
                     alImportar = { nuevo -> datos.cambiarYRecargar { JsonObject(it + (Vacaciones.CLAVE to nuevo.aJson())) }; avisar("✨ Precios actualizados con Gemini") },
-                    anotados = anotados, alAnotarProxima = { abrirProxima = true; parte = Parte.CAMINO },
+                    anotados = anotados, alAnotarProxima = { abrirProxima = true; ir(Parte.CAMINO) },
                     lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = bolsillo,
                     plata = plata, alAnotar = { anotar(anotados + it) }, alConvertir = alConvertir, alTener = ::tenemos, alVolverListo = ::volverListo,
                     base = base, alVolver = volver.takeIf { p == Parte.CUENTAS }, alAjustes = alAjustes, arriba = cartel, sacados = sacados, alSacar = { datos.guardarSacados(v.fechaIda, it) })
                 }
+                Parte.TODO -> PantallaTodo(v, ir, alConvertir, alAjustes, volver)
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
-                Parte.RUTA -> PantallaRuta(e, v, volver)
-                Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { zonasVuelve = Parte.ALOJAMIENTO; parte = Parte.ZONAS },
+                Parte.ALOJAMIENTO -> PantallaAlojamiento(e, v, ::captura, volver, alZonas = { ir(Parte.ZONAS) },
                     pagado = anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }, alPagar = ::pagarAlojamiento)
-                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { parte = Parte.PRECIOS }, fondo = datos.fondo.total, plata = plata, alTener = ::tenemos)
-                Parte.CAMINO -> {
+                Parte.GASTOS -> PantallaGastos(e, v, anotados, alAnotar = { l -> datos.guardarAnotados(e.destino, e.fechaIda, l); anotados = datos.anotados(e.destino, e.fechaIda) }, alVolver = volver, sincro = sincro, alVerPrecios = { ir(Parte.PRECIOS) }, fondo = datos.fondo.total, plata = plata, alTener = ::tenemos)
+                Parte.RUTA, Parte.CAMINO -> {
                     val prox = abrirProxima
                     LaunchedEffect(Unit) { abrirProxima = false }
-                    PantallaCamino(v, e.hoy, anotados, alGuardar = { l -> datos.guardarAnotados(v.destino, v.fechaIda, l); anotados = datos.anotados(v.destino, v.fechaIda) },
+                    if (p == Parte.RUTA && !e.enAuto) PantallaRuta(e, v, e.hoy, plata, null, null, volver, alAjustes)
+                    else PantallaCamino(v, e.hoy, anotados, alGuardar = { l -> datos.guardarAnotados(v.destino, v.fechaIda, l); anotados = datos.anotados(v.destino, v.fechaIda) },
                         bolsillo = bolsillo, guardado = guardado, alGuardarBolsillo = { datos.guardarBolsillo(v.destino, v.fechaIda, it) },
-                        alVolver = volver, abrirProxima = prox, sincro = sincro)
+                        alVolver = volver, abrirProxima = prox, sincro = sincro,
+                        ruta = if (e.enAuto) ({ paradas, loAnotado -> PantallaRuta(e, v, e.hoy, plata, paradas, sincro, volver, alAjustes, loAnotado) }) else null)
                 }
                 Parte.LISTA -> PantallaLista(datos.lista(v.fuera, e.enAuto, v.moneda), v.diasHasta(e.hoy),
                     com.miplata.kotlin.nucleo.Ruta.corto(v.destino).substringBefore(','), alCambiar = { datos.guardarLista(it) }, alVolver = volver, sincro = compartiendo)
@@ -299,44 +339,29 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     sincro = sincro, alVolver = volver)
                 Parte.DOCUMENTOS -> PantallaDocumentos(datos.documentos, alCambiar = { datos.guardarDocumentos(it) }, avisar = avisar, alVolver = volver)
                 Parte.PLATA -> PantallaPlata(e, v, datos.fondo, aguinaldo, e.hoy, alCambiar = { datos.guardarFondo(it) }, alVolver = volver,
-                    alDondeCargar = { parte = Parte.DONDE }, precios = precios, alTanque = ::elegirTanque, plata = plata, bolsillo = bolsillo, anotados = anotados, alCambie = ::cambie, alTener = ::tenemos, alQuitarCambio = ::quitarCambio,
+                    alDondeCargar = { ir(Parte.DONDE) }, precios = precios, alTanque = ::elegirTanque, plata = plata, bolsillo = bolsillo, anotados = anotados, alCambie = ::cambie, alTener = ::tenemos, alQuitarCambio = ::quitarCambio,
                     alCambiarAlla = { datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(cambianAlla = it)) },
                     alFaltar = { m, n -> datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(falta = guardado.falta + (m to n), cambianAlla = if (m == v.moneda) n <= 0 else guardado.cambianAlla)); avisar("✓ Guardado") },
                     alVolverListo = ::volverListo)
-                Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
+                Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { ir(Parte.ZONAS) })
                 Parte.PASEOS -> PantallaPaseos(v, volver, sacados) { datos.guardarSacados(v.fechaIda, it) }
-                Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })
+                Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = volver)
                 Parte.DONDE -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados.conCarga(a)); anotados = datos.anotados(v.destino, v.fechaIda) },
-                    sincro = sincro, alVolver = { parte = Parte.PLATA }, enLaRuta = false)
+                    sincro = sincro, alVolver = volver, enLaRuta = false)
             }
         } }
     }
 }
 
-/** Una pantalla que se desliza hacia arriba y abajo, con el margen de siempre. */
+/** Una pantalla que se desliza sobre el color de su escena, con lugar abajo para los botones fijos. */
 @Composable
-private fun Desplazable(suelto: Boolean = false, contenido: @Composable ColumnScope.() -> Unit) {
-    if (suelto) Column(Modifier.fillMaxSize(), content = contenido)
-    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 18.dp).padding(bottom = 28.dp), content = contenido)
-}
-
-/** Los 3 botones fijos de abajo; el elegido lleva la pastilla con los colores del atardecer. */
-@Composable
-private fun BarraDeAbajo(actual: Pestana, alElegir: (Pestana) -> Unit) {
-    val k = LocalColores.current
-    Column(Modifier.background(k.barra)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceAround) {
-            Pestana.entries.forEach { p ->
-                val on = p == actual
-                Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { alElegir(p) }.padding(horizontal = 14.dp, vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.clip(RoundedCornerShape(14.dp))
-                        .background(if (on) Brush.linearGradient(listOf(Color(0xFFFF7A45), Color(0xFFE8487E))) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
-                        .padding(horizontal = 18.dp, vertical = 3.dp)) { Text(p.icono, fontSize = 21.sp) }
-                    Text(p.nombre, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) k.texto else k.suave)
-                }
-            }
-        }
+private fun Desplazable(escena: Escena, suelto: Boolean = false, contenido: @Composable ColumnScope.() -> Unit) {
+    if (suelto) { Column(Modifier.fillMaxSize(), content = contenido); return }
+    val desliza = rememberScrollState(); val horizonte = remember { mutableFloatStateOf(0f) }
+    CompositionLocalProvider(LocalSobre provides escena.tinta, LocalDesliza provides desliza, LocalHorizonte provides horizonte) {
+        Column(Modifier.fillMaxSize().background(escena.fondo).imePadding().verticalScroll(desliza)
+            .drawBehind { escena.horizonte?.let { h -> val alto = horizonte.floatValue
+                if (alto > 0) drawRect(Brush.verticalGradient(listOf(escena.arriba, h), 0f, alto), size = androidx.compose.ui.geometry.Size(size.width, alto)) } }
+            .padding(horizontal = MARGEN).navigationBarsPadding().padding(bottom = ALTO_MUELLE), content = contenido)
     }
 }

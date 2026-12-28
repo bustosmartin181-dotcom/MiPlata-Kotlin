@@ -13,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -32,8 +31,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -213,7 +213,7 @@ internal fun precioTxt(s: Situacion, e: Estacion): String {
 fun Mapita(m: DondeCargo.Mapa, km: Double?, pos: Pair<Double, Double>?, ida: Boolean, recomendada: Estacion?, alto: Dp = 230.dp) {
     val k = LocalColores.current
     val medidor = rememberTextMeasurer()
-    val rosa = Color(0xFFE8487E); val violeta = Color(0xFF8A4BE0); val verde = k.bien
+    val rosa = CORAL; val violeta = MAR; val verde = k.bien
     val etiqueta = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = k.texto)
     Canvas(Modifier.fillMaxWidth().height(alto).clip(RoundedCornerShape(16.dp))
         .background(Brush.verticalGradient(if (k.oscuro) listOf(Color(0xFF182033), Color(0xFF1E1A30)) else listOf(Color(0xFFEAF3FF), Color(0xFFF4F0FF))))) {
@@ -340,7 +340,7 @@ fun TarjetaMapita(v: Vacaciones, hoy: String, sincro: Sincro?, alAbrir: () -> Un
                 fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
         }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFFF7A45), Color(0xFFE8487E), Color(0xFF8A4BE0))))
+            .background(Brush.linearGradient(listOf(CORAL, CORAL)))
             .clickable(onClick = alAbrir).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
             Text(if (m == null) "📥 Bajar estaciones y precios" else "⛽ ¿Dónde cargo?", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
         }
@@ -426,8 +426,16 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
     if (cabecera) Cabecera("⛽ ¿Dónde cargo?", s.mapa?.let { "${it.desde.substringBefore(',')} → ${it.hasta.substringBefore(',')} · sin internet" }
         ?: "el mapita de tu ruta", alVolver)
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Tablero(s.litros?.let { (it / s.tanque).toFloat() }, s.litros?.let { "${litrosTxt(it)} litros" } ?: "¿Cuánto hay?",
+        s.litros?.let { "alcanzan para unos ${miles(it * s.kml)} km" } ?: "Tocá lo que marca la aguja del auto")
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val m = s.mapa
+        /* ---- la aguja: desde ahí la app va descontando los km que hacen ---- */
+        Caja {
+            Text("¿Cuánto marca la aguja?", fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
+            Aguja(s) { f -> Tanqueo.guardarRef(ctx, v, s.marca, f * s.tanque); reloj++ }
+            if (s.litros != null && m != null) BotonSuave("✓ Ya cargué nafta") { cargue = null; cargueAbierto = true }
+        }
         if (m == null) {
             Caja {
                 Etiqueta("📥 Primero, con internet (wifi o datos)")
@@ -440,6 +448,15 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
             return@Column
         }
 
+        /* ---- el tablero ---- */
+        val c = s.consejo
+        when {
+            s.litros == null -> {}
+            c == null -> Suelto(if (s.pos == null) "Esperando el GPS para decirte dónde cargar…" else "No pude ubicarte en la ruta.")
+            else -> TarjetaConsejo(s, c, alLlevar = { est -> llevarA(ctx, est.lat, est.lon) },
+                alCargue = { est -> cargue = est; cargueAbierto = true })
+        }
+
         /* ---- 🗺️ el mapita ---- */
         Caja {
             MapaReal(m, s.km, s.pos, s.ida, s.consejo?.estacion, { e -> precioCorto(s, e) }, alto = 330.dp,
@@ -447,8 +464,7 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
             elegida?.let { est -> FichaEstacion(s, est, alLlevar = { llevarA(ctx, est.lat, est.lon) }, alCerrar = { elegida = null }) }
             BotonSuave("⤢ Ver el mapa grande") { grande = true }
             EstadoMapaOffline(m)
-            BarraTanque(s)
-            Text(lineaConsumo(s), fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
+            Text(lineaConsumo(s), fontSize = 14.sp, color = k.suave, lineHeight = 18.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(true to "🚗 Ida", false to "🏠 Vuelta").forEach { (ida, t) ->
                     Opcion("", t, null, s.ida == ida, Modifier.weight(1f)) { Tanqueo.guardarSentido(ctx, v, ida); reloj++ }
@@ -458,19 +474,6 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
                 fontSize = 12.5.sp, color = k.naranja)
             else if (s.lejos > 30 && s.lejos < Double.MAX_VALUE) Text("Estás a ${s.lejos.toLong()} km de la ruta guardada: el consejo cuenta desde el punto más cercano.",
                 fontSize = 12.5.sp, color = k.naranja)
-        }
-
-        /* ---- ✅ el consejo ---- */
-        val c = s.consejo
-        when {
-            s.litros == null -> Caja {
-                Etiqueta("Primero: ¿cuánto marca la aguja?")
-                Text("Tocá lo que ves en el tablero del auto. Desde ahí la app va descontando los km que hacés.", fontSize = 13.sp, color = k.suave)
-                Aguja(s) { f -> Tanqueo.guardarRef(ctx, v, s.marca, f * s.tanque); reloj++ }
-            }
-            c == null -> Caja { Text(if (s.pos == null) "Esperando el GPS para decirte dónde cargar…" else "No pude ubicarte en la ruta.", color = k.suave) }
-            else -> TarjetaConsejo(s, c, alLlevar = { est -> llevarA(ctx, est.lat, est.lon) },
-                alCargue = { est -> cargue = est; cargueAbierto = true })
         }
 
         /* ---- ⛽ las que vienen ---- */
@@ -488,16 +491,6 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
                 }
                 if (i < min(5, c.otras.lastIndex)) HorizontalDivider(color = k.linea)
             }
-        }
-
-        /* ---- la aguja ---- */
-        if (s.litros != null) Caja {
-            Etiqueta("¿Cuánto marca la aguja?")
-            Text("Si no coincide con lo que calcula la app, tocá lo que ves en el tablero y se corrige solo. " +
-                "Cada vez que tocás \"Ya cargué\", la app vuelve a medir cuántos km/l hace tu auto y mueve el punto de carga.",
-                fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
-            Aguja(s) { f -> Tanqueo.guardarRef(ctx, v, s.marca, f * s.tanque); reloj++ }
-            BotonSuave("✓ Ya cargué (en otra estación)") { cargue = null; cargueAbierto = true }
         }
 
         /* ---- 📍 seguir el viaje ---- */
@@ -540,61 +533,61 @@ fun PantallaCarga(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, si
     }
 }
 
-/** Reserva · ¼ · ½ · ¾ · Lleno (marcada la más parecida a lo que calcula la app). */
+/** Poca (reserva) · 1/4 · 1/2 · 3/4 · Lleno (marcada la más parecida a lo que calcula la app). */
 @Composable
 private fun Aguja(s: Situacion, alElegir: (Double) -> Unit) {
-    val ops = listOf(0.1 to "Reserva", 0.25 to "¼", 0.5 to "½", 0.75 to "¾", 1.0 to "Lleno")
+    val ops = listOf(0.1 to "Poca", 0.25 to "1/4", 0.5 to "1/2", 0.75 to "3/4", 1.0 to "Lleno")
     val cerca = s.litros?.let { l -> ops.minByOrNull { abs(it.first * s.tanque - l) }?.first }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ops.forEach { (f, t) -> Opcion("", t, null, f == cerca, Modifier.weight(1f)) { alElegir(f) } }
     }
 }
 
+/** Dónde cargar, cuántos litros y cuánto sale: la hoja amarilla, lo que hay que hacer ahora. */
 @Composable
-private fun TarjetaConsejo(s: Situacion, c: DondeCargo.Consejo, alLlevar: (Estacion) -> Unit, alCargue: (Estacion) -> Unit) {
+private fun TarjetaConsejo(s: Situacion, c: DondeCargo.Consejo, alLlevar: (Estacion) -> Unit, alCargue: (Estacion) -> Unit) = SobreSol {
     val k = LocalColores.current
     val e = c.estacion
-    val forma = RoundedCornerShape(20.dp)
-    Column(Modifier.fillMaxWidth().clip(forma).background(k.tarjeta).border(2.dp, if (c.apurado) k.rojo else k.bien, forma).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Caja {
         if (e == null) {
-            Text("✅ POR AHORA NO HACE FALTA", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = k.bien)
-            Text(c.porque, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = k.texto)
-            return@Column
+            Text("Por ahora no hace falta cargar", fontSize = 23.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
+            Text(c.porque, fontSize = 15.5.sp, lineHeight = 20.sp, color = k.texto)
+            return@Caja
         }
-        Text(if (c.apurado) "⚠️ CARGÁ YA EN" else "✅ TE CONVIENE CARGAR EN", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
-            color = if (c.apurado) k.rojo else k.bien)
-        Text(e.titulo, fontSize = 22.sp, fontWeight = FontWeight.Black, color = k.texto)
-        Text((if (c.deVuelta) "a la vuelta" else "a ${kmTxt(c.kmHasta)} km · unos ${DondeCargo.minutos(c.kmHasta)} minutos") + " · ${precioTxt(s, e)}",
-            fontSize = 14.sp, color = k.suave)
-        if (e.precio > 0 && Regex("""\d{4}-\d{2}-\d{2}""").matches(e.fecha.take(10)))
-            Text("precio de esa estación, del ${Fechas.diaYMes(e.fecha.take(10))}", fontSize = 12.sp, color = k.suave)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Cuadro("Cargá", if (c.lleno) "lleno" else "${litrosTxt(c.litros)} L", if (c.lleno) "unos ${litrosTxt(c.litros)} L" else "no más", Modifier.weight(1f))
+        Text((if (c.apurado) "⚠️ Cargá ya en " else "Cargá en ") + e.titulo, fontSize = 23.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, color = if (c.apurado) k.rojo else k.texto)
+        Text((if (c.deVuelta) "a la vuelta" else "a ${kmTxt(c.kmHasta)} km, unos ${DondeCargo.minutos(c.kmHasta)} minutos") + " · ${precioTxt(s, e)}", fontSize = 15.sp, lineHeight = 19.sp, color = k.texto)
+        Text(c.porque, fontSize = 15.sp, lineHeight = 19.sp, color = k.texto)
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             val plata = c.litros * s.precioLocal(e)
-            Cuadro("Sale más o menos", if (e.pais == "AR") dinero(plata) else montoMoneda(plata, s.moneda), (if (e.pais == "AR") null else enAr(plata, s.moneda)) ?: "en efectivo", Modifier.weight(1f))
+            NumeroGrande("${litrosTxt(c.litros)} L", if (c.lleno) "hasta llenar" else "no más", Modifier.weight(0.7f), k.texto)
+            NumeroGrande(if (e.pais == "AR") dinero(plata) else montoMoneda(plata, s.moneda), (if (e.pais == "AR") null else enAr(plata, s.moneda)) ?: "en efectivo", Modifier.weight(1.3f), k.texto)
         }
-        Text("💡 " + c.porque, fontSize = 13.5.sp, lineHeight = 18.sp, color = if (k.oscuro) Color(0xFFFFE2A8) else Color(0xFF5A4214),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (k.oscuro) Color(0xFF3A2E14) else Color(0xFFFFF8EC)).padding(12.dp))
+        if (e.precio > 0 && Regex("""\d{4}-\d{2}-\d{2}""").matches(e.fecha.take(10)))
+            Text("Precio de esa estación, del ${Fechas.diaYMes(e.fecha.take(10))}.", fontSize = 14.sp, color = k.suave)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (k.oscuro) Color(0xFFE8ECF4) else Color(0xFF1B2230))
-                .clickable { alLlevar(e) }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                Text("🧭 Llevame", fontWeight = FontWeight.ExtraBold, color = if (k.oscuro) Color(0xFF1B2230) else Color.White)
-            }
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(k.campo).clickable { alCargue(e) }.padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center) { Text("✓ Ya cargué", fontWeight = FontWeight.ExtraBold, color = k.texto) }
+            BotonEscena("Llevame", TINTA, Color.White, Modifier.weight(1f)) { alLlevar(e) }
+            BotonEscena("Ya cargué", PAPEL, TINTA, Modifier.weight(1f)) { alCargue(e) }
         }
     }
 }
 
+/** El tablero del auto: la aguja marca cuánto queda. [f] = de 0 a 1; null = todavía no se sabe. */
 @Composable
-private fun Cuadro(arriba: String, grande: String, abajo: String, modifier: Modifier) {
-    val k = LocalColores.current
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(k.campo).padding(vertical = 10.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(arriba, fontSize = 12.sp, color = k.suave, fontWeight = FontWeight.Bold)
-        Text(grande, fontSize = 20.sp, fontWeight = FontWeight.Black, color = k.texto, textAlign = TextAlign.Center)
-        Text(abajo, fontSize = 12.sp, color = k.suave, fontWeight = FontWeight.Bold)
+internal fun Tablero(f: Float?, grande: String, abajo: String) {
+    val horizonte = LocalHorizonte.current; val desliza = LocalDesliza.current
+    val aguja by androidx.compose.animation.core.animateFloatAsState((f ?: 0f).coerceIn(0f, 1f), androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 60f), label = "aguja")
+    Lienzo(400f, 236f, Modifier.aSangre().aspectRatio(400f / 236f).onGloballyPositioned { horizonte?.floatValue = it.positionInRoot().y + (desliza?.value ?: 0) + it.size.height * 0.6f }) {
+        val noche = Color(0xFF1A1C2C); val gris = Color(0xFF33374F)
+        f("M0 74q70 -34 130 -8t120 -20 150 14v60H0z", Color(0xFF5C2F55)); f("M0 237V128Q200 10 400 128V237z", noche)
+        fun arco(color: Color, desde: Float, barrido: Float) = this.s.drawArc(color, desde, barrido, false, Offset(62f, 58f), Size(276f, 276f), style = Stroke(22f))
+        arco(gris, 180f, 180f); if (f != null) arco(SOL, 180f, 180f * aguja); arco(CORAL, 180f, 31f)
+        val a = Math.toRadians(-90.0 + 180 * aguja)
+        val punta = Offset(200f + 118f * Math.sin(a).toFloat(), 196f - 118f * cos(a).toFloat())
+        this.s.drawLine(if (f == null) gris else Color.White, Offset(200f, 196f), punta, 7f, StrokeCap.Round); c(200f, 196f, 15f, CORAL)
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(grande, color = Color.White, fontSize = 42.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(abajo, color = Color.White, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -647,7 +640,7 @@ internal fun precioCorto(s: Situacion, e: Estacion): String {
 internal fun FichaEstacion(s: Situacion, e: Estacion, alLlevar: () -> Unit, alCerrar: () -> Unit) {
     val k = LocalColores.current
     val dist = s.km?.let { kk -> if (s.ida) e.km - kk else kk - e.km }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.fondo).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.campo).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("⛽ ${e.titulo}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = k.texto)
             Text(precioTxt(s, e) + (dist?.let { d -> if (d >= 0) " · a ${kmTxt(d)} km" else " · ya la pasaste" } ?: ""),

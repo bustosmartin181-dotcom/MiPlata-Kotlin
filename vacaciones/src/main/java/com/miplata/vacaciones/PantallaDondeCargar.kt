@@ -5,7 +5,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.miplata.kotlin.nucleo.DondeCargo
@@ -31,6 +30,8 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
     val hasta = (m?.hasta ?: v.destino).substringBefore(',').ifBlank { "destino" }
     if (cabecera) Cabecera("⛽ Dónde cargar", "ida y vuelta · $desde → $hasta", alVolver)
 
+    Tablero(1f, "${litrosPlan(s.tanque)} litros", if (e.idaYVuelta) "así salen: con el tanque lleno" else "salen con el tanque lleno")
+    Spacer(Modifier.height(12.dp))
     if (m == null) {
         Caja {
             Etiqueta("📥 Primero, las estaciones de tu ruta")
@@ -53,13 +54,6 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
     var grande by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Caja {
-            MapaReal(m, null, null, true, null, { est -> precioCorto(s, est) }, alto = 330.dp, interactivo = true,
-                alTocar = { elegida = it }, marcadas = marcadas)
-            elegida?.let { est -> FichaEstacion(s, est, alLlevar = { llevarA(ctx, est.lat, est.lon) }, alCerrar = { elegida = null }) }
-            BotonSuave("⤢ Ver el mapa grande") { grande = true }
-        }
-
         @Composable
         fun tramo(titulo: String, inicio: Pair<String, String>, paradas: List<IndexedValue<DondeCargo.Parada>>, fin: Pair<String, String>?) {
             Caja {
@@ -79,9 +73,16 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
             }
         }
 
+        val conIndice = plan.paradas.withIndex().toList()
+        tramo("🚗 Ida", "🏠 Salís de $desde" to "con el tanque lleno (${litrosPlan(plan.salisCon)} L)", conIndice.filter { !it.value.vuelta },
+            "🏖️ Llegás a $hasta" to "con unos ${litrosPlan(plan.llegasAlDestinoCon.coerceAtLeast(0.0))} L en el tanque")
+        if (plan.llegasACasaCon != null) tramo("🏠 Vuelta", "🏖️ Salís de $hasta" to "después de pasear unos ${paseo.toInt()} km allá",
+            conIndice.filter { it.value.vuelta },
+            "🏠 Llegás a $desde" to "con unos ${litrosPlan((plan.llegasACasaCon ?: 0.0).coerceAtLeast(0.0))} L en el tanque")
+
         /* 🚙 los km que van a dar vueltas allá: cambian cuánto cargar (y dónde) */
         if (plan.llegasACasaCon != null) Caja {
-            Etiqueta("🚙 ¿Cuánto van a pasear allá?", ayuda = "Los km que van a andar con el auto en $hasta y alrededores (salidas, playas, " +
+            Etiqueta("¿Cuánto van a pasear?", ayuda = "Los km que van a andar con el auto en $hasta y alrededores (salidas, playas, " +
                 "ir al súper). La app los suma entre la llegada y la vuelta para saber cuánta nafta llevar y dónde cargar.")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(50.0, 100.0, 200.0, 300.0, 500.0).forEach { km ->
@@ -90,12 +91,12 @@ fun PantallaDondeCargar(e: EstadoViaje, v: Vacaciones, irACarga: () -> Unit, alV
             }
         }
 
-        val conIndice = plan.paradas.withIndex().toList()
-        tramo("🚗 Ida", "🏠 Salís de $desde" to "con el tanque lleno (${litrosPlan(plan.salisCon)} L)", conIndice.filter { !it.value.vuelta },
-            "🏖️ Llegás a $hasta" to "con unos ${litrosPlan(plan.llegasAlDestinoCon.coerceAtLeast(0.0))} L en el tanque")
-        if (plan.llegasACasaCon != null) tramo("🏠 Vuelta", "🏖️ Salís de $hasta" to "después de pasear unos ${paseo.toInt()} km allá",
-            conIndice.filter { it.value.vuelta },
-            "🏠 Llegás a $desde" to "con unos ${litrosPlan((plan.llegasACasaCon ?: 0.0).coerceAtLeast(0.0))} L en el tanque")
+        Caja {
+            MapaReal(m, null, null, true, null, { est -> precioCorto(s, est) }, alto = 330.dp, interactivo = true,
+                alTocar = { elegida = it }, marcadas = marcadas)
+            elegida?.let { est -> FichaEstacion(s, est, alLlevar = { llevarA(ctx, est.lat, est.lon) }, alCerrar = { elegida = null }) }
+            BotonSuave("⤢ Ver el mapa grande") { grande = true }
+        }
 
         Caja {
             Text("La cuenta usa ${"%.1f".format(s.kml).replace('.', ',')} km/l en llano (${if (m.conRelieve) "más gasto en cada subida y menos en las bajadas" else "un 15% más en la cordillera"}), un tanque de " +
@@ -119,10 +120,10 @@ private fun litrosPlan(l: Double) = Math.round(l).toString()
 fun PantallaNafta(e: EstadoViaje, v: Vacaciones, alAnotar: (Anotado) -> Unit, sincro: Sincro?, alVolver: () -> Unit, enLaRuta: Boolean? = null) {
     val enViaje = v.fechaIda.isNotBlank() && e.hoy >= v.fechaIda
     var ruta by remember { mutableStateOf(enLaRuta ?: enViaje) }
-    Cabecera("⛽ Nafta", (v.desde.substringBefore(',').ifBlank { "casa" }) + " → " + v.destino.substringBefore(',').ifBlank { "destino" }, alVolver)
-    Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Opcion("🗓️", "Antes de salir", null, !ruta, Modifier.weight(1f)) { ruta = false }
-        Opcion("📍", "En la ruta", null, ruta, Modifier.weight(1f)) { ruta = true }
+    Cabecera("Nafta", null, alVolver)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Opcion("", "Antes de salir", null, !ruta, Modifier.weight(1f)) { ruta = false }
+        Opcion("", "En la ruta", null, ruta, Modifier.weight(1f)) { ruta = true }
     }
     if (ruta) PantallaCarga(e, v, alAnotar, sincro, alVolver, cabecera = false)
     else PantallaDondeCargar(e, v, irACarga = { ruta = true }, alVolver = alVolver, cabecera = false)

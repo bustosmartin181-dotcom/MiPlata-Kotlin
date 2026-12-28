@@ -18,7 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -44,7 +44,6 @@ import com.miplata.kotlin.ui.dinero
 import com.miplata.kotlin.ui.guardarCotizaciones
 import com.miplata.kotlin.ui.montoMoneda
 import com.miplata.kotlin.ui.porDolarAlla as cambioDeAlla
-import com.miplata.kotlin.ui.pesosCentavos
 import com.miplata.kotlin.ui.textoMonto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,7 +58,7 @@ private const val MARGEN_ACA = com.miplata.kotlin.nucleo.InformeViaje.MARGEN_CAS
 private fun prefs(ctx: Context) = ctx.getSharedPreferences("divisas", Context.MODE_PRIVATE)
 
 @Composable
-fun PantallaCambio(monedaViaje: String, alAnotar: ((String, Double, String, Double) -> Unit)? = null) {
+fun PantallaCambio(monedaViaje: String, alVolver: () -> Unit, alAnotar: ((String, Double, String, Double) -> Unit)? = null) {
     val k = LocalColores.current
     val ctx = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -112,69 +111,36 @@ fun PantallaCambio(monedaViaje: String, alAnotar: ((String, Double, String, Doub
     val n = (if (alReves) tres.argentinos else if (mon == "USD") tres.dolares else tres.alla) ?: 0.0
     fun resultado(ppu: Double) = if (alReves) montoMoneda(n / ppu, mon) else dinero(n * ppu)
 
-    Cabecera("¿Cuánto me sale?", "${m.nombre.lowercase()} ${m.bandera} · " + when {
-        buscando -> "buscando…"
-        cot == null -> "sin cotización"
-        cot!!.fecha == hoy -> "hoy " + (hora.ifBlank { horaCotizacion(ctx).substringAfter(' ') })
-        else -> "del ${Fechas.diaYMes(cot!!.fecha)}"
-    })
+    Cabecera("¿Cuánto es?", "Escribí en cualquier billete. " + when {
+        buscando -> "Buscando el cambio…"
+        cot == null -> "Falta la cotización."
+        cot!!.fecha == hoy -> "Cambio de hoy, " + (hora.ifBlank { horaCotizacion(ctx).substringAfter(' ') })
+        else -> "Cambio del ${Fechas.diaYMes(cot!!.fecha)}"
+    }, alVolver)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (mon != "USD") BotonCamara { camara = true }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Divisas.MONEDAS.filter { it.codigo != "ARS" && (it.codigo != "USD" || monViaje == null) }.sortedByDescending { it.codigo == monViaje }.forEach { mo ->
-                FilterChip(selected = mon == mo.codigo, onClick = { mon = mo.codigo; if (mon == "USD" && en == Divisas.Escribe.ALLA) { en = Divisas.Escribe.DOLARES; monto = "" } }, label = { Text("${mo.bandera} ${mo.codigo}") })
+        /* 🇨🇱 🇺🇸 🇦🇷 tres billetes juntos: se escribe en cualquiera y los otros se calculan solos */
+        val ejemplo = escrito == null
+        fun poner(q: Divisas.Escribe): (String) -> Unit = { t -> if (q == en || t.isNotEmpty()) { en = q; monto = t } }
+        fun texto(q: Divisas.Escribe) = monto.takeIf { q == en }
+        if (mon != "USD") Billete(m.nombre, mon, tres.alla, texto(Divisas.Escribe.ALLA), ejemplo, poner(Divisas.Escribe.ALLA))
+        Billete("Dólares", "USD", tres.dolares, texto(Divisas.Escribe.DOLARES), ejemplo, poner(Divisas.Escribe.DOLARES))
+        Billete("Pesos argentinos", "ARS", tres.argentinos, texto(Divisas.Escribe.ARGENTINOS), ejemplo, poner(Divisas.Escribe.ARGENTINOS))
+        Caja {
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                val q = if (mon == "USD") Divisas.Escribe.DOLARES else Divisas.Escribe.ALLA
+                (if (mon == "CLP") listOf(1000, 5000, 10000, 20000) else listOf(10, 20, 50, 100)).forEach { x ->
+                    Opcion("", miles(x.toDouble()), null, en == q && escrito == x.toDouble(), Modifier.weight(1f)) { en = q; monto = "$x" } }
             }
-        }
-        /* 🇺🇸 🇨🇱 🇦🇷 los tres valores juntos: se escribe en cualquiera y los otros se calculan solos */
-        Caja(fondo = Brush.linearGradient(listOf(k.verde.copy(alpha = if (k.oscuro) 0.22f else 0.14f), k.tarjeta, k.tarjeta))) {
-            Etiqueta("Escribí en cualquiera")
-            val ejemplo = escrito == null
-            fun poner(q: Divisas.Escribe): (String) -> Unit = { t -> if (q == en || t.isNotEmpty()) { en = q; monto = t } }
-            fun texto(q: Divisas.Escribe) = monto.takeIf { q == en }
-            RenglonMoneda("🇺🇸", "Dólar", "USD", tres.dolares, texto(Divisas.Escribe.DOLARES), ejemplo, poner(Divisas.Escribe.DOLARES))
-            if (mon != "USD") RenglonMoneda(m.bandera, m.nombre, mon, tres.alla, texto(Divisas.Escribe.ALLA), ejemplo, poner(Divisas.Escribe.ALLA))
-            RenglonMoneda("🇦🇷", "Peso argentino", "ARS", tres.argentinos, texto(Divisas.Escribe.ARGENTINOS), ejemplo, poner(Divisas.Escribe.ARGENTINOS))
-            val porUno = listOfNotNull(porDolarAlla.takeIf { it > 0 }?.let { montoMoneda(it, mon) }, cot?.oficial?.takeIf { it > 0 }?.let { "🇦🇷 " + dinero(it) })
-            if (porUno.isNotEmpty()) Text("1 dólar = " + porUno.joinToString(" = "), fontSize = 12.5.sp, color = k.suave,
+            if (mon != "USD") BotonCamara { camara = true }
+            val porUno = listOfNotNull(porDolarAlla.takeIf { it > 0 && mon != "USD" }?.let { montoMoneda(it, mon) }, cot?.oficial?.takeIf { it > 0 }?.let { "🇦🇷 " + dinero(it) })
+            if (porUno.isNotEmpty()) Text("1 dólar = " + porUno.joinToString(" = "), fontSize = 15.sp, color = k.suave,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             if (mon != "USD" && porDolarAlla <= 0 && !buscando) Text("Falta el cambio del ${m.nombre.lowercase()}: cargalo abajo o traelo de nuevo.",
-                fontSize = 12.5.sp, color = k.naranja, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        }
-
-        /* con una sola forma de pagar no hay nada que comparar: ese valor ya está arriba, en 🇦🇷 */
-        val hayFormas = formas.size > 1
-        if (formas.isNotEmpty()) { if (hayFormas) Caja {
-            Etiqueta(if (alReves) "Te alcanza para" else "Formas de pagarlo", ayuda = "Lo mismo que cuesta allá, pagado de distintas formas.\n\n" + (if (efectivo) "" else "💳 Tarjeta en dólares: pagás el resumen con dólares que ya tenés, sin el 30%.\n") + "💵 Efectivo: dólares del banco cambiados en una casa de cambio de allá.\n🏦 Comprados acá: la moneda de allá comprada en una casa de cambio de Mendoza con pesos.\n" + (if (efectivo) "" else "💳 Tarjeta en pesos: dólar oficial + 30% de percepción.\n") + "\nEn verde la más barata, en rojo la más cara. Las cuentas salen de las cotizaciones de abajo.")
-            formas.forEachIndexed { i, f ->
-                Fila(f.titulo, resultado(f.ppu), f.nota, linea = i < formas.lastIndex,
-                    colorMonto = when { f == mejor && formas.size > 1 -> k.bien; f.cara -> k.rojo; else -> k.texto })
-            }
-        } } else if (!buscando) Text(aviso ?: "Sin cotización para ${m.nombre.lowercase()}: cargala abajo o traela de nuevo.", fontSize = 12.5.sp, color = k.naranja)
-        mejor?.takeIf { formas.size > 1 }?.let { f -> Pastilla("✓ Lo más barato: " + f.corto) }
-        Caja(relleno = 12.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("💵 Solo efectivo", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.texto)
-                    Text(if (efectivo) "Las formas con tarjeta están escondidas" else "También muestra pagar con tarjeta", fontSize = 12.5.sp, color = k.suave)
-                }
-                Switch(efectivo, { efectivo = it; ponerSoloEfectivo(ctx, it) })
-            }
-        }
-        /* cuánta plata llevar a la casa de cambio de acá */
-        if (!alReves && mon != "USD" && pesosAca > 0 && n > 0) {
-            val llevar = Math.ceil(n * pesosAca / 1000.0) * 1000.0
-            Caja {
-                Etiqueta("Para comprarlos acá", ayuda = "Cuántos pesos en efectivo llevar a una casa de cambio de acá (Mendoza) para comprar esa cantidad de la moneda de allá.\n\nCuenta: lo que escribiste arriba × lo que cobra la casa de cambio por cada unidad (el último renglón de Cotizaciones), redondeado para arriba a los mil.\n\nSi no cargaste lo que cobra tu casa de cambio, se estima con el oficial + 16%.")
-                Text("Para ${montoMoneda(n, mon)} llevá unos ${dinero(llevar)} en efectivo a la casa de cambio.", fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold, color = k.texto)
-                Text(if (acaEditado) "Con la cotización que cargaste abajo." else
-                    "Es un estimado: preguntá cuánto te cobran el ${m.nombre.lowercase()} y cargalo abajo en \"1 ${m.codigo} en la casa de cambio de acá\".",
-                    fontSize = 12.5.sp, color = k.suave)
-            }
+                fontSize = 15.sp, color = k.naranja, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
 
         Caja {
-            Etiqueta("Cotizaciones (tocá para cambiarlas)", ayuda = "Los números con los que la app hace todas las cuentas. Se bajan solos de internet cada día, pero si ves otro precio (en el banco o en la casa de cambio), tocalo y cambialo: lo que cargás a mano queda guardado.")
+            Etiqueta("Las cotizaciones", ayuda = "Los números con los que la app hace todas las cuentas. Se bajan solos de internet cada día, pero si ves otro precio (en el banco o en la casa de cambio), tocalo y cambialo: lo que cargás a mano queda guardado.")
             val cargado = cot != null
             var txtDolar by remember(cargado) { mutableStateOf(cot?.oficial?.let { textoMonto(Math.round(it * 100) / 100.0) } ?: "") }
             FilaEditable("🇺🇸 Dólar oficial (venta)", txtDolar, "$") { t ->
@@ -204,41 +170,102 @@ fun PantallaCambio(monedaViaje: String, alAnotar: ((String, Double, String, Doub
                     if (d > 0) { pesosAca = d; prefs(ctx).edit().putString("aca_$mon", d.toString()).apply() }
                 }
             }
-            if (cot?.aproximado == true) Text("⚠️ No pude traer el dólar del banco: es aproximado.", fontSize = 12.sp, color = k.naranja)
+            if (cot?.aproximado == true) Text("⚠️ No pude traer el dólar del banco: es aproximado.", fontSize = 14.sp, color = k.naranja)
+            BotonSuave(if (buscando) "Buscando…" else "🔄 Traer las de hoy", cargando = buscando) { actualizar() }
         }
-        BotonSuave(if (buscando) "Buscando…" else "🔄 Traer las cotizaciones de hoy", cargando = buscando) { actualizar() }
-        if (!efectivo) Text("El 30% de la tarjeta se puede descontar de Ganancias o Bienes Personales, o pedir que te lo devuelvan.", fontSize = 12.sp, color = k.suave)
+        /* con una sola forma de pagar no hay nada que comparar: ese valor ya está arriba, en 🇦🇷 */
+        val hayFormas = formas.size > 1
+        if (formas.isNotEmpty()) { if (hayFormas) Caja {
+            Etiqueta(if (alReves) "Te alcanza para" else "Formas de pagarlo", ayuda = "Lo mismo que cuesta allá, pagado de distintas formas.\n\n" + (if (efectivo) "" else "💳 Tarjeta en dólares: pagás el resumen con dólares que ya tenés, sin el 30%.\n") + "💵 Efectivo: dólares del banco cambiados en una casa de cambio de allá.\n🏦 Comprados acá: la moneda de allá comprada en una casa de cambio de Mendoza con pesos.\n" + (if (efectivo) "" else "💳 Tarjeta en pesos: dólar oficial + 30% de percepción.\n") + "\nEn verde la más barata, en rojo la más cara. Las cuentas salen de las cotizaciones de arriba.")
+            formas.forEachIndexed { i, f ->
+                Fila(f.titulo, resultado(f.ppu), f.nota, linea = i < formas.lastIndex,
+                    colorMonto = when { f == mejor && formas.size > 1 -> k.bien; f.cara -> k.rojo; else -> k.texto })
+            }
+        } } else if (!buscando) Suelto(aviso ?: "Sin cotización para ${m.nombre.lowercase()}: cargala arriba o traela de nuevo.")
+        mejor?.takeIf { formas.size > 1 }?.let { f -> Suelto("✓ Lo más barato: " + f.corto) }
+        Caja(relleno = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("💵 Solo efectivo", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = k.texto)
+                    Text(if (efectivo) "Las formas con tarjeta están escondidas" else "También muestra pagar con tarjeta", fontSize = 12.5.sp, color = k.suave)
+                }
+                Switch(efectivo, { efectivo = it; ponerSoloEfectivo(ctx, it) })
+            }
+        }
+        /* cuánta plata llevar a la casa de cambio de acá */
+        if (!alReves && mon != "USD" && pesosAca > 0 && n > 0) {
+            val llevar = Math.ceil(n * pesosAca / 1000.0) * 1000.0
+            Caja {
+                Etiqueta("Para comprarlos acá", ayuda = "Cuántos pesos en efectivo llevar a una casa de cambio de acá (Mendoza) para comprar esa cantidad de la moneda de allá.\n\nCuenta: lo que escribiste arriba × lo que cobra la casa de cambio por cada unidad (el último renglón de Cotizaciones), redondeado para arriba a los mil.\n\nSi no cargaste lo que cobra tu casa de cambio, se estima con el oficial + 16%.")
+                Text("Para ${montoMoneda(n, mon)} llevá unos ${dinero(llevar)} en efectivo a la casa de cambio.", fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold, color = k.texto)
+                Text(if (acaEditado) "Con la cotización que cargaste arriba." else
+                    "Es un estimado: preguntá cuánto te cobran el ${m.nombre.lowercase()} y cargalo arriba en \"1 ${m.codigo} en la casa de cambio de acá\".",
+                    fontSize = 12.5.sp, color = k.suave)
+            }
+        }
+
+        Desplegable("🌎 Otra moneda") {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Divisas.MONEDAS.filter { it.codigo != "ARS" && (it.codigo != "USD" || monViaje == null) }.sortedByDescending { it.codigo == monViaje }.forEach { mo ->
+                    FilterChip(selected = mon == mo.codigo, onClick = { mon = mo.codigo; if (mon == "USD" && en == Divisas.Escribe.ALLA) { en = Divisas.Escribe.DOLARES; monto = "" } }, label = { Text("${mo.bandera} ${mo.codigo}") })
+                }
+            }
+        }
+        if (!efectivo) Suelto("El 30% de la tarjeta se puede descontar de Ganancias o Bienes Personales, o pedir que te lo devuelvan.")
     }
     if (camara) CamaraPrecios(mon, alCerrar = { camara = false; cot = cotizacionesGuardadas(ctx) }, alAnotar = alAnotar)
 }
 
-/** Un renglón de los tres: la bandera, la moneda y el monto grande. Al tocarlo queda vacío para escribir (con lo que valía, clarito);
+/** Los dos colores de cada billete: el papel y la tinta. */
+private fun coloresDe(codigo: String): Pair<Color, Color> = when (codigo) {
+    "CLP" -> Color(0xFFA9C1EF) to Color(0xFF3B5FB0); "USD" -> Color(0xFFA8D8B1) to Color(0xFF2F7A4B); "ARS" -> Color(0xFFF3C795) to Color(0xFFB5672A)
+    else -> Color(0xFFD9B8E0) to Color(0xFF7B4A8C)
+}
+
+/** Un billete con su monto grande. Al tocarlo queda vacío para escribir (con lo que valía, clarito);
     mientras no se escriba nada, los otros no cambian. */
 @Composable
-private fun RenglonMoneda(bandera: String, nombre: String, codigo: String, valor: Double?, texto: String?, ejemplo: Boolean, alEscribir: (String) -> Unit) {
-    val k = LocalColores.current
+private fun Billete(nombre: String, codigo: String, valor: Double?, texto: String?, ejemplo: Boolean, alEscribir: (String) -> Unit) {
     var tocado by remember { mutableStateOf(false) }
     val foco = remember { FocusRequester() }
     val monto = valor?.let { montoSolo(it, codigo) } ?: "—"
-    val forma = RoundedCornerShape(14.dp)
-    Row(Modifier.fillMaxWidth().clip(forma).background(k.campo).border(if (tocado) 2.dp else 1.dp, if (tocado) k.verde else k.linea, forma)
-        .clickable { foco.requestFocus() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(bandera, fontSize = 24.sp)
-        Column(Modifier.padding(start = 10.dp, end = 8.dp)) {
-            Text(codigo, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
-            Text(nombre, fontSize = 12.sp, color = k.suave)
+    val (papel, tinta) = coloresDe(codigo)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(papel).then(if (tocado) Modifier.border(3.dp, SOL, RoundedCornerShape(14.dp)) else Modifier).clickable { foco.requestFocus() }) {
+        Lienzo(400f, 134f, Modifier.matchParentSize(), Encaje.ESTIRAR) {
+            for (i in 0..6) { val rx = 34f + i * 13; val ry = 24f + i * 9
+                s.drawOval(tinta, androidx.compose.ui.geometry.Offset(318f - rx, 67f - ry), androidx.compose.ui.geometry.Size(rx * 2, ry * 2), 0.45f, androidx.compose.ui.graphics.drawscope.Stroke(1.5f)) }
+            f("M0 100q50 -30 100 0t100 0 100 0 100 0v34H0z", tinta, 0.28f)
+            s.drawRoundRect(tinta, androidx.compose.ui.geometry.Offset(8f, 8f), androidx.compose.ui.geometry.Size(384f, 118f), androidx.compose.ui.geometry.CornerRadius(7f), androidx.compose.ui.graphics.drawscope.Stroke(2.5f))
         }
-        val visible = if (tocado) texto.orEmpty() else if (ejemplo) "" else monto
-        val letra = if (maxOf(visible.length, if (visible.isEmpty()) monto.length else 0) > 10) 22.sp else 28.sp
-        val estilo = TextStyle(fontSize = letra, fontWeight = FontWeight.Black, color = k.texto, textAlign = TextAlign.End)
-        BasicTextField(visible, { t -> if (tocado) alEscribir(t.filter { it.isDigit() || it == ',' || it == '.' }) }, textStyle = estilo,
-            cursorBrush = SolidColor(k.verde), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.weight(1f).focusRequester(foco).onFocusChanged { tocado = it.isFocused }.semantics { contentDescription = nombre },
-            decorationBox = { campo -> Box(contentAlignment = Alignment.CenterEnd) {
-                if (visible.isEmpty()) Text(monto, style = estilo, color = k.suave.copy(alpha = 0.5f), maxLines = 1, modifier = Modifier.fillMaxWidth())
-                campo()
-            } })
+        Row(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(start = 20.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(nombre, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = TINTA)
+                val visible = if (tocado) texto.orEmpty() else if (ejemplo) "" else monto
+                val letra = if (maxOf(visible.length, if (visible.isEmpty()) monto.length else 0) > 9) 28.sp else 38.sp
+                val estilo = TextStyle(fontFamily = OUTFIT, fontSize = letra, fontWeight = FontWeight.ExtraBold, color = TINTA)
+                BasicTextField(visible, { t -> if (tocado) alEscribir(t.filter { it.isDigit() || it == ',' || it == '.' }) }, textStyle = estilo,
+                    cursorBrush = SolidColor(CORAL), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth().focusRequester(foco).onFocusChanged { tocado = it.isFocused }.semantics { contentDescription = nombre },
+                    decorationBox = { campo -> Box(contentAlignment = Alignment.CenterStart) {
+                        if (visible.isEmpty()) Text(monto, style = estilo, color = TINTA.copy(alpha = 0.55f), maxLines = 1, modifier = Modifier.fillMaxWidth())
+                        campo()
+                    } })
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Lienzo(60f, 60f, Modifier.size(58.dp)) { c(30f, 30f, 29f, PAPEL); sello(codigo, tinta) }
+                Text(codigo, Modifier.padding(top = 2.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TINTA)
+            }
+        }
     }
+}
+
+/** La cordillera en el chileno, el edificio en el dólar, el sol en el argentino; en los demás, el signo de la moneda. */
+private fun Dibujo.sello(codigo: String, tinta: Color) = when (codigo) {
+    "CLP" -> { f("M8 44L22 22l8 11 8 -16 14 27z", tinta); f("M22 22l4 6 -4 3 -4 -3zM38 17l5 9 -5 3 -4 -4z", Color.White) }
+    "USD" -> f("M10 44h40v5H10zM14 24h32L30 12zM16 26h5v16h-5zM27 26h6v16h-6zM39 26h5v16h-5z", tinta)
+    "ARS" -> { c(30f, 30f, 11f, Color(0xFFE39A2F)); l("M30 8v8M30 44v8M8 30h8M44 30h8M15 15l5 5M40 40l5 5M45 15l-5 5M20 40l-5 5", Color(0xFFE39A2F), 4f, true) }
+    else -> { aro(30f, 30f, 15f, tinta, 5f); c(30f, 30f, 6f, tinta) }
 }
 
 /** "1.500", "10,05": el número solo, sin la moneda (los centavos solo en dólares, euros… y si hacen falta). */
@@ -253,7 +280,7 @@ private fun montoSolo(n: Double, codigo: String): String {
 private fun FilaEditable(etiqueta: String, valor: String, unidad: String, alCambiar: (String) -> Unit) {
     val k = LocalColores.current
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(etiqueta, fontSize = 14.5.sp, color = k.texto, modifier = Modifier.weight(1f))
+        Text(etiqueta, fontSize = 15.sp, lineHeight = 18.sp, color = k.texto, modifier = Modifier.weight(1f))
         Row(Modifier.clip(RoundedCornerShape(10.dp)).background(k.campo).border(1.dp, k.linea, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("$unidad ", fontSize = 13.sp, color = k.suave, fontWeight = FontWeight.Bold)

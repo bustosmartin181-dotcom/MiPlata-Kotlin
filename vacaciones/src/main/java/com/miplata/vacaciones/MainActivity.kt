@@ -7,11 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import com.miplata.kotlin.ui.CAPTURA
-import com.miplata.kotlin.ui.ModoPantalla
 import com.miplata.kotlin.ui.TemaVacaciones
 
 /** 🏖️ Mis vacaciones: una app aparte, solo para las vacaciones. */
@@ -47,13 +45,11 @@ class MainActivity : ComponentActivity() {
         tocaronGuia(intent)
         setContent {
             val modo = Pantalla.modo
-            val oscuro = when (modo) { ModoPantalla.CLARO -> false; ModoPantalla.OSCURO -> true; ModoPantalla.AUTO -> isSystemInDarkTheme() }
-            /* los íconos de arriba (hora, batería) en blanco o en negro según el modo elegido */
-            LaunchedEffect(oscuro, Pantalla.enElInicio) {
-                val estilo = if (oscuro) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                if (Pantalla.enElInicio) enableEdgeToEdge(SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
-                else enableEdgeToEdge(statusBarStyle = estilo, navigationBarStyle = estilo)
+            /* los íconos de arriba (hora, batería) en blanco o en negro según la escena que se ve */
+            LaunchedEffect(Pantalla.escena) {
+                val claro = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                val oscuro = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(if (Pantalla.escena.iconosOscuros) claro else oscuro, if (Pantalla.escena.iconosOscuros && Pantalla.escena !== ESCENA_INICIO) claro else oscuro)
             }
             TemaVacaciones(modo) { App(datos, compartido) }
         }

@@ -74,7 +74,9 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
                    bolsillo: Bolsillo, alGuardarBolsillo: (Bolsillo) -> Unit, alVolver: () -> Unit, abrirProxima: Boolean = false,
                    sincro: Sincro? = null,
                    /** Lo guardado tal cual, sin la plata del fondo: si no, al anotar un cambio el fondo quedaba fijo. */
-                   guardado: Bolsillo = bolsillo) {
+                   guardado: Bolsillo = bolsillo,
+                   /** 🚗 En auto, esto va adentro de la pantalla de la ruta: recibe las paradas y lo anotado. */
+                   ruta: (@Composable (Paradas, @Composable () -> Unit) -> Unit)? = null) {
     val k = LocalColores.current
     val aPesos = aPesosDelViaje(v)
     val paradas = remember(v) { EnElCamino.paradas(v) }
@@ -93,19 +95,7 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
 
     LaunchedEffect(Unit) { if (abrirProxima) proxima?.let { abrir(it) } }
 
-    Cabecera("En el camino", when {
-        dia != null -> "Día $dia de ${v.diasViaje + 1} · anotá lo que va pasando"
-        v.fechaIda.isNotBlank() && v.diasHasta(hoy) != null -> "Arranca el ${Fechas.diaYMes(v.fechaIda)} · ya lo podés mirar"
-        else -> "Lo real contra el plan"
-    }, alVolver)
-    /* 👫 si viajan de a dos: cómo está la conexión (en la cordillera, "sin señal": se manda solo después) */
-    sincro?.let { CartelCompartido(it) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        /* ---- 🧭 lo que toca ahora ---- */
-        TarjetaProxima(v, dia, proxima, aPesos, todasHechas = paradas.isNotEmpty() && proxima == null) { proxima?.let { abrir(it) } }
-
-        /* ---- ✍️ anotar por tipo ---- */
+    val anotar: @Composable () -> Unit = {
         Caja {
             Etiqueta("Anotar lo real")
             Tipo.entries.chunked(3).forEach { fila ->
@@ -114,22 +104,16 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
                 }
             }
         }
-
-        /* ---- 📍 las paradas del plan ---- */
+    }
+    val lasParadas: @Composable () -> Unit = {
         if (paradas.isNotEmpty()) Caja {
             Etiqueta("Las paradas del plan")
             paradas.forEachIndexed { i, p ->
                 FilaParada(p, hechas[p.id]?.value, p == proxima, aPesos, linea = i < paradas.lastIndex) { abrir(p) }
             }
         }
-
-        /* ---- 👛 plata en el bolsillo ---- */
-        TarjetaBolsillo(v, monedas, bolsillo, anotados, alCambie = { cambiando = true }, alSalgo = { saliendo = true })
-
-        /* ---- 📊 plan vs. real ---- */
-        PlanContraReal(v, anotados)
-
-        /* ---- 🧾 lo anotado ---- */
+    }
+    val loAnotado: @Composable () -> Unit = {
         if (anotados.isNotEmpty()) Caja {
             Etiqueta("Lo anotado")
             anotados.withIndex().reversed().forEach { (i, a) ->
@@ -143,6 +127,46 @@ fun PantallaCamino(v: Vacaciones, hoy: String, anotados: List<Anotado>, alGuarda
                     linea = i > 0, izquierda = caritaDe(a.quien, sincro)) { editando = Edicion(t, paradas.firstOrNull { it.id == a.parada }, i) }
             }
         }
+    }
+    /** Queda anotada con lo que dice el plan (el primer tanque, con la tarjeta de Mariela si así lo eligieron). */
+    fun pagar(p: Parada) {
+        val mariela = p.id == EnElCamino.SALIDA && v.tanqueMariela
+        alGuardar(anotados + Anotado(p.titulo, p.monto, p.moneda, if (mariela) pesosConTarjeta(v, p.monto, p.moneda) else aPesos.de(p.monto, p.moneda), hoy, p.tipo.clave,
+            Math.round(p.litros * 10) / 10.0, p.id, mariela = mariela, vence = if (mariela) com.miplata.kotlin.nucleo.LeDebo.venceDe(hoy) else ""))
+    }
+
+    if (ruta != null) ruta(Paradas(paradas, hechas.mapValues { it.value.value }, aPesos::de, ::abrir, ::pagar) { p -> alGuardar(anotados.filter { it.parada != p.id }) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            anotar()
+            if (paradas.size > 12) lasParadas()
+            TarjetaBolsillo(v, monedas, bolsillo, anotados, alCambie = { cambiando = true }, alSalgo = { saliendo = true })
+            PlanContraReal(v, anotados)
+            loAnotado()
+        }
+    } else {
+    Cabecera("En el camino", when {
+        dia != null -> "Día $dia de ${v.diasViaje + 1} · anotá lo que va pasando"
+        v.fechaIda.isNotBlank() && v.diasHasta(hoy) != null -> "Arranca el ${Fechas.diaYMes(v.fechaIda)} · ya lo podés mirar"
+        else -> "Lo real contra el plan"
+    }, alVolver)
+    /* 👫 si viajan de a dos: cómo está la conexión (en la cordillera, "sin señal": se manda solo después) */
+    sincro?.let { CartelCompartido(it) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        /* ---- 🧭 lo que toca ahora ---- */
+        TarjetaProxima(v, dia, proxima, aPesos, todasHechas = paradas.isNotEmpty() && proxima == null) { proxima?.let { abrir(it) } }
+
+        anotar()
+        lasParadas()
+
+        /* ---- 👛 plata en el bolsillo ---- */
+        TarjetaBolsillo(v, monedas, bolsillo, anotados, alCambie = { cambiando = true }, alSalgo = { saliendo = true })
+
+        /* ---- 📊 plan vs. real ---- */
+        PlanContraReal(v, anotados)
+
+        loAnotado()
+    }
     }
 
     editando?.let { ed ->
@@ -184,7 +208,7 @@ fun TarjetaProxima(v: Vacaciones, dia: Int?, proxima: Parada?, aPesos: APesos, t
                 }
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(blanco).clickable(onClick = alAnotar).padding(11.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(if (proxima.tipo == Tipo.NAFTA) "✓ Ya cargué · anotar" else "✓ Ya pagué · anotar", color = Color(0xFFE8487E),
+                    Text(if (proxima.tipo == Tipo.NAFTA) "✓ Ya cargué · anotar" else "✓ Ya pagué · anotar", color = Color(0xFFB3352F),
                         fontWeight = FontWeight.Black, fontSize = 15.sp)
                 }
             }
@@ -208,7 +232,7 @@ private fun planTxt(p: Parada, aPesos: APesos): String = when {
 @Composable
 private fun FilaParada(p: Parada, hecha: Anotado?, esProxima: Boolean, aPesos: APesos, linea: Boolean, alTocar: () -> Unit) {
     val k = LocalColores.current
-    val rosa = Color(0xFFE8487E)
+    val rosa = CORAL
     Column {
         Row(Modifier.fillMaxWidth().clickable(onClick = alTocar).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(28.dp).clip(CircleShape).then(when {

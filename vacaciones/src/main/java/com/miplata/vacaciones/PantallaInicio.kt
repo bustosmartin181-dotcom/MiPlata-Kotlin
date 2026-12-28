@@ -53,30 +53,19 @@ import com.miplata.kotlin.ui.montoMoneda
    de Mariela dibuja lo mismo (herramientas/web-viaje/inicio.js). */
 
 val CIELO = Color(0xFFFFB469)
-private val TINTA = Color(0xFF13283A)
-private val MAR = Color(0xFF0A4A5A)
-private val SOL = Color(0xFFFFCF5C)
-private val CORAL = Color(0xFFD8432F)
-private val PAPEL = Color(0xFFFFFAF0)
-private val ARENA = Color(0xFFF0E4CA)
-private val GRIS = Color(0xFF51636E)
-private val VERDE = Color(0xFF0A7550)
-private val ESPUMA = Color(0xFFCFE9EE)
-private val RAYA = Color(0xFFDCCFB4)
 
 private sealed interface Ventana {
     data class DeCosa(val fecha: String, val tipo: String) : Ventana
     data class DeReal(val dia: DiaPorDia.Dia) : Ventana
     data class DeSello(val sello: DiaPorDia.Sello) : Ventana
     data object Sobra : Ventana
-    data object Mas : Ventana
 }
 
-private fun usd(n: Long) = "US$\u00A0$n"
+internal fun usd(n: Long) = "US$\u00A0$n"
 
 @Composable
 fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: List<DiaPorDia.Sello>, hechas: Set<String>, hoy: String,
-                   ir: (Parte) -> Unit, alAnotar: () -> Unit, alCambio: () -> Unit, alAjustes: () -> Unit, alVolverAlojamiento: () -> Unit,
+                   ir: (Parte) -> Unit,
                    alVolverListo: (Boolean) -> Unit, sacados: Set<String> = emptySet(), alSacar: (Set<String>) -> Unit = {}, arriba: @Composable () -> Unit = {}) {
     val deHoy = plan.dias.indexOfFirst { it.cuando == DiaPorDia.Cuando.HOY }
     val termino = plan.dias.all { it.cuando == DiaPorDia.Cuando.PASO }
@@ -89,7 +78,7 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
 
     CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = OUTFIT, color = TINTA, fontSize = 16.sp)) {
         Box(Modifier.fillMaxSize().background(MAR)) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 104.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = ALTO_MUELLE)) {
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(CIELO, Color(0xFFFFD99B), Color(0xFFFFECCB))))) {
                     Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp)) {
                         arriba()
@@ -158,7 +147,6 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                     }
                 }
             }
-            Muelle(Modifier.align(Alignment.BottomCenter), alCambio, alVolverAlojamiento, alAnotar, if (v.enAuto) ({ ir(Parte.CARGA) }) else null) { ventana = Ventana.Mas }
         }
         when (val w = ventana) {
             null -> {}
@@ -171,23 +159,6 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
             }
             Ventana.Sobra -> VentanaSobra(plan, sacados, alSacar, ::m) { ventana = null }
             is Ventana.DeSello -> VentanaSello(w.sello, v, plata, hechas, { ventana = null }) { ventana = null; ir(it) }
-            Ventana.Mas -> Ventanita("Todo lo demás", null, { ventana = null }) {
-                val paseos = com.miplata.kotlin.nucleo.Paseos.para(v.destino).isNotEmpty()
-                listOfNotNull(Triple("📇", "Documentos", { ir(Parte.DOCUMENTOS) }), Triple("🛣️", if (v.enAuto) "Peajes y paradas" else "Plan y gastos", { ir(Parte.CAMINO) }),
-                    if (paseos) Triple("🎡", "Paseos y guía", { ir(Parte.PASEOS) }) else null, Triple("🧳", "Lista para salir", { ir(Parte.LISTA) }),
-                    Triple("💰", "La plata", { ir(Parte.PLATA) }), Triple("🧾", "Gastos anotados", { ir(Parte.GASTOS) }),
-                    if (v.enAuto) Triple("🗺️", "Medir la ruta", { ir(Parte.RUTA) }) else null,
-                    Triple("📋", "Cuentas y precios", { ir(Parte.CUENTAS) }), Triple("⚙️", "Ajustes", alAjustes)).chunked(2).forEach { fila ->
-                    Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        fila.forEach { (ic, n, tocar) ->
-                            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(ARENA).clickable { ventana = null; tocar() }.padding(12.dp)) {
-                                Text(ic, fontSize = 24.sp); Text(n, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp)
-                            }
-                        }
-                        if (fila.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
         }
     }
 }
@@ -248,7 +219,7 @@ private fun Cordillera(saldos: List<Long>, elegido: Int, alElegir: (Int) -> Unit
 
 @Composable
 private fun Renglon(icono: String, nombre: String, monto: String, sub: String = "", alTocar: () -> Unit) {
-    Rayita()
+    Rayita(RAYA)
     Row(Modifier.fillMaxWidth().clickable(onClick = alTocar).heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(icono, fontSize = 25.sp); Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -268,38 +239,14 @@ private fun Playa(l: List<DiaPorDia.Linea>, alTocar: () -> Unit) =
         l.forEach { Row(Modifier.padding(top = 5.dp)) { Text(it.hora, Modifier.widthIn(min = 56.dp).padding(end = 8.dp), fontWeight = FontWeight.ExtraBold); Text(it.nombre, Modifier.weight(1f), lineHeight = 19.sp) } }
     }
 
-@Composable
-private fun Rayita() = Canvas(Modifier.fillMaxWidth().height(1.5.dp)) {
-    drawLine(RAYA, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
-}
-
-/** Los botones fijos de abajo. */
-@Composable
-private fun Muelle(modifier: Modifier, alCambio: () -> Unit, alVolver: () -> Unit, alAnotar: () -> Unit, alNafta: (() -> Unit)?, alMas: () -> Unit) {
-    @Composable fun RowScope.Boton(icono: String, nombre: String, tocar: () -> Unit) =
-        Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(onClick = tocar).heightIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(icono, fontSize = 22.sp, lineHeight = 26.sp); Text(nombre, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    Row(modifier.navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(PAPEL)
-        .border(1.dp, RAYA, RoundedCornerShape(26.dp)).padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Boton("💱", "Cambio", alCambio)
-        Boton("🏠", "Volver", alVolver)
-        Box(Modifier.weight(1.5f).clip(RoundedCornerShape(20.dp)).background(CORAL).clickable(onClick = alAnotar).heightIn(min = 60.dp), contentAlignment = Alignment.Center) {
-            Text("＋ Gasto", color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        }
-        if (alNafta != null) Boton("⛽", "Nafta", alNafta)
-        Boton("☰", "Más", alMas)
-    }
-}
-
 /* ---------- Las ventanitas ---------- */
 
 @Composable
-private fun Ventanita(titulo: String, texto: String?, alCerrar: () -> Unit, boton: Pair<String, () -> Unit>? = null, contenido: @Composable ColumnScope.() -> Unit) {
+fun Ventanita(titulo: String, texto: String?, alCerrar: () -> Unit, boton: Pair<String, () -> Unit>? = null, contenido: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = alCerrar) {
         val escala = remember { Animatable(0.8f) }
         LaunchedEffect(Unit) { escala.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 600f)) }
-        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = OUTFIT, color = TINTA, fontSize = 16.sp)) {
+        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = OUTFIT, color = TINTA, fontSize = 16.sp), com.miplata.kotlin.ui.LocalColores provides com.miplata.kotlin.ui.colores(false)) {
             Column(Modifier.scale(escala.value).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(PAPEL).verticalScroll(rememberScrollState()).padding(20.dp)) {
                 Text(titulo, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(6.dp))
@@ -315,8 +262,8 @@ private fun Ventanita(titulo: String, texto: String?, alCerrar: () -> Unit, boto
 }
 
 @Composable
-private fun Linea(nombre: String, monto: String, sub: String = "", grande: Boolean = false, color: Color = if (grande) VERDE else TINTA) {
-    Rayita()
+internal fun Linea(nombre: String, monto: String, sub: String = "", grande: Boolean = false, color: Color = if (grande) VERDE else TINTA) {
+    Rayita(RAYA)
     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(nombre, fontSize = if (grande) 20.sp else 16.sp, fontWeight = if (grande) FontWeight.ExtraBold else FontWeight.SemiBold, lineHeight = if (grande) 23.sp else 20.sp)
@@ -340,7 +287,7 @@ private fun AdondeVa(sacados: Set<String>, alSacar: (Set<String>) -> Unit) {
 }
 
 @Composable
-private fun RowScope.Opcion(texto: String, on: Boolean, tocar: () -> Unit) =
+internal fun RowScope.Opcion(texto: String, on: Boolean, tocar: () -> Unit) =
     Text(texto, Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) TINTA else ARENA).clickable(onClick = tocar).heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 6.dp, vertical = 8.dp),
         color = if (on) SOL else TINTA, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
 
@@ -357,7 +304,7 @@ private fun VentanaCosa(c: DiaPorDia.Cosa, fecha: String, plan: DiaPorDia.Plan, 
             if (l.grupo != grupo) { grupo = l.grupo; Text(grupo, Modifier.padding(top = 12.dp, bottom = 4.dp), color = CORAL, fontWeight = FontWeight.ExtraBold) }
             if (!DiaPorDia.sePuedeSacar(c, l)) Linea("${l.icono} ${l.nombre}", if (l.monto > 0) m(l.monto) else if (l.monto < 0) "Comida" else "Gratis", l.sub)
             else {
-                Rayita()
+                Rayita(RAYA)
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                         Text("${l.icono} ${l.nombre}", fontWeight = FontWeight.SemiBold, lineHeight = 19.sp)
@@ -378,7 +325,7 @@ private fun VentanaCosa(c: DiaPorDia.Cosa, fecha: String, plan: DiaPorDia.Plan, 
             Text("Lo que sacaron", Modifier.padding(top = 12.dp, bottom = 4.dp), color = VERDE, fontWeight = FontWeight.ExtraBold)
             c.sacadas.forEach { l ->
                 val todos = DiaPorDia.clave(DiaPorDia.TODOS, c, l)
-                Rayita()
+                Rayita(RAYA)
                 Row(Modifier.fillMaxWidth().clickable { alSacar(sacados - todos - DiaPorDia.clave(fecha, c, l)) }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                         Text("${l.icono} ${l.nombre}", color = GRIS, textDecoration = TextDecoration.LineThrough, lineHeight = 19.sp)

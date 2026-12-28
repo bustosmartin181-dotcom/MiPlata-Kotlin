@@ -162,14 +162,14 @@ private fun capas(ctx: Context, st: Style) {
     val d = ctx.resources.displayMetrics.density
     st.addImage("surt", icono("⛽", 0xFF5B5F73.toInt(), (30 * d).toInt()))
     st.addImage("surt-v", icono("⛽", 0xFF1FA463.toInt(), (40 * d).toInt()))
-    st.addImage("auto", icono("🚗", 0xFFE8487E.toInt(), (42 * d).toInt()))
-    st.addImage("casa", icono("🏠", 0xFF8A4BE0.toInt(), (32 * d).toInt()))
-    st.addImage("playa", icono("🏖️", 0xFFFF7A45.toInt(), (36 * d).toInt()))
+    st.addImage("auto", icono("🚗", 0xFFD8432F.toInt(), (42 * d).toInt()))
+    st.addImage("casa", icono("🏠", 0xFF0A4A5A.toInt(), (32 * d).toInt()))
+    st.addImage("playa", icono("🏖️", 0xFFB5672A.toInt(), (36 * d).toInt()))
     listOf("ruta", "hecho", "est", "rec", "fin", "auto").forEach { st.addSource(GeoJsonSource(it, FeatureCollection.fromFeatures(emptyList<Feature>()))) }
     val redondo = arrayOf(PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND))
     st.addLayer(LineLayer("ruta-borde", "ruta").withProperties(*redondo, PropertyFactory.lineColor("#ffffff"), PropertyFactory.lineWidth(9f)))
-    st.addLayer(LineLayer("ruta-l", "ruta").withProperties(*redondo, PropertyFactory.lineColor("#8A4BE0"), PropertyFactory.lineWidth(5f)))
-    st.addLayer(LineLayer("hecho-l", "hecho").withProperties(*redondo, PropertyFactory.lineColor("#E8487E"), PropertyFactory.lineWidth(5f)))
+    st.addLayer(LineLayer("ruta-l", "ruta").withProperties(*redondo, PropertyFactory.lineColor("#0A4A5A"), PropertyFactory.lineWidth(5f)))
+    st.addLayer(LineLayer("hecho-l", "hecho").withProperties(*redondo, PropertyFactory.lineColor("#D8432F"), PropertyFactory.lineWidth(5f)))
     fun texto(color: String) = arrayOf(PropertyFactory.textField(Expression.get("t")), PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
         PropertyFactory.textSize(12f), PropertyFactory.textColor(color), PropertyFactory.textHaloColor("#ffffff"), PropertyFactory.textHaloWidth(2f),
         PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP), PropertyFactory.textOffset(arrayOf(0f, 1.3f)), PropertyFactory.textOptional(true))

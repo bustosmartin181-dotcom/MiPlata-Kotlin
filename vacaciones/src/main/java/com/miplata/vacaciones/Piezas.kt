@@ -36,30 +36,28 @@ import com.miplata.kotlin.ui.bien
 
 /** Los colores del atardecer (la tarjeta grande del panel y el ícono). */
 val ATARDECER = Brush.linearGradient(
-    0f to Color(0xFFFF9A3C), 0.45f to Color(0xFFFF5E62), 0.75f to Color(0xFFC2409A), 1f to Color(0xFF6A3FD1),
+    0f to Color(0xFFD8432F), 0.55f to Color(0xFFB3352F), 1f to Color(0xFF7A2436),
     start = Offset(0f, 0f), end = Offset(900f, 1300f))
 
-/** Una caja: esquinas redondeadas, borde finito y (en claro) una sombra muy suave. */
+/** Una hoja de papel sobre la escena, con las esquinas bien redondas. */
 @Composable
-fun Caja(modifier: Modifier = Modifier, fondo: Brush? = null, relleno: Dp = 14.dp, alTocar: (() -> Unit)? = null,
+fun Caja(modifier: Modifier = Modifier, fondo: Brush? = null, relleno: Dp = 18.dp, alTocar: (() -> Unit)? = null,
          contenido: @Composable ColumnScope.() -> Unit) {
     val k = LocalColores.current
-    val forma = RoundedCornerShape(20.dp)
-    Column(modifier.fillMaxWidth().clip(forma)
-        .then(if (fondo != null) Modifier.background(fondo) else Modifier.background(k.tarjeta))
-        .border(1.dp, k.linea, forma)
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(k.tarjeta)
+        .then(if (fondo != null) Modifier.background(fondo) else Modifier)
         .then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier)
         .padding(relleno), verticalArrangement = Arrangement.spacedBy(8.dp), content = contenido)
 }
 
-/** El título chiquito en mayúsculas de cada caja ("EL CAMINO", "QUIÉN PONE"…). */
+/** El título de cada hoja. */
 @Composable
 fun Etiqueta(t: String, modifier: Modifier = Modifier, ayuda: String? = null) {
     val k = LocalColores.current
-    if (ayuda == null) { Text(t.uppercase(), modifier, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = k.suave); return }
+    if (ayuda == null) { Text(t, modifier, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.ExtraBold, color = k.texto); return }
     var abierta by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     Row(modifier.clip(RoundedCornerShape(8.dp)).clickable { abierta = true }, verticalAlignment = Alignment.CenterVertically) {
-        Text(t.uppercase(), Modifier.weight(1f, fill = false), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, color = k.suave)
+        Text(t, Modifier.weight(1f, fill = false), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
         Spacer(Modifier.width(6.dp))
         Ayudita()
     }
@@ -93,7 +91,7 @@ fun VentanaAyuda(titulo: String, texto: String, alCerrar: () -> Unit) {
     val k = LocalColores.current
     androidx.compose.material3.AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
         icon = { Text("💡", fontSize = 26.sp) },
-        title = { Text(titulo.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+        title = { Text(titulo.replaceFirstChar { it }, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
         text = { Text(texto, fontSize = 15.sp, lineHeight = 21.sp, color = k.texto) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = alCerrar) { Text("Entendido", fontWeight = FontWeight.Bold) } })
 }
@@ -110,20 +108,20 @@ fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Col
          alQuitar: (() -> Unit)? = null, alTocar: (() -> Unit)? = null) {
     val k = LocalColores.current
     Column {
-        Row(Modifier.fillMaxWidth().then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier).padding(vertical = 7.dp),
+        Row(Modifier.fillMaxWidth().then(if (alTocar != null) Modifier.clickable(onClick = alTocar) else Modifier).heightIn(min = 50.dp).padding(vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (izquierda != null) { izquierda(); Spacer(Modifier.width(10.dp)) }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(titulo, Modifier.weight(1f, fill = false), fontSize = 15.sp, color = k.texto, fontWeight = if (grande) FontWeight.Bold else FontWeight.Normal)
+                    Text(titulo, Modifier.weight(1f, fill = false), fontSize = if (grande) 18.sp else 16.sp, lineHeight = 20.sp, color = k.texto, fontWeight = if (grande) FontWeight.ExtraBold else FontWeight.SemiBold)
                     if (ayuda != null) BotonAyuda(ayuda)
                 }
-                detalle?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp) }
+                detalle?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 14.sp, color = k.suave, lineHeight = 17.sp) }
             }
             Spacer(Modifier.width(10.dp))
-            if (montoAbajo == null) Text(monto, fontSize = if (grande) 18.sp else 15.5.sp, fontWeight = FontWeight.Bold, color = colorMonto)
+            if (montoAbajo == null) Text(monto, fontSize = if (grande) 20.sp else 16.sp, fontWeight = FontWeight.ExtraBold, color = colorMonto)
             else Column(horizontalAlignment = Alignment.End) {
-                Text(monto, fontSize = if (grande) 18.sp else 15.5.sp, fontWeight = FontWeight.Bold, color = colorMonto)
+                Text(monto, fontSize = if (grande) 20.sp else 16.sp, fontWeight = FontWeight.ExtraBold, color = colorMonto)
                 Text(montoAbajo, fontSize = if (grande) 13.5.sp else 12.5.sp, color = k.suave, fontWeight = FontWeight.SemiBold)
             }
             if (alQuitar != null) {
@@ -132,38 +130,36 @@ fun Fila(titulo: String, monto: String, detalle: String? = null, colorMonto: Col
                     contentAlignment = Alignment.Center) { Text("✕", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = k.suave) }
             }
         }
-        if (linea) Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
+        if (linea) Rayita()
     }
 }
 
-/** La cabecera de cada parte: ← para volver al panel, el título y una línea que explica. */
+/** La cabecera de cada pantalla: volver, el título bien grande sobre la escena y una línea que explica. */
 @Composable
-fun Cabecera(titulo: String, sub: String? = null, alVolver: (() -> Unit)? = null, derecha: @Composable (() -> Unit)? = null) {
-    val k = LocalColores.current
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (alVolver != null) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(k.campo).clickable(onClick = alVolver),
-                contentAlignment = Alignment.Center) { Text("←", fontSize = 20.sp, color = k.texto, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.width(12.dp))
+fun Cabecera(titulo: String, sub: String? = null, alVolver: (() -> Unit)? = null, volverA: String = "Atrás", derecha: @Composable (() -> Unit)? = null) {
+    val color = LocalSobre.current
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 12.dp)) {
+        if (alVolver != null) Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = alVolver).heightIn(min = 46.dp).padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", fontSize = 24.sp, color = color, fontWeight = FontWeight.SemiBold); Spacer(Modifier.width(7.dp))
+            Text(volverA, fontSize = 16.sp, color = color, fontWeight = FontWeight.SemiBold)
+        } else Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(titulo, Modifier.weight(1f), fontSize = 38.sp, lineHeight = 39.sp, letterSpacing = (-0.7).sp, fontWeight = FontWeight.ExtraBold, color = color)
+            derecha?.invoke()
         }
-        Column(Modifier.weight(1f)) {
-            Text(titulo, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
-            sub?.let { Text(it, fontSize = 13.sp, color = k.suave) }
-        }
-        derecha?.invoke()
+        sub?.let { Text(it, Modifier.padding(top = 6.dp), fontSize = 17.sp, lineHeight = 22.sp, color = color) }
     }
 }
 
-/** Botón ancho y tranquilo (fondo de tarjeta). */
+/** Botón ancho y tranquilo (color arena). */
 @Composable
 fun BotonSuave(texto: String, modifier: Modifier = Modifier.fillMaxWidth(), habilitado: Boolean = true, cargando: Boolean = false, alTocar: () -> Unit) {
     val k = LocalColores.current
-    val forma = RoundedCornerShape(14.dp)
-    Row(modifier.clip(forma).background(k.tarjeta).border(1.dp, k.linea, forma)
-        .clickable(enabled = habilitado && !cargando, onClick = alTocar).padding(vertical = 12.dp, horizontal = 10.dp),
+    Row(modifier.clip(RoundedCornerShape(19.dp)).background(k.campo)
+        .clickable(enabled = habilitado && !cargando, onClick = alTocar).heightIn(min = 50.dp).padding(vertical = 10.dp, horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (cargando) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-        Text(texto, fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, textAlign = TextAlign.Center,
+        Text(texto, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, lineHeight = 19.sp, textAlign = TextAlign.Center,
             color = if (habilitado) k.texto else k.suave)
     }
 }
@@ -172,11 +168,11 @@ fun BotonSuave(texto: String, modifier: Modifier = Modifier.fillMaxWidth(), habi
 @Composable
 fun BotonFuerte(texto: String, modifier: Modifier = Modifier.fillMaxWidth(), habilitado: Boolean = true, cargando: Boolean = false, alTocar: () -> Unit) {
     val k = LocalColores.current
-    Row(modifier.clip(RoundedCornerShape(16.dp)).background(if (habilitado) k.verde else k.campo)
-        .clickable(enabled = habilitado && !cargando, onClick = alTocar).padding(vertical = 14.dp, horizontal = 10.dp),
+    Row(modifier.clip(RoundedCornerShape(19.dp)).background(if (habilitado) k.verde else k.campo)
+        .clickable(enabled = habilitado && !cargando, onClick = alTocar).heightIn(min = 54.dp).padding(vertical = 10.dp, horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (cargando) { CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-        Text(texto, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, color = if (habilitado) k.sobreVerde else k.suave)
+        Text(texto, fontWeight = FontWeight.ExtraBold, fontSize = 16.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, color = if (habilitado) k.sobreVerde else k.suave)
     }
 }
 
@@ -184,11 +180,11 @@ fun BotonFuerte(texto: String, modifier: Modifier = Modifier.fillMaxWidth(), hab
 @Composable
 fun BotonPunteado(texto: String, modifier: Modifier = Modifier.fillMaxWidth(), alTocar: () -> Unit) {
     val k = LocalColores.current
-    Box(modifier.clip(RoundedCornerShape(14.dp)).drawBehind {
+    Box(modifier.clip(RoundedCornerShape(19.dp)).background(k.campo).drawBehind {
         drawRoundRect(k.suave.copy(alpha = 0.55f), style = Stroke(width = 1.5.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()))
-    }.clickable(onClick = alTocar).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-        Text(texto, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = k.suave)
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(19.dp.toPx()))
+    }.clickable(onClick = alTocar).heightIn(min = 50.dp).padding(vertical = 10.dp, horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Text(texto, fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center, color = k.texto)
     }
 }
 
@@ -198,7 +194,7 @@ fun BotonWhatsApp(texto: String = "📤 Mandar por WhatsApp", habilitado: Boolea
     val k = LocalColores.current
     val verde = k.bien
     val forma = RoundedCornerShape(16.dp)
-    Box(Modifier.fillMaxWidth().clip(forma).background(verde.copy(alpha = if (k.oscuro) 0.14f else 0.12f))
+    Box(Modifier.fillMaxWidth().clip(forma).background(k.tarjeta).background(verde.copy(alpha = if (k.oscuro) 0.14f else 0.12f))
         .border(1.dp, verde.copy(alpha = 0.45f), forma).clickable(enabled = habilitado, onClick = alTocar).padding(vertical = 14.dp),
         contentAlignment = Alignment.Center) {
         Text(texto, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = if (habilitado) verde else k.suave)
@@ -246,15 +242,14 @@ fun Mosaico(icono: String, colorIcono: Color, titulo: String, monto: String, det
 @Composable
 fun Opcion(icono: String, nombre: String, detalle: String?, elegida: Boolean, modifier: Modifier = Modifier, renglones: Int = 1, alTocar: () -> Unit) {
     val k = LocalColores.current
-    val forma = RoundedCornerShape(16.dp)
-    Column(modifier.clip(forma)
-        .background(if (elegida) Brush.verticalGradient(listOf(k.verde.copy(alpha = 0.18f), k.campo)) else Brush.verticalGradient(listOf(k.campo, k.campo)))
-        .border(2.dp, if (elegida) k.verde else Color.Transparent, forma)
-        .clickable(onClick = alTocar).padding(vertical = 10.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val fondo = if (!elegida) k.campo else if (k.oscuro) SOL else TINTA
+    val letra = if (!elegida) k.texto else if (k.oscuro) TINTA else SOL
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(fondo)
+        .clickable(onClick = alTocar).heightIn(min = 48.dp).padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
         if (icono.isNotBlank()) Text(icono, fontSize = 22.sp)
-        Text(nombre, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = k.texto, maxLines = renglones, textAlign = TextAlign.Center)
-        detalle?.let { Text(it, fontSize = 11.5.sp, color = k.suave, textAlign = TextAlign.Center, lineHeight = 14.sp) }
+        LetraTope(1.15f) { Text(nombre, fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, lineHeight = 17.sp, color = letra, maxLines = renglones, textAlign = TextAlign.Center) }
+        detalle?.let { Text(it, fontSize = 13.sp, color = if (elegida) letra else k.suave, textAlign = TextAlign.Center, lineHeight = 16.sp) }
     }
 }
 
@@ -304,7 +299,7 @@ fun Inicial(nombre: String, color: Color) {
 
 /** El color de cada persona del viaje: siempre el mismo para el mismo nombre (azul, violeta, verde, rosa…). */
 fun colorDe(nombre: String): Color {
-    val colores = listOf(Color(0xFF3B7BE0), Color(0xFFA24BE0), Color(0xFF12A366), Color(0xFFE8487E), Color(0xFFFF7A45), Color(0xFF0E9AA7))
+    val colores = listOf(Color(0xFF3B7BE0), Color(0xFFA24BE0), Color(0xFF12A366), CORAL, Color(0xFFB5672A), Color(0xFF0E9AA7))
     return colores[Math.floorMod(nombre.trim().lowercase().hashCode(), colores.size)]
 }
 

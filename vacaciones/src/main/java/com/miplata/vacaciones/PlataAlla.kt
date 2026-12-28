@@ -118,8 +118,8 @@ fun CajaFaltaPlata(v: Vacaciones, alTener: (Map<String, Double>) -> Unit) {
     val k = LocalColores.current
     var abierto by remember { mutableStateOf(false) }
     Caja(relleno = 16.dp) {
-        Text("🏦 LO QUE TENÉS", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
-        Text("Falta cargar cuánta plata tienen", fontSize = 20.sp, fontWeight = FontWeight.Black, color = k.texto)
+        Text("Lo que tenés", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+        Text("Falta cargar cuánta plata tienen", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
         Text("No tengo anotados dólares ni plata de ${pais(v.moneda)}. Poné lo que tienen y te digo cuánto pueden gastar por día.", fontSize = 14.sp, lineHeight = 19.sp, color = k.suave)
         BotonFuerte("Poner lo que tenemos") { abierto = true }
     }
@@ -129,7 +129,7 @@ fun CajaFaltaPlata(v: Vacaciones, alTener: (Map<String, Double>) -> Unit) {
 private fun pais(moneda: String) = com.miplata.kotlin.nucleo.RutaPorTramo.pais(moneda)
 
 private fun compraTxt(c: PlataDelViaje.Compra) = if (c.moneda == "USD") dolaresTxt(c.monto) else montoMoneda(c.monto, c.moneda)
-private fun nombreDe(moneda: String) = if (moneda == "USD") "Dólares" else if (moneda == "CLP") "Chilenos" else Divisas.moneda(moneda).nombre
+internal fun nombreDe(moneda: String) = if (moneda == "USD") "Dólares" else if (moneda == "CLP") "Chilenos" else Divisas.moneda(moneda).nombre
 
 /** ⓘ Para qué sirve cada plata. La página de Mariela dice lo mismo (paraQueSirve en app.js). */
 private fun paraQueSirve(moneda: String, alla: String, donde: String): Ayuda {
@@ -151,14 +151,14 @@ fun CajaPorDia(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
     fun m(n: Double) = if (enDolares) dolaresTxt(n / p.porDolar) else montoMoneda(p.redondo(n), p.moneda)
     val dias = "${p.dias} día${if (p.dias > 1) "s" else ""}"
     Caja(fondo = Brush.linearGradient(listOf(k.bien.copy(alpha = if (k.oscuro) 0.24f else 0.17f), k.tarjeta)), relleno = 16.dp, alTocar = alTocar) {
-        if (corta) Text("🏦 Tenés " + tienenTxt(plata), fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Black, color = k.texto)
+        if (corta) Text("🏦 Tenés " + tienenTxt(plata), fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("📅 PARA GASTAR POR DÍA", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
+            Text("Para gastar por día", Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
             BotonMoneda(p.moneda)
         }
-        if (p.total < 0) Text("No alcanza: faltan ${m(-p.total)}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = k.rojo)
+        if (p.total < 0) Text("No alcanza: faltan ${m(-p.total)}", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = k.rojo)
         else {
-            Text(m(p.porDia), fontSize = 34.sp, fontWeight = FontWeight.Black, color = k.texto, maxLines = 1)
+            Text(m(p.porDia), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = k.texto, maxLines = 1)
             enArDe(p, p.porDia)?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave) }
             Text("para los dos, en ${pais(p.moneda)}, $dias", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = k.texto)
         }
@@ -167,7 +167,7 @@ fun CajaPorDia(plata: LaPlata, corta: Boolean, alTocar: (() -> Unit)? = null) {
         } else {
             val separa = listOfNotNull(if (p.ruta > 0) "${m(p.ruta)} para " + (if (p.vuelta > 0) "peajes y bencina de ${pais(p.moneda)}" else "peajes de ${pais(p.moneda)}") else null,
                 if (p.alojamiento > 0) "${m(p.alojamiento)} del alojamiento sin pagar" else null)
-            if (separa.isNotEmpty()) Text("Ya separé ${separa.joinToString(" y ")}.", fontSize = 13.5.sp, lineHeight = 18.sp, color = k.suave)
+            if (separa.isNotEmpty()) Text("Ya separé ${separa.joinToString(" y ")}.", fontSize = 14.sp, lineHeight = 18.sp, color = k.suave)
         }
     }
 }
@@ -187,8 +187,8 @@ fun CajaParaVolver(plata: LaPlata, hoy: String, corta: Boolean, alListo: (Boolea
         return
     }
     Caja(fondo = Brush.linearGradient(listOf(k.naranja.copy(alpha = if (k.oscuro) 0.30f else 0.24f), k.tarjeta)), relleno = 16.dp) {
-        Text("🛣️ PARA VOLVER ${ParaVolver.cuando(a.fechaVuelta, hoy).uppercase()}", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.naranja)
-        Text("Guardá $monto", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black, color = k.texto)
+        Text("🛣️ Para volver ${ParaVolver.cuando(a.fechaVuelta, hoy)}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = k.naranja)
+        Text("Guardá $monto", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
         (plata.pg?.let { enArDe(it, a.monto) } ?: enAr(a.monto, a.moneda))?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave) }
         Text("En efectivo, para ${a.para} de ${pais(a.moneda)}." + if (corta) "" else " Ya están separados de lo que gastan por día.", fontSize = 15.sp, lineHeight = 20.sp, color = k.texto)
         BotonSuave("✓ Ya los tengo", Modifier) { alListo(true) }
@@ -212,15 +212,15 @@ private fun Corregible(titulo: String, monto: String, abajo: String?, detalle: S
                     Text(titulo, Modifier.weight(1f, fill = false), fontSize = 15.5.sp, color = k.texto)
                     if (ayuda != null) BotonAyuda(ayuda)
                 }
-                if (detalle != null) Text(detalle, fontSize = 12.5.sp, lineHeight = 16.sp, color = k.suave)
+                if (detalle != null) Text(detalle, fontSize = 14.sp, lineHeight = 18.sp, color = k.suave)
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = alTocar).padding(horizontal = 6.dp, vertical = 5.dp), horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(monto, fontSize = 21.sp, fontWeight = FontWeight.Black, color = k.texto, maxLines = 1)
+                    Text(monto, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = k.texto, maxLines = 1)
                     Text(" ✎", fontSize = 15.sp, color = k.suave)
                 }
-                if (abajo != null) Text(abajo, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
+                if (abajo != null) Text(abajo, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
             }
         }
         if (linea) Box(Modifier.fillMaxWidth().height(1.dp).background(k.linea))
@@ -228,27 +228,20 @@ private fun Corregible(titulo: String, monto: String, abajo: String?, detalle: S
 }
 
 /** 🏦 Lo que tienen, igual que el banco, y lo que falta comprar. Cada número se corrige tocándolo.
-    [alTener] recibe la moneda y cuánto tienen; [alFaltar], cuánto quieren comprar de la moneda de allá. */
+    [alCorregir] recibe la moneda que quieren corregir; [alFaltar], cuánto quieren comprar de la moneda de allá. */
 @Composable
-fun CajaLoQueTenes(plata: LaPlata, alTener: (String, Double) -> Unit, alFaltar: (String, Double) -> Unit, alCambiarAlla: (Boolean) -> Unit, alComprar: (PlataDelViaje.Compra) -> Unit) {
+fun LoQueTenes(plata: LaPlata, alCorregir: (String) -> Unit, alFaltar: (String, Double) -> Unit, alCambiarAlla: (Boolean) -> Unit, alComprar: (PlataDelViaje.Compra) -> Unit) {
     val p = plata.pg ?: return
     val k = LocalColores.current
     val alla = p.moneda
-    var tocada by remember { mutableStateOf<String?>(null) }
     var falta by remember { mutableStateOf<PlataDelViaje.Compra?>(null) }
-    Caja(relleno = 16.dp) {
-        Text("🏦 LO QUE TENÉS", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = k.suave)
-        Text("Si un número no es ese, tocalo y corregilo.", fontSize = 13.sp, color = k.suave)
-        Corregible("🇺🇸 Dólares", dolaresTxt(p.dolares), enAr(p.dolares, "USD"), null, paraQueSirve("USD", alla, plata.donde), true) { tocada = "USD" }
-        Corregible("🇦🇷 Argentinos", dinero(plata.pesos.total), null, null, paraQueSirve("ARS", alla, plata.donde), true) { tocada = "ARS" }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Si un número no es ese, tocalo y corregilo.", fontSize = 14.sp, color = k.suave)
+        Corregible("🇺🇸 Dólares", dolaresTxt(p.dolares), enAr(p.dolares, "USD"), null, paraQueSirve("USD", alla, plata.donde), true) { alCorregir("USD") }
+        Corregible("🇦🇷 Argentinos", dinero(plata.pesos.total), null, null, paraQueSirve("ARS", alla, plata.donde), true) { alCorregir("ARS") }
         Corregible("${Divisas.moneda(alla).bandera} ${nombreDe(alla)}", (if (p.local < 0) "−" else "") + montoMoneda(Math.abs(p.local), alla), enAr(p.local, alla),
-            if (p.local < 0) "ya pagado allá, con dólares o tarjeta" else null, paraQueSirve(alla, alla, plata.donde), false) { tocada = alla }
+            if (p.local < 0) "ya pagado allá, con dólares o tarjeta" else null, paraQueSirve(alla, alla, plata.donde), false) { alCorregir(alla) }
         if (plata.antesDeSalir) FaltaComprar(plata, alCambiarAlla, { falta = it }, alComprar)
-    }
-    tocada?.let { mon ->
-        val hay = when (mon) { "USD" -> p.dolares; "ARS" -> plata.pesos.total; else -> p.local }
-        DialogoNumero("${Divisas.moneda(mon).bandera} ¿Cuánto tenés ahora?", if (mon == "ARS") "Argentinos" else nombreDe(mon), mon, hay, "Poné lo mismo que ves en el banco o en la mano.",
-            alGuardar = { alTener(mon, it); tocada = null }) { tocada = null }
     }
     falta?.let { c ->
         DialogoNumero("${Divisas.moneda(c.moneda).bandera} ¿Cuánto vas a comprar?", nombreDe(c.moneda), c.moneda, c.monto, "Si no vas a comprar, poné 0.",
@@ -265,14 +258,14 @@ private fun FaltaComprar(plata: LaPlata, alCambiarAlla: (Boolean) -> Unit, alCor
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.naranja.copy(alpha = if (k.oscuro) 0.16f else 0.11f)).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { alCorregir(c) }) {
-                    Text("🛒 Falta comprar", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = k.naranja)
-                    Text("${compraTxt(c)} ✎", fontSize = 18.sp, fontWeight = FontWeight.Black, color = k.texto)
+                    Text("🛒 Falta comprar", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = k.naranja)
+                    Text("${compraTxt(c)} ✎", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
                     Text(listOfNotNull(if (c.pesos > 0) arTxt(c.pesos) else null, if (c.moneda != "USD") "para los peajes de ida" else null).joinToString(", "),
-                        fontSize = 13.sp, lineHeight = 17.sp, color = k.suave)
+                        fontSize = 14.sp, lineHeight = 18.sp, color = k.suave)
                     /* eligieron menos de lo que conviene: se dice, no se les pisa el número */
                     val conviene = ParaGastar.paraArrancar(plata.pg.ida)
                     if (c.moneda == alla && c.monto < conviene) Text("Mejor ${montoMoneda(conviene, alla)}, por si suben o tocan horario caro",
-                        fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = k.naranja)
+                        fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = k.naranja)
                 }
                 Spacer(Modifier.width(10.dp))
                 val forma = RoundedCornerShape(12.dp)
@@ -280,12 +273,12 @@ private fun FaltaComprar(plata: LaPlata, alCambiarAlla: (Boolean) -> Unit, alCor
                     fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = k.bien)
             }
             if (c.moneda == alla) Text("Mejor cambio dólares al cruzar ›", Modifier.clip(RoundedCornerShape(10.dp)).clickable { alCambiarAlla(true) }.padding(vertical = 8.dp),
-                fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
         }
     }
     if (plata.cambianAlla) Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Los ${nombreDe(alla).lowercase()} los sacás cambiando dólares al cruzar.", Modifier.weight(1f), fontSize = 13.5.sp, lineHeight = 18.sp, color = k.suave)
-        Text("Volver", Modifier.clip(RoundedCornerShape(10.dp)).clickable { alCambiarAlla(false) }.padding(10.dp), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
+        Text("Los ${nombreDe(alla).lowercase()} los sacás cambiando dólares al cruzar.", Modifier.weight(1f), fontSize = 14.sp, lineHeight = 18.sp, color = k.suave)
+        Text("Volver", Modifier.clip(RoundedCornerShape(10.dp)).clickable { alCambiarAlla(false) }.padding(10.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = k.suave)
     }
 }
 
@@ -302,7 +295,7 @@ fun ParaQueSonLosPesos(plata: LaPlata) {
 
 /** ✎ Corregir un solo número. */
 @Composable
-private fun DialogoNumero(titulo: String, etiqueta: String, moneda: String, valor: Double, texto: String, alGuardar: (Double) -> Unit, alCerrar: () -> Unit) {
+internal fun DialogoNumero(titulo: String, etiqueta: String, moneda: String, valor: Double, texto: String, alGuardar: (Double) -> Unit, alCerrar: () -> Unit) {
     val k = LocalColores.current
     var t by remember { mutableStateOf(textoMonto(Math.round(valor).toDouble().coerceAtLeast(0.0))) }
     AlertDialog(onDismissRequest = alCerrar, containerColor = k.tarjeta,
