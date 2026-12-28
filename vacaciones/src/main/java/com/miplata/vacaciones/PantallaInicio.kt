@@ -344,7 +344,7 @@ private fun VentanaSello(s: DiaPorDia.Sello, v: Vacaciones, plata: LaPlata, hech
     "pesos" -> Ventanita(s.nombre, "Nafta y peaje de acá. Sale de los pesos de la cuenta.", alCerrar, "Ver peajes y paradas" to { ir(Parte.CAMINO) }) {
         val faltan = EnElCamino.paradas(v).filter { it.moneda == "ARS" && it.id !in hechas && it.monto > 0 && !(v.tanqueMariela && it.id == EnElCamino.SALIDA) }
         Linea("Tienen", dinero(plata.pesos.total))
-        faltan.forEach { Linea(it.titulo, dinero(it.monto), if (it.vuelta) "a la vuelta" else "a la ida") }
+        faltan.forEach { Linea(it.titulo, dinero(it.monto), if ("vuelta" in it.titulo) "" else if (it.vuelta) "a la vuelta" else "a la ida") }
         val margen = plata.pesos.ruta - faltan.sumOf { it.monto }
         if (margen > 0.5) Linea("Margen, por si sube", dinero(margen))
         if (plata.pesos.comprar > 0) Linea("Para comprar lo que falta", dinero(plata.pesos.comprar))
