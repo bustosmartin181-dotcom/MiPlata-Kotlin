@@ -87,6 +87,9 @@ object DiaPorDia {
         return Plan(arranca, pg.porDolar, pg.moneda, pg.dolares, pg.local, dias)
     }
 
+    /** Los precios del dólar para jugar en "¿y si baja?": el de ahora, 5% y 10% menos, de a 10. */
+    fun cambiosParaProbar(r: Double): List<Double> = listOf(r, Math.round(r * 0.095) * 10.0, Math.round(r * 0.09) * 10.0)
+
     /** Lo que necesita la página de Mariela para hacer la misma cuenta sola, aunque esta app esté cerrada. */
     fun aJson(b: Base): JsonObject {
         fun l(x: List<Linea>) = JsonArray(x.map { JsonObject(mapOf("i" to JsonPrimitive(it.icono), "n" to JsonPrimitive(it.nombre), "m" to JsonPrimitive(it.monto), "s" to JsonPrimitive(it.sub))) })
@@ -112,6 +115,6 @@ object DiaPorDia {
                 if (paradas.any { it.id == EnElCamino.SALIDA && it.monto > 0 }) Sello("tanque", "💳".takeIf { v.tanqueMariela } ?: "⛽", "Primer tanque",
                     if (EnElCamino.SALIDA in hechas) "cargado" else if (v.tanqueMariela) "con tarjeta" else "de los pesos", EnElCamino.SALIDA !in hechas) else null,
                 paradas.filter { it.moneda == "ARS" && it.id != EnElCamino.SALIDA && it.monto > 0 }.takeIf { it.isNotEmpty() }?.let { l ->
-                    l.any { it.id !in hechas }.let { Sello("pesos", "🇦🇷", "Uspallata", if (it) "de los pesos" else "pagado", it) } })
+                    l.any { it.id !in hechas }.let { Sello("pesos", "🇦🇷", if (v.planCarga?.ultimaEstacion?.contains("Uspallata") == true) "Uspallata" else "Ruta de acá", if (it) "de los pesos" else "pagado", it) } })
     }
 }

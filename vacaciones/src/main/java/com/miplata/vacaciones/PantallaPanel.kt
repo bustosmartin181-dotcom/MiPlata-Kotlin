@@ -35,7 +35,7 @@ import com.miplata.kotlin.ui.nivelDe
    y los 4 mosaicos (La ruta, Alojamiento, Gastos allá, La plata). Tocás uno y entrás. */
 
 /** Las partes del viaje. */
-enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE, PRECIOS, ZONAS, PASEOS }
+enum class Parte { PANEL, DESTINO, RUTA, ALOJAMIENTO, GASTOS, PLATA, CAMINO, LISTA, DOCUMENTOS, CARGA, DONDE, PRECIOS, ZONAS, PASEOS, CUENTAS }
 
 @Composable
 fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes: Int, ir: (Parte) -> Unit,
@@ -44,13 +44,18 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                   lista: com.miplata.kotlin.nucleo.ListaSalir? = null, cantidadDocumentos: Int = 0, sincro: Sincro? = null,
                   precios: com.miplata.kotlin.nucleo.PreciosDestino.Lista? = null, aportes: List<Aporte> = emptyList(), bolsillo: Bolsillo = Bolsillo(),
                   plata: LaPlata, alAnotar: (Anotado) -> Unit = {}, alConvertir: () -> Unit = {},
-                  alTener: (Map<String, Double>) -> Unit = {}, alVolverListo: (Boolean) -> Unit = {}) {
+                  alTener: (Map<String, Double>) -> Unit = {}, alVolverListo: (Boolean) -> Unit = {},
+                  /** Lo que ya se sabe del día por día, para que Mariela haga la misma cuenta. */
+                  base: com.miplata.kotlin.nucleo.DiaPorDia.Base? = null,
+                  /** null = es el inicio; si no, "Cuentas y precios": lo que antes estaba en "Antes de salir". */
+                  alVolver: (() -> Unit)? = null, alAjustes: () -> Unit = {}, arriba: @Composable () -> Unit = {}) {
     val k = LocalColores.current
     var ordenando by remember { mutableStateOf(false) }
     val pg = plata.pg
 
     /* 🧳 otros viajes, copiar, Gemini y borrar quedaron en Ajustes → Mis viajes: acá solo el viaje de ahora */
-    Cabecera("Mi viaje")
+    val nuevo = plata.plan.takeIf { alVolver == null && e.destino.isNotBlank() }
+    if (nuevo == null) { if (alVolver != null) Cabecera("Cuentas y precios", null, alVolver) else Cabecera("Mi viaje") }
 
     if (e.destino.isBlank()) { SinViaje { ir(Parte.DESTINO) }; return }
 
@@ -74,7 +79,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     }
     /* 👫 la página de Mariela muestra este mismo resumen (cambia solo si cambia la zona, el nivel, el alojamiento…) */
     val nombreAlojR = LinkAlojamiento.partes(e.nombreAloj).first
-    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, e.linkAloj, queda, libre, plata.pg, plata.faltan, plata.donde, plata.prex, plata.cambianAlla, anotados) {
+    val resumen = remember(v, fondo, cantidadAportes, e.kmIda, e.dias, nombreAlojR, e.pasajes, e.enAuto, e.idaYVuelta, aportes, e.linkAloj, queda, libre, plata.pg, plata.faltan, plata.donde, plata.prex, plata.cambianAlla, anotados, base) {
         kotlinx.serialization.json.buildJsonObject {
             put("destino", kotlinx.serialization.json.JsonPrimitive(e.destino))
             put("total", kotlinx.serialization.json.JsonPrimitive(Math.round(v.total)))
@@ -105,6 +110,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             v.rubros.firstOrNull { it.n.trim().startsWith("Alojamiento", true) }?.let { r ->
                 put("alojNoche", P(r.monto)); put("alojMon", P(r.moneda.ifEmpty { if (r.extranjera) v.moneda else "ARS" })) }
             put("mon", P(v.moneda))
+            base?.let { put("dpd", com.miplata.kotlin.nucleo.DiaPorDia.aJson(it)) }
             put("paseos", kotlinx.serialization.json.JsonArray((com.miplata.kotlin.nucleo.Paseos.itinerario(v.destino, v.dias).flatMap { d -> d.paseos.map { d to it } } +
                 com.miplata.kotlin.nucleo.Paseos.siSobraTiempo(v.destino, v.dias).map { null to it }).map { (d, x) -> kotlinx.serialization.json.buildJsonObject {
                 put("dia", P(d?.dia ?: 0)); put("t", P(d?.titulo ?: "Si les sobra tiempo")); put("c", P(d?.consejo ?: "")); put("s", P(d?.paraDos ?: 0)); put("q", P(d?.aparteDe ?: ""))
@@ -150,21 +156,29 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     var anotando by remember { mutableStateOf(false) }
     var antesDeSalir by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val enlaces = androidx.compose.ui.platform.LocalUriHandler.current
+    fun alAlojamiento() {
+        val ciudad = Ruta.corto(e.destino).substringBefore(',')
+        val a = v.alojDir.trim()
+        val q = if (a.isNotBlank()) a + (if (a.contains(ciudad, true)) "" else ", $ciudad") else if (v.alojLat != 0.0) "${v.alojLat},${v.alojLon}" else ""
+        if (q.isBlank()) ir(Parte.ALOJAMIENTO)
+        else runCatching { enlaces.openUri("https://www.google.com/maps/search/?api=1&query=" + android.net.Uri.encode(q)) }
+    }
+    if (nuevo != null) {
+        val hechas = anotados.map { it.parada }.toSet()
+        PantallaInicio(v, nuevo, plata, com.miplata.kotlin.nucleo.DiaPorDia.sellos(v, lista, hechas), hechas, e.hoy, ir, alAnotar = { anotando = true },
+            alCambio = alConvertir, alAjustes = alAjustes, alVolverAlojamiento = ::alAlojamiento, alVolverListo = alVolverListo, arriba = arriba)
+        if (anotando) DialogoAnotar(null, e.moneda, v, e.hoy, alGuardar = { alAnotar(it); anotando = false }, alQuitar = null, alCerrar = { anotando = false })
+        return
+    }
     /* 🏖️ lo que se usa allá, primero y a un toque */
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (alVolver == null) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TiraDelViaje(v, e.hoy) { ir(Parte.DESTINO) }
         CajaParaVolver(plata, e.hoy, corta = true, alListo = alVolverListo)
         if (pg != null) CajaPorDia(plata, corta = true) { ir(Parte.PLATA) } else if (faltaLaPlata(v, pg)) CajaFaltaPlata(v, alTener) else TarjetaDisponible(libre, v, corta = true) { ir(Parte.PLATA) }
         BotonFuerte("＋ Anotar un gasto") { anotando = true }
         BotonesAlla(listOfNotNull(
             Triple("💱", "Convertir un precio", alConvertir),
-            Triple("🏠", "Ir al alojamiento", {
-                val ciudad = Ruta.corto(e.destino).substringBefore(',')
-                val a = v.alojDir.trim()
-                val q = if (a.isNotBlank()) a + (if (a.contains(ciudad, true)) "" else ", $ciudad") else if (v.alojLat != 0.0) "${v.alojLat},${v.alojLon}" else ""
-                if (q.isBlank()) ir(Parte.ALOJAMIENTO)
-                else { runCatching { enlaces.openUri("https://www.google.com/maps/search/?api=1&query=" + android.net.Uri.encode(q)) }; Unit }
-            }),
+            Triple("🏠", "Ir al alojamiento", ::alAlojamiento),
             Triple("🛣️", if (e.enAuto) "Peajes y paradas" else "Plan y gastos", { ir(Parte.CAMINO) }),
             if (e.enAuto) Triple("⛽", "Nafta", { ir(Parte.CARGA) }) else null,
             if (com.miplata.kotlin.nucleo.Paseos.para(v.destino).isNotEmpty()) Triple("🎡", "Paseos y playa", { ir(Parte.PASEOS) }) else null,
@@ -182,7 +196,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
         }
     }
     if (anotando) DialogoAnotar(null, e.moneda, v, e.hoy, alGuardar = { alAnotar(it); anotando = false }, alQuitar = null, alCerrar = { anotando = false })
-    if (!antesDeSalir) return
+    if (!antesDeSalir && alVolver == null) return
     Spacer(Modifier.height(10.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Heroe(e, v) { ir(Parte.DESTINO) }
@@ -372,7 +386,7 @@ fun Compartir(v: Vacaciones, hoy: String, plata: LaPlata, alCargarAlojamiento: (
     var preguntar by remember { mutableStateOf<Boolean?>(null) }
     val faltaAloj = (v.alojamiento?.monto ?: 0.0) <= 0
     fun mandar(porWhatsApp: Boolean) {
-        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, InformeViaje.texto(v, hoy, "Mis vacaciones", cuentasEfectivo(ctx, v.moneda).pesosAca, plata.pg, plata.faltan, plata.pesos, plata.donde))
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, InformeViaje.texto(v, hoy, "Mis vacaciones", cuentasEfectivo(ctx, v.moneda).pesosAca, plata.pg, plata.faltan, plata.pesos, plata.donde, plata.plan))
         if (porWhatsApp) i.setPackage("com.whatsapp")
         runCatching { ctx.startActivity(if (porWhatsApp) i else Intent.createChooser(i, "Compartir el viaje")) }.onFailure { if (porWhatsApp) mandar(false) }
     }

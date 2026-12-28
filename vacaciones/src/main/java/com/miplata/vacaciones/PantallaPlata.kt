@@ -49,8 +49,6 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
                   alCambiarAlla: (Boolean) -> Unit,
                   /** Corrigieron cuánto van a comprar de una moneda (0 = nada). */
                   alFaltar: (String, Double) -> Unit,
-                  /** Corrigieron cuántos dólares van en Prex. */
-                  alPrex: (Double) -> Unit,
                   /** Ya tienen (o no) lo de los peajes y la bencina de la vuelta. */
                   alVolverListo: (Boolean) -> Unit = {}) {
     val pg = plata.pg
@@ -71,8 +69,7 @@ fun PantallaPlata(e: EstadoViaje, v: Vacaciones, fondo: Fondo, aguinaldo: Double
             CajaParaVolver(plata, hoy, corta = false, alListo = alVolverListo)
             if (pg == null) CajaFaltaPlata(v, alTener)
             else CajaLoQueTenes(plata, alTener = { m, n -> alTener(quedaPorMoneda(bolsillo, anotados) + (m to n)) }, alFaltar = alFaltar, alCambiarAlla = alCambiarAlla) { comprando = it }
-            CajaComoLlevarla(plata, alPrex)
-            CajaPorDia(plata, corta = false)
+            if (plata.plan != null) CajaAlcanza(plata.plan) else CajaPorDia(plata, corta = false)
             if (pg != null) Desplegable("🇦🇷 Para qué son los pesos argentinos") { ParaQueSonLosPesos(plata) }
             anotados.firstOrNull { it.esAlojamiento && it.monto > 0 }?.let { a ->
                 Caja { Fila("✅ Alojamiento, ya pagado", montoMoneda(a.monto, a.moneda), "no hay que guardar nada más para eso", linea = false,
