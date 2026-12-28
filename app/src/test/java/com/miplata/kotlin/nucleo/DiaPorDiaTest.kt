@@ -1,0 +1,78 @@
+package com.miplata.kotlin.nucleo
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class DiaPorDiaTest {
+    private val v = Vacaciones(dias = 5, fuera = true, moneda = "CLP", cambio = 1.6, dolar = 1500.0, conTarjeta = false,
+        destino = "Viña del Mar, Chile", desde = "Perdriel, Mendoza", fechaIda = "2028-02-07", destLat = -33.02, destLon = -71.55,
+        rubros = listOf(Rubro("Viaje", 0.0, false, Viaje(Viaje.AUTO, kmIda = 380.0, kmPorLitro = 14.0, precioLitro = 2000.0, idaYVuelta = true,
+            kmAr = 180.0, frontera = "Cristo Redentor", precioAfuera = 1400.0, tanque = 45.0))))
+    private val paradas = EnElCamino.paradas(v)
+    private val b = DiaPorDia.base(v, null)!!
+    private fun plan(usd: Double, clp: Double, gastos: List<DiaPorDia.Gasto>, hoy: String) = DiaPorDia.calcular(b,
+        ParaGastar.calcular(v, mapOf("USD" to usd, "CLP" to clp), gastos.map { it.parada }.toSet(), 1000.0, hoy)!!, paradas, gastos, hoy)!!
+
+    @Test fun antesDeSalirRestaDiaPorDia() {
+        val p = plan(300.0, 0.0, emptyList(), "2028-02-01")
+        assertEquals(6, p.dias.size)
+        assertEquals("2028-02-07", p.dias.first().fecha); assertEquals("2028-02-12", p.dias.last().fecha)
+        assertEquals(300_000.0, p.arranca, 0.01)
+        assertEquals(p.arranca - p.dias.sumOf { d -> d.plan }, p.sobra, 0.01)
+        assertEquals(listOf(0.0, 0.0, 42_700.0, 5_000.0, 21_000.0, 10_500.0), p.dias.map { d -> d.cosas.filter { it.tipo == "pas" }.sumOf { it.monto } })
+        /* el último día no lleva comida del plan; el primero, los peajes de ida, y el último, la vuelta */
+        assertEquals(listOf("ida", "com", "pas"), p.dias.first().cosas.map { it.tipo }); assertEquals(listOf("vue", "pas"), p.dias.last().cosas.map { it.tipo })
+        assertTrue(p.dias.first().cosas.first().monto >= paradas.filter { it.moneda == "CLP" && !it.vuelta }.sumOf { it.monto })
+    }
+
+    @Test fun elCambioMinimoEsElQueDejaJustoEnCero() {
+        val p = plan(400.0, 0.0, emptyList(), "2028-02-01")
+        assertTrue(p.alcanza); assertTrue(p.sobraA(p.cambioMinimo) >= 0); assertTrue(p.sobraA(p.cambioMinimo - 10) < 0)
+        val poco = plan(100.0, 0.0, emptyList(), "2028-02-01")
+        assertFalse(poco.alcanza)
+    }
+
+    @Test fun losDiasQuePasaronCuentanLoAnotado() {
+        val ida = paradas.filter { it.moneda == "CLP" && !it.vuelta }.map { DiaPorDia.Gasto(it.monto, "CLP", "2028-02-07", it.id) }
+        val gastos = ida + DiaPorDia.Gasto(30_000.0, "CLP", "2028-02-07") + DiaPorDia.Gasto(20.0, "USD", "2028-02-08") + DiaPorDia.Gasto(9_000.0, "ARS", "2028-02-08")
+        val gastado = ida.sumOf { it.monto } + 30_000 + 20_000
+        /* cambiaron 200 dólares y pagaron: les queda lo que arrancó menos lo gastado */
+        val p = plan(180.0, 200_000 - ida.sumOf { it.monto } - 30_000, gastos, "2028-02-09")
+        assertEquals(400_000.0, p.arranca, 0.01)
+        assertEquals(400_000 - gastado, p.dias[1].queda, 0.01)
+        assertEquals(DiaPorDia.Cuando.PASO, p.dias[1].cuando); assertEquals(DiaPorDia.Cuando.HOY, p.dias[2].cuando)
+        assertEquals(p.dias[2].plan, p.dias[2].cuesta, 0.01)
+    }
+
+    @Test fun hoyCuentaLoMasGrandeEntreElPlanYLoGastado() {
+        val p = plan(300.0, 0.0, listOf(DiaPorDia.Gasto(100.0, "USD", "2028-02-08")), "2028-02-08")
+        assertEquals(100_000.0, p.dias[1].cuesta, 0.01)
+    }
+
+    @Test fun laBencinaPagadaAntesNoSeCuentaDosVeces() {
+        val nafta = paradas.first { it.id == "alla" }
+        val sin = plan(400.0, 0.0, emptyList(), "2028-02-10")
+        val con = plan(400.0 - nafta.monto / 1000, 0.0, listOf(DiaPorDia.Gasto(nafta.monto, "CLP", "2028-02-08", "alla")), "2028-02-10")
+        assertTrue(con.dias.last().cosas.first { it.tipo == "vue" }.monto < sin.dias.last().cosas.first { it.tipo == "vue" }.monto)
+    }
+
+    @Test fun soloParaChileYConFecha() {
+        assertNull(DiaPorDia.base(v.copy(moneda = "BRL"), null)); assertNull(DiaPorDia.base(v.copy(fechaIda = ""), null))
+    }
+
+    @Test fun losSellosSalenDeLoQueEstaHecho() {
+        val lista = ListaSalir.deFabrica(true, true, "CLP")
+        val s = DiaPorDia.sellos(v.copy(tanqueMariela = true), lista, emptySet()).associateBy { it.clave }
+        assertTrue(s["soapex"]!!.falta); assertEquals("con tarjeta", s["tanque"]!!.estado); assertNull(s["balanceo"])
+        val c = CargaViaje("Viña", hechos = listOf("SOAPEX", "Matafuego", "Balanceo de las gomas"))
+        val dos = c.enLaLista(c.enLaLista(lista))
+        assertEquals(lista.total + 1, dos.total)
+        assertEquals(listOf(false, false, false), DiaPorDia.sellos(v, dos, emptySet()).filter { it.clave in listOf("soapex", "matafuego", "balanceo") }.map { it.falta })
+    }
+
+    @Test fun elLinkLlevaLoNuevo() {
+        val c = CargaViaje("Viña", contaron = mapOf("USD" to 200.0, "ARS" to 90_000.0), id = "a1", porDolar = 1010.0, tanqueMariela = true, hechos = listOf("SOAPEX"), cambianAlla = true)
+        assertEquals(c, CargaViaje.leer("misvacaciones://cargar#" + c.aLink()))
+        assertTrue(c.enElViaje(v).tanqueMariela)
+    }
+}

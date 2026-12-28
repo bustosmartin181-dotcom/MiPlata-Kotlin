@@ -126,7 +126,10 @@ fun App(datos: Datos, compartido: MutableState<String?>) {
     if (carga != null) DialogoCarga(carga, Vacaciones.desde(datos.crudo), alCerrar = { compartido.value = null }) {
         compartido.value = null
         pestana = Pestana.VIAJE
+        if (carga.porDolar > 0) Vacaciones.desde(datos.crudo).moneda.takeIf { it.isNotEmpty() }?.let { m ->
+            ctx.getSharedPreferences("divisas", android.content.Context.MODE_PRIVATE).edit().putString("alla_$m", carga.porDolar.toString()).apply() }
         avisar(datos.cargar(carga))
+        runCatching { datos.sincro?.subirCambio() }
     } else compartido.value?.takeIf { !it.startsWith("misvacaciones:") }?.let { t ->
         DialogoLinkCompartido(t, datos.crudo, alCerrar = { compartido.value = null }, alElegir = { i ->
             compartido.value = null
