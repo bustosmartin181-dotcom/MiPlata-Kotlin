@@ -74,7 +74,16 @@ object PreciosDestino {
     val SIN_PRECIOS = Lista("", "", 0, emptyList(), emptyList())
 
     /** Un renglón de "tu día": cuánto es y si salió todo de precios de verdad o hubo que completar con referencia. */
-    data class Renglon(val icono: String, val nombre: String, val monto: Double, val detalle: String, val todoReal: Boolean, val comida: Boolean = true)
+    data class Renglon(val icono: String, val nombre: String, val monto: Double, val detalle: String, val todoReal: Boolean, val comida: Boolean = true,
+                       val productos: List<Producto> = emptyList())
+    /** Cada cosa que se compra ese día, con cuánto sale lo que usan (para sacar de a una lo que llevan de casa). */
+    data class Producto(val icono: String, val nombre: String, val monto: Double, val detalle: String, val grupo: String)
+    private val PRODUCTOS = mapOf(
+        "pan_kg" to Triple("🥖", "Pan", "300 g"), "leche_l" to Triple("🥛", "Leche", "medio litro"), "cafe_tarro" to Triple("☕", "Café", "lo que se usa del tarro"),
+        "manteca" to Triple("🧈", "Manteca", "20 g"), "huevos_12" to Triple("🥚", "Huevos", "2"), "menu_dia" to Triple("🍽️", "Menú del día", "2, afuera"),
+        "helado" to Triple("🍦", "Helados", "2"), "cafe" to Triple("☕", "Café afuera", "2"), "pollo_kg" to Triple("🍗", "Pollo", "600 g"),
+        "tomate_kg" to Triple("🍅", "Tomate", "medio kilo"), "fideos" to Triple("🍝", "Fideos", "medio paquete"), "bebida_15" to Triple("🥤", "Gaseosa", "una de litro y medio"),
+        "micro" to Triple("🚌", "Micro", "2 viajes cada uno"))
     data class Dia(val renglones: List<Renglon>) {
         val total get() = renglones.sumOf { it.monto }
         /** Solo la comida (sin micro), para comparar con la guía "Comida por día". */
@@ -90,7 +99,8 @@ object PreciosDestino {
         }
         fun r(icono: String, nombre: String, detalle: String, comida: Boolean = true, vararg usos: Pair<String, Double>): Renglon {
             val (m, real) = parte(*usos)
-            return Renglon(icono, nombre, Math.round(m / 10.0) * 10.0, detalle, real, comida)
+            val productos = usos.map { u -> PRODUCTOS.getValue(u.first).let { (i, n, d) -> Producto(i, n, Math.round(parte(u).first / 10.0) * 10.0, d, nombre.substringBefore(':').substringBefore(' ')) } }
+            return Renglon(icono, nombre, Math.round(m / 10.0) * 10.0, detalle, real, comida, productos)
         }
         val merienda = if (l.precio("helado") != null || l.precio("cafe") == null) "helado" else "cafe"
         return Dia(listOf(

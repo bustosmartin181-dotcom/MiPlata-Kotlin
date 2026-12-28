@@ -48,7 +48,9 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
                   /** Lo que ya se sabe del día por día, para que Mariela haga la misma cuenta. */
                   base: com.miplata.kotlin.nucleo.DiaPorDia.Base? = null,
                   /** null = es el inicio; si no, "Cuentas y precios": lo que antes estaba en "Antes de salir". */
-                  alVolver: (() -> Unit)? = null, alAjustes: () -> Unit = {}, arriba: @Composable () -> Unit = {}) {
+                  alVolver: (() -> Unit)? = null, alAjustes: () -> Unit = {}, arriba: @Composable () -> Unit = {},
+                  /** ✕ Lo que sacaron del plan. */
+                  sacados: Set<String> = emptySet(), alSacar: (Set<String>) -> Unit = {}) {
     val k = LocalColores.current
     var ordenando by remember { mutableStateOf(false) }
     val pg = plata.pg
@@ -166,7 +168,7 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
     if (nuevo != null) {
         val hechas = anotados.map { it.parada }.toSet()
         PantallaInicio(v, nuevo, plata, com.miplata.kotlin.nucleo.DiaPorDia.sellos(v, lista, hechas), hechas, e.hoy, ir, alAnotar = { anotando = true },
-            alCambio = alConvertir, alAjustes = alAjustes, alVolverAlojamiento = ::alAlojamiento, alVolverListo = alVolverListo, arriba = arriba)
+            alCambio = alConvertir, alAjustes = alAjustes, alVolverAlojamiento = ::alAlojamiento, alVolverListo = alVolverListo, sacados = sacados, alSacar = alSacar, arriba = arriba)
         if (anotando) DialogoAnotar(null, e.moneda, v, e.hoy, alGuardar = { alAnotar(it); anotando = false }, alQuitar = null, alCerrar = { anotando = false })
         return
     }

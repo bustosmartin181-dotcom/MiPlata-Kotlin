@@ -26,3 +26,10 @@ test("los sellos salen de lo que está hecho", () => {
   const s = sellos({ aloj: 1, alojPag: true, paradas }, [{ t: "SOAPEX", h: true }, { t: "Matafuegos" }], new Set(["salida"]));
   assert.deepEqual(s.map((x) => [x.clave, x.falta]), [["aloj", false], ["soapex", false], ["matafuego", true], ["tanque", false]]);
 });
+test("lo que no gastaron un día se reparte, y lo de todos los días queda para cada día", () => {
+  const con = { ...dpd, comL: [{ i: "🍝", n: "Fideos", m: 5000, s: "" }, { i: "☕", n: "Café", m: 1000, s: "" }] }, ext = (p) => p.dias.map((d) => d.cosas.filter((c) => c.tipo === "ext").map((c) => c.m));
+  const p = calcular(con, pg(200), paradas, [], "2028-02-07", new Set(["2028-02-07|com|Fideos", "2028-02-07|ida|Peaje", "repartir"]));
+  assert.deepEqual(ext(p), [[], [5000], []]); assert.equal(p.sobra, 81000); assert.equal(p.dias[0].cosas[0].m, 14000);
+  assert.deepEqual(ext(calcular(con, pg(200), paradas, [], "2028-02-01", new Set(["todos|com|Café", "repartir"]))), [[1000], [1000], []]);
+  const imp = calcular(con, pg(200), paradas, [], "2028-02-01", new Set(["todos|com|Café"])); assert.equal(imp.sobra, 83000); assert.equal(imp.ahorro, 2000);
+});

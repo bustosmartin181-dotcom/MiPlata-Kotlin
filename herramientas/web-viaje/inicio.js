@@ -1,5 +1,6 @@
 /* 🏔️ El inicio de la página: dibuja lo mismo que PantallaInicio.kt de la app. Solo arma el HTML; los toques los maneja app.js. */
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+import { sePuedeSacar, clave, TODOS, REPARTIR } from "./dias.js";
 export const usd = (n) => "US$\u00A0" + n;
 const SEM = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"], SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const dia = (f) => new Date(f + "T12:00:00");
@@ -25,12 +26,12 @@ export function inicio(x) {
   const enViaje = p.dias.some((y) => y.cuando === "hoy"), termino = p.dias.every((y) => y.cuando === "paso");
   const faltan = Math.round((dia(p.dias[0].f) - dia(x.hoy)) / 864e5);
   const tit = !p.alcanza ? `Faltan ${usd(-p.enDolares(p.sobra))}` : termino ? "La plata alcanzó para todo" : enViaje ? "Van bien, la plata alcanza" : `Con ${usd(p.enDolares(p.arranca))} alcanza para todo`;
-  const ren = (que, i, n, m) => `<button class="g" data-v="${que}"><i>${esc(i)}</i><span>${esc(n)}</span><b${m === "Gratis" ? ` class="lib"` : ""}>${m}</b></button>`;
+  const ren = (que, i, n, m, s) => `<button class="g" data-v="${que}"><i>${esc(i)}</i><span>${esc(n)}${s ? `<small>${esc(s)}</small>` : ""}</span><b${m === "Gratis" ? ` class="lib"` : ""}>${m}</b></button>`;
   return `<div class="ini"><div class="cielo">${x.arriba}<div class="top"><span>Hola, ${esc(x.yo)}</span><span>${enViaje ? "Hoy, " + SEMANA[dia(x.hoy).getDay()] : termino ? "Ya volvieron" : faltan === 1 ? "¡Mañana salen!" : `Faltan ${faltan} días`}</span></div>
-    <h1>${tit}</h1>${p.alcanza ? `<button class="vuelve" data-v="sobra"><span>${termino ? "Volvieron con" : "Vuelven con"}</span><b>${usd(p.enDolares(p.sobra))}</b>${termino ? "" : "<u>¿y si baja?</u>"}</button>` : ""}${cordillera(S, sel)}</div>
+    <h1>${tit}</h1>${p.alcanza ? `<button class="vuelve" data-v="sobra"><span>${termino ? "Volvieron con" : "🛟 Para imprevistos"}</span><b>${usd(p.enDolares(p.sobra))}</b>${termino ? "" : "<u>ver</u>"}</button>` : ""}${cordillera(S, sel)}</div>
     <div class="dias">${p.dias.map((y, i) => `<button data-dia="${i}" aria-pressed="${i === sel}">${SEM[dia(y.f).getDay()]}<b>${dia(y.f).getDate()}</b></button>`).join("")}</div>
     <section class="dia"><h2>${esc(d.t)}</h2>${d.cuando !== "falta" && (d.real > 0 || d.cuando === "paso") ? ren("real", "🧾", d.cuando === "hoy" ? "Ya anotaron hoy" : "Lo que anotaron ese día", d.real > 0 ? plata(d.real) : "Nada") : ""}
-      ${d.cuando === "paso" ? "" : d.cosas.map((c, i) => ren("cosa" + i, c.i, c.n, c.m > 0 ? plata(c.m) : "Gratis")).join("")}
+      ${d.cuando === "paso" ? "" : d.cosas.map((c, i) => ren("cosa" + i, c.i, c.n, c.m > 0 ? plata(c.m) : c.sacadas.length ? "Nada" : "Gratis", !x.saca ? "" : c.sacadas.length === 1 ? "sacaron: " + c.sacadas[0].n.toLowerCase() : c.sacadas.length ? `sacaron ${c.sacadas.length} cosas` : c.tipo === "com" ? "¿llevan algo de casa? sacalo con la ✕" : "")).join("")}
       <div class="noche"><span>${sel === p.dias.length - 1 ? (d.queda >= 0 ? "Llegan a casa con" : "Les faltan") : d.queda >= 0 ? "Esa noche les quedan" : "Ese día ya les faltan"}</span><b>${usd(Math.abs(S[sel + 1]))}</b></div></section>
     ${x.volver ? `<div class="hueco">${x.volver}</div>` : ""}
     <section class="sec"><h2>Esto no sale de los dólares</h2><p>Tocá un sello para ver el detalle.</p><div class="sellos">${x.sellos.map((s) => `<button class="sello${s.falta ? " c" : ""}" data-v="sello-${s.clave}"><i>${s.i}</i>${esc(s.n)}<small>${esc(s.e)}</small></button>`).join("")}</div></section>
@@ -39,9 +40,27 @@ export function inicio(x) {
 }
 
 export const linea = (n, m, sub, cls) => `<div class="f${cls ? " t " + cls : ""}"><span>${n}${sub ? `<small>${sub}</small>` : ""}</span><b>${m}</b></div>`;
-export function ventanaCosa(c, plata) {
-  const suma = c.l.reduce((a, l) => a + Math.max(0, l.m), 0), justo = Math.abs(suma - c.m) < 1;
-  const sub = { com: "Un día, para los dos.", ida: "En efectivo. Van con margen, por si toca el horario más caro.", vue: "No se toca hasta ese día.", pas: "Para los dos." }[c.tipo];
-  return [c.n, sub, c.l.map((l) => linea(`${esc(l.i)} ${esc(l.n)}`, l.m > 0 ? plata(l.m) : l.m < 0 ? "Comida" : "Gratis", esc(l.s))).join("") +
-    (c.m > 0 ? linea(c.tipo === "pas" || justo ? "Total" : "Separamos", plata(c.m), justo ? "" : "redondeado para arriba", "ok") : "")];
+/** 🛟 A dónde va lo que sacan con la ✕: a imprevistos (de fábrica) o repartido en los días. */
+export function adondeVa(sacados) {
+  if (![...sacados].some((k) => k !== REPARTIR)) return "";
+  const r = sacados.has(REPARTIR);
+  return `<p class="va">Lo que sacan con la ✕ va:</p><div class="op"><button data-rep="0" aria-pressed="${!r}">🛟 A imprevistos</button><button data-rep="1" aria-pressed="${r}">✨ Repartido por día</button></div>`;
+}
+/** Lo de ese día, con una ✕ en cada producto o paseo. @param x { f: fecha, p: la cuenta, sacados, saca: ¿la app ya entiende la ✕?, abierta: el renglón que pregunta } */
+export function ventanaCosa(c, plata, x) {
+  const suma = c.l.reduce((a, l) => a + Math.max(0, l.m), 0), justo = Math.abs(suma - c.m) < 1, f = dia(x.f), hoy = SEMANA[f.getDay()] + " " + f.getDate();
+  const puede = (l) => x.saca && sePuedeSacar(c, l);
+  const sub = { com: x.saca ? `El ${hoy}, para los dos. Tocá la ✕ en lo que llevan de casa o no van a gastar.` : "Un día, para los dos.", ida: "En efectivo. Van con margen, por si toca el horario más caro.", vue: "No se toca hasta ese día.",
+    pas: c.l.some(puede) ? "Para los dos. Tocá la ✕ en lo que no van a hacer." : "Para los dos.", ext: "De lo que sacaron con la ✕." }[c.tipo];
+  let grupo = "";
+  const h = c.l.map((l) => {
+    let g = ""; if ((l.g || "") !== grupo) { grupo = l.g || ""; g = `<h4>${esc(grupo)}</h4>`; }
+    if (!puede(l)) return g + linea(`${esc(l.i)} ${esc(l.n)}`, l.m > 0 ? plata(l.m) : l.m < 0 ? "Comida" : "Gratis", esc(l.s));
+    const k = esc(clave(x.f, c, l));
+    return g + `<div class="f sq"><span>${esc(l.i)} ${esc(l.n)}${l.s ? `<small>${esc(l.s)}</small>` : ""}</span><b>${plata(l.m)}</b><button class="equis" data-${c.tipo === "com" ? "abre" : "saca"}="${k}" aria-label="Sacar ${esc(l.n)}">✕</button></div>` +
+      (x.abierta === clave(x.f, c, l) ? `<div class="op"><button data-saca="${k}">Solo el ${hoy}</button><button data-saca="${esc(clave(TODOS, c, l))}" aria-pressed="true">Todos los días</button></div>` : "");
+  }).join("") + (c.m > 0 ? linea(c.tipo === "pas" || justo ? "Total" : "Separamos", plata(c.m), justo ? "" : "redondeado para arriba", "ok") : "");
+  const fuera = x.saca && c.sacadas.length ? `<h4 class="ve">Lo que sacaron</h4>` + c.sacadas.map((l) => `<button class="f vuelta" data-pone="${esc(clave(x.f, c, l))}" data-pone2="${esc(clave(TODOS, c, l))}"><span><s>${esc(l.i)} ${esc(l.n)}</s><small>${plata(l.m)}, ${x.sacados.has(clave(TODOS, c, l)) ? "todos los días" : "solo este día"}</small></span><b>↩ Volver a poner</b></button>`).join("") +
+    adondeVa(x.sacados) + (!x.sacados.has(REPARTIR) && x.p.alcanza ? linea("🛟 Para imprevistos", usd(x.p.enDolares(x.p.sobra)), "", "ok") : "") : "";
+  return [c.n, sub, h + fuera];
 }

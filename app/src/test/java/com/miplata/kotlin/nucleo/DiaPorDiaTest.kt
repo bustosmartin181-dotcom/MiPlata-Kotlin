@@ -10,8 +10,8 @@ class DiaPorDiaTest {
             kmAr = 180.0, frontera = "Cristo Redentor", precioAfuera = 1400.0, tanque = 45.0))))
     private val paradas = EnElCamino.paradas(v)
     private val b = DiaPorDia.base(v, null)!!
-    private fun plan(usd: Double, clp: Double, gastos: List<DiaPorDia.Gasto>, hoy: String) = DiaPorDia.calcular(b,
-        ParaGastar.calcular(v, mapOf("USD" to usd, "CLP" to clp), gastos.map { it.parada }.toSet(), 1000.0, hoy)!!, paradas, gastos, hoy)!!
+    private fun plan(usd: Double, clp: Double, gastos: List<DiaPorDia.Gasto>, hoy: String, sacados: Set<String> = emptySet()) = DiaPorDia.calcular(b,
+        ParaGastar.calcular(v, mapOf("USD" to usd, "CLP" to clp), gastos.map { it.parada }.toSet(), 1000.0, hoy)!!, paradas, gastos, hoy, sacados)!!
 
     @Test fun antesDeSalirRestaDiaPorDia() {
         val p = plan(300.0, 0.0, emptyList(), "2028-02-01")
@@ -54,6 +54,62 @@ class DiaPorDiaTest {
         val sin = plan(400.0, 0.0, emptyList(), "2028-02-10")
         val con = plan(400.0 - nafta.monto / 1000, 0.0, listOf(DiaPorDia.Gasto(nafta.monto, "CLP", "2028-02-08", "alla")), "2028-02-10")
         assertTrue(con.dias.last().cosas.first { it.tipo == "vue" }.monto < sin.dias.last().cosas.first { it.tipo == "vue" }.monto)
+    }
+
+    private fun DiaPorDia.Dia.extra() = cosas.filter { it.tipo == "ext" }.sumOf { it.monto }
+
+    private fun prod(n: String) = b.lineasComida.first { it.nombre == n }
+
+    @Test fun loQueSacanQuedaParaImprevistos() {
+        val antes = plan(400.0, 0.0, emptyList(), "2028-02-01"); val sac = setOf("todos|com|Café", "2028-02-09|com|Fideos")
+        val p = plan(400.0, 0.0, emptyList(), "2028-02-01", sac); val saca = 5 * prod("Café").monto + prod("Fideos").monto
+        assertEquals(antes.sobra + saca, p.sobra, 0.01); assertEquals(saca, p.ahorro, 0.01); assertTrue(p.dias.all { it.extra() == 0.0 })
+        /* repartido, los imprevistos vuelven a lo de antes: es una sola plata */
+        val r = plan(400.0, 0.0, emptyList(), "2028-02-01", sac + DiaPorDia.REPARTIR)
+        assertEquals(0.0, r.ahorro, 0.01); assertTrue(r.sobra - antes.sobra in 0.0..300.0)
+    }
+
+    @Test fun losProductosSumanElDia() {
+        val com = PreciosDestino.dia(PreciosDestino.SIN_PRECIOS)
+        assertEquals(b.lineasComida.size, b.lineasComida.map { it.nombre }.toSet().size)
+        assertEquals(com.total, b.lineasComida.sumOf { it.monto }, 60.0)
+        assertEquals(listOf("Desayuno", "Almuerzo", "Merienda", "Cena", "Micro"), b.lineasComida.map { it.grupo }.distinct())
+    }
+
+    @Test fun loQueNoGastaronUnDiaSeReparteEntreLosQueSiguen() {
+        val antes = plan(400.0, 0.0, emptyList(), "2028-02-08"); val menu = prod("Menú del día")
+        val p = plan(400.0, 0.0, emptyList(), "2028-02-08", setOf("2028-02-08|com|Menú del día", DiaPorDia.REPARTIR))
+        val parte = Math.floor(menu.monto / 3 / 100) * 100
+        assertEquals(listOf(0.0, 0.0, parte, parte, parte, 0.0), p.dias.map { it.extra() })
+        assertEquals(b.comida - menu.monto, p.dias[1].cosas.first { it.tipo == "com" }.monto, 0.01); assertEquals(listOf(menu), p.dias[1].cosas.first { it.tipo == "com" }.sacadas)
+        /* no cambia con cuánto vuelven: esa plata es para gastarla allá */
+        assertTrue(p.sobra - antes.sobra in 0.0..300.0)
+        /* el último día de comida no tiene a quién pasarle: vuelve con ellos */
+        val fin = plan(400.0, 0.0, emptyList(), "2028-02-11", setOf("2028-02-11|com|Menú del día", DiaPorDia.REPARTIR))
+        assertEquals(menu.monto, fin.sobra - plan(400.0, 0.0, emptyList(), "2028-02-11").sobra, 0.01)
+    }
+
+    @Test fun siIgualGastaronSeReparteSoloElResto() {
+        val menu = prod("Menú del día"); val sac = setOf("2028-02-08|com|Menú del día", DiaPorDia.REPARTIR)
+        val justo = plan(400.0, 0.0, emptyList(), "2028-02-08", sac).dias[1].plan
+        val p = plan(300.0, 0.0, listOf(DiaPorDia.Gasto(justo + 10_000, "CLP", "2028-02-08")), "2028-02-08", sac)
+        assertEquals(Math.floor((menu.monto - 10_000) / 3 / 100) * 100, p.dias[2].extra(), 0.01)
+        assertTrue(plan(300.0, 0.0, listOf(DiaPorDia.Gasto(100_000.0, "CLP", "2028-02-08")), "2028-02-08", sac).dias.all { it.extra() == 0.0 })
+    }
+
+    @Test fun loQueLlevanDeCasaQuedaParaUnGustoCadaDia() {
+        val antes = plan(400.0, 0.0, emptyList(), "2028-02-01"); val cafe = prod("Café"); val fideos = prod("Fideos")
+        val p = plan(400.0, 0.0, emptyList(), "2028-02-01", setOf("todos|com|Café", "todos|com|Fideos", DiaPorDia.REPARTIR))
+        assertEquals(List(5) { cafe.monto + fideos.monto } + 0.0, p.dias.map { it.extra() }); assertEquals(antes.sobra, p.sobra, 0.01)
+        assertTrue(p.dias.take(5).all { d -> d.cosas.first { it.tipo == "com" }.sacadas == listOf(cafe, fideos) })
+        /* los peajes y la vuelta no se sacan */
+        assertEquals(antes, plan(400.0, 0.0, emptyList(), "2028-02-01", antes.dias.flatMap { d -> d.cosas.filter { it.tipo in listOf("ida", "vue") }.flatMap { c -> c.lineas.map { DiaPorDia.clave(d.fecha, c, it) } } }.toSet()))
+    }
+
+    @Test fun siNoAlcanzaLoSacadoTapaLoQueFalta() {
+        val sin = plan(200.0, 0.0, emptyList(), "2028-02-01"); assertFalse(sin.alcanza)
+        val p = plan(200.0, 0.0, emptyList(), "2028-02-01", setOf("todos|com|Menú del día", DiaPorDia.REPARTIR))
+        assertTrue(p.dias.all { it.extra() == 0.0 }); assertTrue(p.sobra > sin.sobra)
     }
 
     @Test fun soloParaChileYConFecha() {

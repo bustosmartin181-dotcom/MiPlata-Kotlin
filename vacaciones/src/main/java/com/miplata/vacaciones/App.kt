@@ -222,7 +222,8 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
     val guardado = datos.bolsillo(v.destino, v.fechaIda)
     val bolsillo = guardado.conFondo(datos.fondo.total)
     val base = remember(v, precios) { com.miplata.kotlin.nucleo.DiaPorDia.base(v, precios) }
-    val plata = laPlata(ctx, v, bolsillo, anotados, e.hoy, datos.volverListo(v.fechaVuelta), base)
+    val sacados = datos.sacados(v.fechaIda)
+    val plata = laPlata(ctx, v, bolsillo, anotados, e.hoy, datos.volverListo(v.fechaVuelta), base, sacados)
     /* 🏔️ el inicio nuevo va de borde a borde y con sus propios botones abajo */
     val nuevoInicio = parte == Parte.PANEL && plata.plan != null
     LaunchedEffect(nuevoInicio) { Pantalla.enElInicio = nuevoInicio }
@@ -278,7 +279,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     anotados = anotados, alAnotarProxima = { abrirProxima = true; parte = Parte.CAMINO },
                     lista = datos.lista(v.fuera, e.enAuto, v.moneda), cantidadDocumentos = datos.documentos.size, sincro = sincro, precios = precios, aportes = datos.fondo.aportes, bolsillo = bolsillo,
                     plata = plata, alAnotar = { anotar(anotados + it) }, alConvertir = alConvertir, alTener = ::tenemos, alVolverListo = ::volverListo,
-                    base = base, alVolver = volver.takeIf { p == Parte.CUENTAS }, alAjustes = alAjustes, arriba = cartel)
+                    base = base, alVolver = volver.takeIf { p == Parte.CUENTAS }, alAjustes = alAjustes, arriba = cartel, sacados = sacados, alSacar = { datos.guardarSacados(v.fechaIda, it) })
                 }
                 Parte.DESTINO -> PantallaDestino(e, ::captura, volver)
                 Parte.RUTA -> PantallaRuta(e, v, volver)
