@@ -10,6 +10,9 @@ export const paraElPlan = (gastos) => gastos.map((g) => (g.tm || !(g.m > 0) ? { 
 /** ✕ Lo que se puede sacar si no lo gastan, de a uno: cada producto de la comida y cada paseo. Se guarda "2027-01-05|com|Fideos" o "todos|com|Café". */
 export const TODOS = "todos", REPARTIR = "repartir"; // 🛟 lo que sacan queda para imprevistos (lo que sobra); con la marca "repartir" se reparte en los días
 export const sePuedeSacar = (c, l) => l.m > 0 && (c.tipo === "com" || c.tipo === "pas");
+export const enAuto = (f) => "auto|" + f; // 🚗 la marca de "ese día vamos en auto", va junto con lo que sacaron
+export const hayAlgoSacado = (s) => [...s].some((k) => k !== REPARTIR && !k.startsWith("auto|"));
+export const playas = (d) => d.cosas.flatMap((c) => c.l).filter((l) => l.h && l.n.startsWith("Playa"));
 export const clave = (f, c, l) => f + "|" + c.tipo + "|" + l.n;
 const SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
@@ -20,7 +23,11 @@ export function calcular(dpd, pg, paradas, gastos, hoy, sacados = new Set()) {
   const enLocal = (g) => (g.mo === pg.mon ? g.m : g.mo === "USD" ? g.m * pg.r : 0);
   const alla = gastos.filter((g) => g.m > 0 && g.pa !== "aloj" && g.f >= sale && g.f <= hoy);
   const arranca = pg.usd * pg.r + pg.loc + suma(alla, enLocal);
-  const armados = dpd.dias.map((d) => {
+  const armados = dpd.dias.map((g) => {
+    /* 🚗 si ese día van en auto, la bencina y el estacionamiento van en lugar de la micro */
+    const esMicro = (l) => l.n === "Para moverse", a = g.a || [], micro = suma((g.l || []).filter(esMicro), (l) => l.m), auto = suma(a, (l) => l.m);
+    const conAuto = a.length > 0 && sacados.has(enAuto(g.f));
+    const d = conAuto ? { ...g, l: g.l.filter((l) => !esMicro(l)).concat(a), p: g.p - micro + auto } : g;
     const cuando = d.f < hoy ? "paso" : d.f === hoy ? "hoy" : "falta";
     const faltan = (vuelta) => paradas.filter((p) => p.mo === pg.mon && !!p.v === vuelta && p.m > 0 && !gastos.some((g) => g.pa === p.id && g.f !== d.f));
     const lineas = (l) => l.map((p) => ({ i: p.t === "nafta" ? "⛽" : "🛣️", n: p.ti, m: p.m, s: "" }));
@@ -39,7 +46,7 @@ export function calcular(dpd, pg, paradas, gastos, hoy, sacados = new Set()) {
       const l = c.l.filter((x) => !sale(x));
       return { ...c, l, sacadas: fuera, m: l.some((x) => x.m > 0) ? Math.max(0, c.m - suma(fuera, (x) => x.m)) : 0 };
     });
-    return { f: d.f, t: d.t, cuando, cosas: van, real };
+    return { f: d.f, t: d.t, cuando, cosas: van, real, moverse: a.length ? { enAuto: conAuto, micro, auto } : null };
   });
   /* si eligen repartirlo: lo de todos los días queda para un gusto cada día; lo de un solo día se reparte entre los días de comida que siguen (igual que la app) */
   const deTodos = (c, l) => sacados.has(clave(TODOS, c, l));

@@ -102,7 +102,7 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                         if (plan.alcanza) Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { ventana = Ventana.Sobra }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (termino) "Volvieron con" else "🛟 Para imprevistos", fontSize = 18.sp)
                             Text(usd(plan.enDolares(plan.sobra)), Modifier.padding(horizontal = 8.dp).clip(CircleShape).background(TINTA).padding(horizontal = 13.dp, vertical = 5.dp), color = SOL, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                            if (!termino) Text("ver", fontSize = 15.sp, textDecoration = TextDecoration.Underline)
+                            if (!termino) Text("ver", maxLines = 1, softWrap = false, fontSize = 15.sp, textDecoration = TextDecoration.Underline)
                         }
                     }
                     Cordillera(saldos, i) { elegido = it }
@@ -115,6 +115,7 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                             val f = Fechas.dia(x.fecha)
                             Text(Fechas.nombreDia(f).take(3).replaceFirstChar { it.uppercase() }, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) TINTA else ESPUMA)
                             Text("${x.fecha.takeLast(2).toInt()}", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = if (on) TINTA else ESPUMA)
+                            Text(if (x.playas.isNotEmpty()) "🏖️" else "", fontSize = 13.sp, lineHeight = 16.sp)
                         }
                     }
                 }
@@ -122,6 +123,15 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                     Text(d.titulo, Modifier.padding(bottom = 8.dp), fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
                     if (d.cuando != DiaPorDia.Cuando.FALTA && (d.real > 0 || d.cuando == DiaPorDia.Cuando.PASO))
                         Renglon("🧾", if (d.cuando == DiaPorDia.Cuando.HOY) "Ya anotaron hoy" else "Lo que anotaron ese día", if (d.real > 0) m(d.real) else "Nada") { ventana = Ventana.DeReal(d) }
+                    if (d.playas.isNotEmpty()) Playa(d.playas) { ventana = Ventana.DeCosa(d.fecha, "pas") }
+                    d.moverse?.takeIf { d.cuando != DiaPorDia.Cuando.PASO }?.let { mv ->
+                        val clave = com.miplata.kotlin.nucleo.Paseos.enAuto(d.fecha)
+                        Text("¿Cómo van?", Modifier.padding(top = 4.dp, bottom = 6.dp), fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Opcion("🚌 En micro\n${m(mv.micro)}", !mv.enAuto) { alSacar(sacados - clave) }
+                            Opcion("🚗 En auto\n${m(mv.auto)}", mv.enAuto) { alSacar(sacados + clave) }
+                        }
+                    }
                     if (d.cuando != DiaPorDia.Cuando.PASO) d.cosas.forEach { c -> 
                         val saca = c.lineas.any { DiaPorDia.sePuedeSacar(c, it) }
                         Renglon(c.icono, c.nombre, if (c.monto > 0) m(c.monto) else if (c.sacadas.isEmpty()) "Gratis" else "Nada",
@@ -250,6 +260,14 @@ private fun Renglon(icono: String, nombre: String, monto: String, sub: String = 
     }
 }
 
+/** 🏖️ A qué hora y a qué playa van ese día. */
+@Composable
+private fun Playa(l: List<DiaPorDia.Linea>, alTocar: () -> Unit) =
+    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFFBFE6EA)).clickable(onClick = alTocar).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text("🏖️ Este día hay playa", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        l.forEach { Row(Modifier.padding(top = 5.dp)) { Text(it.hora, Modifier.widthIn(min = 56.dp).padding(end = 8.dp), fontWeight = FontWeight.ExtraBold); Text(it.nombre, Modifier.weight(1f), lineHeight = 19.sp) } }
+    }
+
 @Composable
 private fun Rayita() = Canvas(Modifier.fillMaxWidth().height(1.5.dp)) {
     drawLine(RAYA, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
@@ -312,7 +330,7 @@ private fun Linea(nombre: String, monto: String, sub: String = "", grande: Boole
 /** 🛟 A dónde va lo que sacan con la ✕: a imprevistos (de fábrica) o repartido en los días. */
 @Composable
 private fun AdondeVa(sacados: Set<String>, alSacar: (Set<String>) -> Unit) {
-    if (sacados.none { it != DiaPorDia.REPARTIR }) return
+    if (!DiaPorDia.hayAlgoSacado(sacados)) return
     val reparte = DiaPorDia.REPARTIR in sacados
     Text("Lo que sacan con la ✕ va:", Modifier.padding(top = 12.dp, bottom = 6.dp), color = GRIS)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

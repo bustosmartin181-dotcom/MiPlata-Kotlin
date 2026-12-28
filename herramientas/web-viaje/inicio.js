@@ -1,6 +1,6 @@
 /* 🏔️ El inicio de la página: dibuja lo mismo que PantallaInicio.kt de la app. Solo arma el HTML; los toques los maneja app.js. */
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-import { sePuedeSacar, clave, TODOS, REPARTIR } from "./dias.js";
+import { sePuedeSacar, clave, TODOS, REPARTIR, hayAlgoSacado, playas } from "./dias.js";
 export const usd = (n) => "US$\u00A0" + n;
 const SEM = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"], SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const dia = (f) => new Date(f + "T12:00:00");
@@ -20,6 +20,13 @@ function cordillera(S, sel) {
     <path fill="#24566b" d="${p} L430 ${f(Math.min(base, Y(n - 1) + 14))} V270 H-20z"/>${nieve}<path fill="#0a4a5a" d="M-20 250q22 -9 44 0t44 0 44 0 44 0 44 0 44 0 44 0 44 0 44 0 44 0V272H-20z"/>${S.map(cumbre).join("")}</svg>`;
 }
 
+/** 🏖️ A qué hora y a qué playa van ese día, y si van en micro o en auto. */
+function playa(d, saca) {
+  const l = playas(d), v = d.cuando !== "paso" && saca && d.moverse, k = d.cosas.findIndex((c) => c.tipo === "pas");
+  const op = (auto, t, m) => `<button data-auto="${auto ? 1 : 0}" data-f="${d.f}" aria-pressed="${v.enAuto === auto}">${t}<small>CLP ${m.toLocaleString("es-AR")}</small></button>`;
+  return (l.length ? `<button class="playa" data-v="cosa${k}"><b>🏖️ Este día hay playa</b>${l.map((y) => `<span><b>${esc(y.h)}</b>${esc(y.n)}</span>`).join("")}</button>` : "") +
+    (v ? `<p class="como">¿Cómo van?</p><div class="op">${op(false, "🚌 En micro", v.micro)}${op(true, "🚗 En auto", v.auto)}</div>` : "");
+}
 /** @param x { p: la cuenta, sel: día elegido, sellos, hoy, plata, yo, arriba, volver, abajo, alojamiento: link, nafta } */
 export function inicio(x) {
   const { p, sel, plata } = x, d = p.dias[sel], S = [p.arranca, ...p.dias.map((y) => y.queda)].map(p.enDolares);
@@ -29,8 +36,8 @@ export function inicio(x) {
   const ren = (que, i, n, m, s) => `<button class="g" data-v="${que}"><i>${esc(i)}</i><span>${esc(n)}${s ? `<small>${esc(s)}</small>` : ""}</span><b${m === "Gratis" ? ` class="lib"` : ""}>${m}</b></button>`;
   return `<div class="ini"><div class="cielo">${x.arriba}<div class="top"><span>Hola, ${esc(x.yo)}</span><span>${enViaje ? "Hoy, " + SEMANA[dia(x.hoy).getDay()] : termino ? "Ya volvieron" : faltan === 1 ? "¡Mañana salen!" : `Faltan ${faltan} días`}</span></div>
     <h1>${tit}</h1>${p.alcanza ? `<button class="vuelve" data-v="sobra"><span>${termino ? "Volvieron con" : "🛟 Para imprevistos"}</span><b>${usd(p.enDolares(p.sobra))}</b>${termino ? "" : "<u>ver</u>"}</button>` : ""}${cordillera(S, sel)}</div>
-    <div class="dias">${p.dias.map((y, i) => `<button data-dia="${i}" aria-pressed="${i === sel}">${SEM[dia(y.f).getDay()]}<b>${dia(y.f).getDate()}</b></button>`).join("")}</div>
-    <section class="dia"><h2>${esc(d.t)}</h2>${d.cuando !== "falta" && (d.real > 0 || d.cuando === "paso") ? ren("real", "🧾", d.cuando === "hoy" ? "Ya anotaron hoy" : "Lo que anotaron ese día", d.real > 0 ? plata(d.real) : "Nada") : ""}
+    <div class="dias">${p.dias.map((y, i) => `<button data-dia="${i}" aria-pressed="${i === sel}">${SEM[dia(y.f).getDay()]}<b>${dia(y.f).getDate()}</b><i>${playas(y).length ? "🏖️" : ""}</i></button>`).join("")}</div>
+    <section class="dia"><h2>${esc(d.t)}</h2>${playa(d, x.saca)}${d.cuando !== "falta" && (d.real > 0 || d.cuando === "paso") ? ren("real", "🧾", d.cuando === "hoy" ? "Ya anotaron hoy" : "Lo que anotaron ese día", d.real > 0 ? plata(d.real) : "Nada") : ""}
       ${d.cuando === "paso" ? "" : d.cosas.map((c, i) => ren("cosa" + i, c.i, c.n, c.m > 0 ? plata(c.m) : c.sacadas.length ? "Nada" : "Gratis", !x.saca ? "" : c.sacadas.length === 1 ? "sacaron: " + c.sacadas[0].n.toLowerCase() : c.sacadas.length ? `sacaron ${c.sacadas.length} cosas` : c.tipo === "com" ? "tocá para sacar algo" : "")).join("")}
       <div class="noche"><span>${sel === p.dias.length - 1 ? (d.queda >= 0 ? "Llegan a casa con" : "Les faltan") : d.queda >= 0 ? "Esa noche les quedan" : "Ese día ya les faltan"}</span><b>${usd(Math.abs(S[sel + 1]))}</b></div></section>
     ${x.volver ? `<div class="hueco">${x.volver}</div>` : ""}
@@ -42,7 +49,7 @@ export function inicio(x) {
 export const linea = (n, m, sub, cls) => `<div class="f${cls ? " t " + cls : ""}"><span>${n}${sub ? `<small>${sub}</small>` : ""}</span><b>${m}</b></div>`;
 /** 🛟 A dónde va lo que sacan con la ✕: a imprevistos (de fábrica) o repartido en los días. */
 export function adondeVa(sacados) {
-  if (![...sacados].some((k) => k !== REPARTIR)) return "";
+  if (!hayAlgoSacado(sacados)) return "";
   const r = sacados.has(REPARTIR);
   return `<p class="va">Lo que sacan con la ✕ va:</p><div class="op"><button data-rep="0" aria-pressed="${!r}">🛟 A imprevistos</button><button data-rep="1" aria-pressed="${r}">✨ A cada día</button></div>`;
 }

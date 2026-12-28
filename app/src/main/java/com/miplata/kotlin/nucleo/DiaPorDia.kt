@@ -7,19 +7,29 @@ import kotlinx.serialization.json.*
    La página de Mariela hace esta misma cuenta (herramientas/web-viaje/dias.js) con lo que manda [aJson]. */
 object DiaPorDia {
     /** Un renglón de la ventanita. [grupo] = de qué comida es (Desayuno, Cena…). */
-    data class Linea(val icono: String, val nombre: String, val monto: Double, val sub: String = "", val grupo: String = "")
+    data class Linea(val icono: String, val nombre: String, val monto: Double, val sub: String = "", val grupo: String = "",
+                     /** A qué hora, si es un lugar del itinerario. */
+                     val hora: String = "")
     /** Algo que se paga ese día, para los dos. [tipo]: ida, com, pas, vue, aloj o ext (lo que les sumó un gasto que no hicieron). */
     data class Cosa(val tipo: String, val icono: String, val nombre: String, val monto: Double, val lineas: List<Linea> = emptyList(),
                     /** ✕ Los renglones que sacaron. */
                     val sacadas: List<Linea> = emptyList())
     /** Lo que se sabe de cada día antes de salir. */
-    data class Guion(val fecha: String, val titulo: String, val come: Boolean, val paseos: Double, val lineas: List<Linea>)
+    data class Guion(val fecha: String, val titulo: String, val come: Boolean, val paseos: Double, val lineas: List<Linea>,
+                     /** 🚗 Lo que se paga en lugar de la micro si van en auto. Vacío = ese día no se elige. */
+                     val auto: List<Linea> = emptyList())
     /** [comida] = un día de comida y micro para los dos, redondeado para arriba. */
     data class Base(val comida: Double, val lineasComida: List<Linea>, val guion: List<Guion>)
 
+    /** 🚌🚗 Cómo van ese día, y lo que sale de cada forma. */
+    data class Moverse(val enAuto: Boolean, val micro: Double, val auto: Double)
+
     enum class Cuando { PASO, HOY, FALTA }
     /** [real] = lo que anotaron ese día. [cuesta] = lo que se le resta a la plata. [queda] = lo que les queda esa noche. */
-    data class Dia(val fecha: String, val titulo: String, val cuando: Cuando, val cosas: List<Cosa>, val real: Double, val cuesta: Double, val queda: Double) {
+    data class Dia(val fecha: String, val titulo: String, val cuando: Cuando, val cosas: List<Cosa>, val real: Double, val cuesta: Double, val queda: Double,
+                   val moverse: Moverse? = null) {
+        /** 🏖️ Las playas de ese día, con su hora. */
+        val playas: List<Linea> get() = cosas.flatMap { it.lineas }.filter(::esPlaya)
         val plan: Double get() = cosas.sumOf { it.monto }
     }
     /** Todo en la moneda de allá. [arranca] = con lo que empiezan el primer día. */
@@ -45,6 +55,10 @@ object DiaPorDia {
     const val TODOS = "todos"
     /** 🛟 Lo que sacan queda para imprevistos (es lo que sobra). Con esta marca, en cambio, se reparte en los días. */
     const val REPARTIR = "repartir"
+    /** Lo que sacaron con la ✕, sin las otras marcas (repartir, ir en auto). */
+    fun hayAlgoSacado(marcas: Set<String>) = marcas.any { it != REPARTIR && !it.startsWith("auto|") }
+    const val PARA_MOVERSE = "Para moverse"
+    fun esPlaya(l: Linea) = l.hora.isNotEmpty() && l.nombre.startsWith("Playa")
     fun sePuedeSacar(c: Cosa, l: Linea) = l.monto > 0 && (c.tipo == "com" || c.tipo == "pas")
     fun clave(fecha: String, c: Cosa, l: Linea) = "$fecha|${c.tipo}|${l.nombre}"
 
@@ -60,9 +74,10 @@ object DiaPorDia {
             val i = itinerario[d]
             Guion(Fechas.iso(ida + d - 1), if (d == n) "La vuelta a casa" else i?.titulo ?: if (d == 1) "Cruzar y llegar" else "Día $d", d < n,
                 (i?.paraDos ?: 0).toDouble(), i?.let { x ->
-                    x.turnos.map { t -> Linea(t.paseo.icono, t.paseo.nombre, if (t.paseo.clp < 0) -1.0 else t.paraDos.toDouble(), if (t.paseo.clp < 0) "sale de la comida" else "a las ${t.hora}") } +
-                        listOfNotNull(if (x.aparte > 0) Linea("🚌", "Para moverse", x.aparte.toDouble(), x.aparteDe) else null)
-                }.orEmpty())
+                    x.turnos.map { t -> Linea(t.paseo.icono, t.paseo.nombre, if (t.paseo.clp < 0) -1.0 else t.paraDos.toDouble(), if (t.paseo.clp < 0) "a las ${t.hora}, sale de la comida" else "a las ${t.hora}", hora = t.hora) } +
+                        listOfNotNull(if (x.aparte > 0) Linea("🚌", PARA_MOVERSE, x.aparte.toDouble(), x.aparteDe) else null)
+                }.orEmpty(),
+                i?.auto?.takeIf { v.enAuto }?.let { a -> listOf(Linea("⛽", "Bencina", a.bencina(v).toDouble(), "unos ${a.km} km"), Linea("🅿️", "Estacionar", a.estacionar.toDouble(), "estimado, para todo el día")) }.orEmpty())
         })
     }
 
@@ -77,7 +92,11 @@ object DiaPorDia {
         val alla = gastos.filter { it.monto > 0 && it.parada != EnElCamino.ALOJAMIENTO && it.fecha >= sale && it.fecha <= hoy }
         val arranca = pg.dolares * pg.porDolar + pg.local + alla.sumOf { enLocal(it) }
         val ultimo = b.guion.last().fecha
-        val armados = b.guion.map { d ->
+        val armados = b.guion.map { g ->
+            /* 🚗 si ese día van en auto, la bencina y el estacionamiento van en lugar de la micro */
+            val micro = g.lineas.filter { it.nombre == PARA_MOVERSE }.sumOf { it.monto }; val auto = g.auto.sumOf { it.monto }
+            val enAuto = g.auto.isNotEmpty() && Paseos.enAuto(g.fecha) in sacados
+            val d = if (enAuto) g.copy(lineas = g.lineas.filter { it.nombre != PARA_MOVERSE } + g.auto, paseos = g.paseos - micro + auto) else g
             val cuando = if (d.fecha < hoy) Cuando.PASO else if (d.fecha == hoy) Cuando.HOY else Cuando.FALTA
             /* lo que se pagó otro día no se vuelve a contar en este */
             fun faltan(vuelta: Boolean) = paradas.filter { p -> p.moneda == pg.moneda && p.vuelta == vuelta && p.monto > 0 &&
@@ -96,7 +115,7 @@ object DiaPorDia {
                 if (l.isEmpty()) c else (c.lineas - l.toSet()).let { siguen -> c.copy(lineas = siguen, sacadas = l,
                     monto = if (siguen.none { it.monto > 0 }) 0.0 else (c.monto - l.sumOf { it.monto }).coerceAtLeast(0.0)) }
             }
-            Dia(d.fecha, d.titulo, cuando, van, real, 0.0, 0.0)
+            Dia(d.fecha, d.titulo, cuando, van, real, 0.0, 0.0, if (g.auto.isEmpty()) null else Moverse(enAuto, micro, auto))
         }
         /* si eligen repartirlo: lo que sacaron de todos los días queda para darse un gusto cada día. Lo que sacaron de un solo día se reparte parejo entre
            los días de comida que siguen (si ese día igual gastaron algo, solo el resto); si ya no quedan días, vuelve con ellos a casa */
@@ -131,10 +150,10 @@ object DiaPorDia {
 
     /** Lo que necesita la página de Mariela para hacer la misma cuenta sola, aunque esta app esté cerrada. */
     fun aJson(b: Base): JsonObject {
-        fun l(x: List<Linea>) = JsonArray(x.map { JsonObject(mapOf("i" to JsonPrimitive(it.icono), "n" to JsonPrimitive(it.nombre), "m" to JsonPrimitive(it.monto), "s" to JsonPrimitive(it.sub)) + (if (it.grupo.isEmpty()) emptyMap() else mapOf("g" to JsonPrimitive(it.grupo)))) })
+        fun l(x: List<Linea>) = JsonArray(x.map { JsonObject(mapOf("i" to JsonPrimitive(it.icono), "n" to JsonPrimitive(it.nombre), "m" to JsonPrimitive(it.monto), "s" to JsonPrimitive(it.sub)) + (if (it.grupo.isEmpty()) emptyMap() else mapOf("g" to JsonPrimitive(it.grupo))) + (if (it.hora.isEmpty()) emptyMap() else mapOf("h" to JsonPrimitive(it.hora)))) })
         return JsonObject(mapOf("com" to JsonPrimitive(b.comida), "comL" to l(b.lineasComida), "x" to JsonPrimitive(true), "margen" to JsonPrimitive(ParaGastar.MARGEN_IDA),
             "dias" to JsonArray(b.guion.map { JsonObject(mapOf("f" to JsonPrimitive(it.fecha), "t" to JsonPrimitive(it.titulo), "come" to JsonPrimitive(it.come),
-                "p" to JsonPrimitive(it.paseos), "l" to l(it.lineas))) })))
+                "p" to JsonPrimitive(it.paseos), "l" to l(it.lineas)) + (if (it.auto.isEmpty()) emptyMap() else mapOf("a" to l(it.auto)))) })))
     }
 
     /** 🏷️ Un sello: lo que ya está resuelto y no sale de los dólares. [falta] = todavía no. */

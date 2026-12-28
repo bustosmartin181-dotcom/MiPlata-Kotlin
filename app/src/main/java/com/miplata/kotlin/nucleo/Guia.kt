@@ -97,7 +97,7 @@ object Guia {
         val espera = i.turno?.let { Paseos.minutos(it.hora) - minuto - i.minutos } ?: 0
         val texto = listOfNotNull(
             if (espera >= 45 && minuto in 12 * 60 until 15 * 60 + 30 && p.clp >= 0) "Es buena hora para almorzar primero." else null,
-            if (i.aPie) "Queda a unos ${i.minutos} min a pie." else "Queda a unos ${i.minutos} min en micro o tren.",
+            if (i.aPie) "Queda a unos ${i.minutos} min a pie." else "Queda a unos ${i.minutos} min en ${if (p.como == Paseos.Como.AUTO) "auto" else "micro o tren"}.",
             if (espera >= 45) "En el plan está a las ${i.turno!!.hora}." else null,
             cierra(p, dia, minuto + i.minutos)?.takeIf { p.punto!!.franjas.first().let { f -> f.abre >= 10 * 60 } }?.let { "Abierto hasta las ${horaCorta(it)}." },
             if (p.gratis) "Es gratis." else if (p.clp > 0) "Sale ${p.precio} por persona." else null,
@@ -190,5 +190,5 @@ object Guia {
     }
 
     /** El camino desde donde están ahora. */
-    fun camino(p: Paseos.Paseo, aPie: Boolean, enAuto: Boolean = false) = "https://www.google.com/maps/dir/?api=1&destination=" + java.net.URLEncoder.encode(p.busqueda, "UTF-8") + "&travelmode=" + (if (enAuto) "driving" else if (aPie) "walking" else "transit")
+    fun camino(p: Paseos.Paseo, aPie: Boolean, enAuto: Boolean = false) = "https://www.google.com/maps/dir/?api=1&destination=" + java.net.URLEncoder.encode(p.busqueda, "UTF-8") + "&travelmode=" + (if (enAuto || !aPie && p.como == Paseos.Como.AUTO) "driving" else if (aPie) "walking" else "transit")
 }

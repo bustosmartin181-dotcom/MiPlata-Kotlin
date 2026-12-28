@@ -304,7 +304,7 @@ private fun MiViaje(datos: Datos, aguinaldo: Double?, avisar: (String) -> Unit, 
                     alFaltar = { m, n -> datos.guardarBolsillo(v.destino, v.fechaIda, guardado.copy(falta = guardado.falta + (m to n), cambianAlla = if (m == v.moneda) n <= 0 else guardado.cambianAlla)); avisar("✓ Guardado") },
                     alVolverListo = ::volverListo)
                 Parte.PRECIOS -> PantallaPrecios(v, precios, e.hoy, volver, e, alZonas = { zonasVuelve = Parte.PRECIOS; parte = Parte.ZONAS })
-                Parte.PASEOS -> PantallaPaseos(v, volver)
+                Parte.PASEOS -> PantallaPaseos(v, volver, sacados) { datos.guardarSacados(v.fechaIda, it) }
                 Parte.ZONAS -> PantallaZonas(v, precios, e.hoy, alVolver = { parte = zonasVuelve })
                 Parte.DONDE -> PantallaNafta(e, v, alAnotar = { a -> datos.guardarAnotados(v.destino, v.fechaIda, anotados.conCarga(a)); anotados = datos.anotados(v.destino, v.fechaIda) },
                     sincro = sincro, alVolver = { parte = Parte.PLATA }, enLaRuta = false)
