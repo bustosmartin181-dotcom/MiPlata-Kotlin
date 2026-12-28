@@ -1,7 +1,7 @@
 /* Pruebas de la cuenta día por día de la página: node --test prueba-dias.mjs. Los mismos casos que DiaPorDiaTest.kt. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calcular, paraElPlan, sellos } from "./dias.js";
+import { calcular, enAuto, paraElPlan, playas, sellos } from "./dias.js";
 
 const dpd = { com: 30000, comL: [], margen: 1.35, dias: [
   { f: "2028-02-07", t: "Llegar", come: true, p: 0, l: [] }, { f: "2028-02-08", t: "Playa", come: true, p: 20000, l: [{ i: "🎡", n: "Rueda", m: 20000, s: "" }] }, { f: "2028-02-09", t: "Volver", come: false, p: 0, l: [] }] };
@@ -17,6 +17,12 @@ test("los días que pasaron cuentan lo anotado, y la parada pagada antes no se r
   const g = paraElPlan([{ m: 50, mo: "USD", f: "2028-02-07" }, { m: 21000, mo: "CLP", f: "2028-02-07", pa: "alla" }]);
   const p = calcular(dpd, pg(150, -21000), paradas, g, "2028-02-08");
   assert.equal(p.arranca, 200000); assert.equal(p.dias[0].queda, 129000); assert.equal(p.sobra, 79000);
+});
+test("el día de playa se elige en micro o en auto", () => {
+  const con = { ...dpd, dias: dpd.dias.map((d, i) => (i === 1 ? { ...d, p: 5000, l: [{ i: "🌅", n: "Playa Reñaca", m: 0, s: "", h: "15:15" }, { i: "🚌", n: "Para moverse", m: 5000, s: "" }], a: [{ i: "⛽", n: "Bencina", m: 4000, s: "" }, { i: "🅿️", n: "Estacionar", m: 8000, s: "" }] } : d)) };
+  const m = calcular(con, pg(200), paradas, [], "2028-02-01"), a = calcular(con, pg(200), paradas, [], "2028-02-01", new Set([enAuto("2028-02-08")]));
+  assert.equal(m.sobra - a.sobra, 7000); assert.deepEqual(playas(a.dias[1]).map((x) => x.h), ["15:15"]);
+  assert.deepEqual(a.dias[1].moverse, { enAuto: true, micro: 5000, auto: 12000 }); assert.equal(a.dias[0].moverse, null);
 });
 test("lo de la tarjeta de Mariela no saca plata", () => {
   const p = calcular(dpd, pg(200), paradas, paraElPlan([{ m: 90000, mo: "CLP", f: "2028-02-07", tm: true }]), "2028-02-07");

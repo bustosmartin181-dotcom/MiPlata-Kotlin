@@ -115,6 +115,10 @@ fun PantallaPanel(e: EstadoViaje, v: Vacaciones, fondo: Double, cantidadAportes:
             base?.let { put("dpd", com.miplata.kotlin.nucleo.DiaPorDia.aJson(it)) }
             put("paseos", kotlinx.serialization.json.JsonArray((com.miplata.kotlin.nucleo.Paseos.itinerario(v.destino, v.dias).flatMap { d -> d.paseos.map { d to it } } +
                 com.miplata.kotlin.nucleo.Paseos.siSobraTiempo(v.destino, v.dias).map { null to it }).map { (d, x) -> kotlinx.serialization.json.buildJsonObject {
+                /* 🚗 cómo cambia ese día si van en auto: la página lo elige sola */
+                d?.takeIf { it.auto != null && v.enAuto }?.enAuto(v)?.let { a -> val y = a.paseos.first { it.nombre == x.nombre }
+                    put("a", kotlinx.serialization.json.buildJsonObject { put("c", P(a.consejo)); put("s", P(a.paraDos)); put("q", P(a.aparteDe))
+                        put("d", P(listOf(y.llegar, y.detalle).filter { it.isNotEmpty() }.joinToString(" "))); put("l", P(com.miplata.kotlin.nucleo.Paseos.camino(y, v.alojDir, v.destino))) }) }
                 put("dia", P(d?.dia ?: 0)); put("t", P(d?.titulo ?: "Si les sobra tiempo")); put("c", P(d?.consejo ?: "")); put("s", P(d?.paraDos ?: 0)); put("q", P(d?.aparteDe ?: ""))
                 put("i", P(x.icono)); put("n", P(x.nombre)); put("p", P(x.precio)); put("h", P((d?.turnos?.firstOrNull { it.paseo == x }?.let { "Ir a las ${it.hora}. Horario: " } ?: "") + x.horario)); put("d", P(listOf(x.llegar, x.detalle).filter { it.isNotEmpty() }.joinToString(" ")))
                 put("l", P(com.miplata.kotlin.nucleo.Paseos.camino(x, v.alojDir, v.destino))) } }))

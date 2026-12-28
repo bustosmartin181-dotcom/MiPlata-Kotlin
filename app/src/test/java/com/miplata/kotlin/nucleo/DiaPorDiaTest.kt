@@ -25,6 +25,21 @@ class DiaPorDiaTest {
         assertTrue(p.dias.first().cosas.first().monto >= paradas.filter { it.moneda == "CLP" && !it.vuelta }.sumOf { it.monto })
     }
 
+    @Test fun elDiaDePlayaSeEligeEnMicroOEnAuto() {
+        val micro = plan(400.0, 0.0, emptyList(), "2028-02-01"); val d = micro.dias[3]
+        assertEquals(listOf(1, 3), micro.dias.indices.filter { micro.dias[it].playas.isNotEmpty() })
+        assertEquals(listOf("12:00", "15:15", "17:00"), d.playas.map { it.hora })
+        /* 40 km a 14 km por litro, a 1.400 el litro = 4.000, más 8.000 de estacionar */
+        assertEquals(DiaPorDia.Moverse(false, 5_000.0, 12_000.0), d.moverse); assertNull(micro.dias[1].moverse)
+        val auto = plan(400.0, 0.0, emptyList(), "2028-02-01", setOf(Paseos.enAuto(d.fecha)))
+        assertTrue(auto.dias[3].moverse!!.enAuto); assertEquals(micro.sobra - 7_000, auto.sobra, 0.01); assertEquals(0.0, auto.ahorro, 0.01)
+        assertEquals(listOf("Bencina", "Estacionar"), auto.dias[3].cosas.last().lineas.filter { it.monto > 0 }.map { it.nombre })
+        val plan = Paseos.itinerario(v, setOf(Paseos.enAuto(d.fecha)))[3]
+        assertEquals(12_000, plan.paraDos); assertTrue(plan.paseos.all { it.como == Paseos.Como.AUTO && "icro" !in it.llegar })
+        assertTrue(Guia.camino(plan.paseos.first(), false).endsWith("driving"))
+        assertFalse(DiaPorDia.hayAlgoSacado(setOf(Paseos.enAuto(d.fecha), DiaPorDia.REPARTIR)))
+    }
+
     @Test fun elCambioMinimoEsElQueDejaJustoEnCero() {
         val p = plan(400.0, 0.0, emptyList(), "2028-02-01")
         assertTrue(p.alcanza); assertTrue(p.sobraA(p.cambioMinimo) >= 0); assertTrue(p.sobraA(p.cambioMinimo - 10) < 0)

@@ -10,7 +10,7 @@ import {
   collection, doc, onSnapshot, setDoc, deleteDoc, serverTimestamp,
 } from "firebase/firestore";
 import { leerMapa, aconsejar, ubicar, litrosAca, titulo, dibujar } from "./nafta.js";
-import { REPARTIR, calcular, paraElPlan, sellos, cambiosParaProbar } from "./dias.js";
+import { REPARTIR, enAuto, calcular, paraElPlan, sellos, cambiosParaProbar } from "./dias.js";
 import { adondeVa, inicio, elegidoAlAbrir, linea, ventanaCosa, usd } from "./inicio.js";
 
 const app = initializeApp({
@@ -948,8 +948,11 @@ function seccion(sec) {
     h += `<div class="card"><p class="suave chico" style="margin:0">Ideas para cada día: nada es obligatorio y no está sumado en los gastos. Tocá un lugar para ver el camino. Los precios son por persona.</p></div>`;
     const ida = (E.viaje || {}).ida, SEM = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
     [...new Set((r.paseos || []).map((x) => x.dia))].forEach((n) => {
-      const l = r.paseos.filter((x) => x.dia === n), f = n > 0 && ida ? new Date(ida + "T12:00:00") : null;
+      const f = n > 0 && ida ? new Date(ida + "T12:00:00") : null;
       if (f) f.setDate(f.getDate() + n - 1);
+      /* 🚗 si ese día van en auto, x.a trae lo que cambia (consejo, plata y camino) */
+      const dd = n > 0 && r.dpd ? r.dpd.dias[n - 1] : null, conAuto = !!dd && losSacados().has(enAuto(dd.f));
+      const l = r.paseos.filter((x) => x.dia === n).map((x) => (conAuto && x.a ? { ...x, ...x.a } : x));
       h += `<div class="card"><div class="lab">${f && !isNaN(f) ? `${SEM[f.getDay()]} ${f.getDate()}/${f.getMonth() + 1} · ` : n > 0 ? `Día ${n} · ` : ""}${esc(l[0].t)}</div>${l[0].c ? `<p class="suave chico">${esc(l[0].c)}</p>` : ""}
         ${l.map((x) => `<a class="cot" target="_blank" rel="noopener" href="${esc(x.l)}"><span>${esc(x.i)} ${esc(x.n)}<small class="pdet">🕐 ${esc(x.h)}<br>${esc(x.d)}</small></span><b${x.p === "Gratis" ? ` class="verde"` : ""}>${esc(x.p)}${/^CLP [\d.]+$/.test(x.p) ? enAr(+x.p.replace(/\D/g, ""), "CLP") : ""}</b></a>`).join("")}
         ${n > 0 ? `<p class="chico"><b>${l[0].s > 0 ? `Para los dos: ${enMon(l[0].s, "CLP")}${l[0].q ? `. Incluye ${esc(l[0].q)}.` : ""}${enAr(l[0].s, "CLP")}` : "Todo gratis"}</b></p>` : ""}</div>`;
@@ -1017,6 +1020,7 @@ document.addEventListener("click", (e) => {
   let x;
   if (el("[data-inicio]")) history.state?.vista ? history.back() : ((enInicio = true), pintar());
   else if ((x = el("[data-dia]"))) { diaElegido = +x.dataset.dia; pintar(); }
+  else if ((x = el("[data-auto]"))) { const l = losSacados(); if (x.dataset.auto === "1") l.add(enAuto(x.dataset.f)); else l.delete(enAuto(x.dataset.f)); guardarSacados(l); }
   else if ((x = el("[data-v]"))) abrirVentana(x.dataset.v);
   else if ((x = el("[data-ir]"))) irA(x.dataset.ir);
   else if ((x = el(".tabs button"))) { pestana = x.dataset.p; localStorage.setItem("pestana2", pestana); pintar(); scrollTo(0, 0); }

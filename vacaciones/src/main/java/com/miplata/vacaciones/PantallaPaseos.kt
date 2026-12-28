@@ -5,13 +5,16 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -82,9 +85,9 @@ private fun CajaGuia(v: Vacaciones) {
 
 /** 🎡 Un itinerario para seguir o no: qué visitar cada día, cuánto sale y el camino en Google Maps. No suma en los gastos. Se ve sin internet. */
 @Composable
-fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
+fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit, marcas: Set<String> = emptySet(), alMarcas: (Set<String>) -> Unit = {}) {
     val k = LocalColores.current
-    val dias = Paseos.itinerario(v.destino, v.dias)
+    val dias = Paseos.itinerario(v, marcas)
     val otros = Paseos.siSobraTiempo(v.destino, v.dias)
     val ctx = LocalContext.current
     var hechos by remember { mutableStateOf(GuiaPaseos.estado(ctx).hechos) }
@@ -108,6 +111,14 @@ fun PantallaPaseos(v: Vacaciones, alVolver: () -> Unit) {
                 Etiqueta(if (f != null) "${DIAS[f.dayOfWeek.value - 1]} ${Fechas.diaYMes(f.toString())}" else "Día ${d.dia}")
                 Text(d.titulo, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = k.texto)
                 Text(d.consejo, fontSize = 13.sp, color = k.suave)
+                if (d.auto != null && v.enAuto && f != null) Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val clave = Paseos.enAuto(f.toString())
+                    listOf("🚌 En micro" to false, "🚗 En auto" to true).forEach { (t, auto) ->
+                        val on = (clave in marcas) == auto
+                        Text(t, Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) k.verde else k.campo).clickable { alMarcas(if (auto) marcas + clave else marcas - clave) }.padding(12.dp),
+                            fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (on) k.sobreVerde else k.texto)
+                    }
+                }
                 d.turnos.forEachIndexed { i, t -> FilaPaseo(t.paseo, v, lunes = f?.dayOfWeek?.value == 1, linea = i < d.turnos.lastIndex, hora = t.hora, fuimos = t.paseo.nombre in hechos, alMarcar = { marcar(t.paseo) }) }
                 Text(if (d.paraDos == 0) "Todo gratis" else "Para los dos: ${plata(d.paraDos)}" + (if (d.aparte > 0) ". Incluye ${d.aparteDe}." else ""),
                     fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (d.paraDos == 0) k.bien else k.texto)
@@ -145,7 +156,7 @@ private fun FilaPaseo(p: Paseos.Paseo, v: Vacaciones, lunes: Boolean, linea: Boo
                 }
             }
             Text("🕐 ${p.horario}", fontSize = 13.sp, color = k.texto, lineHeight = 17.sp)
-            if (p.llegar.isNotEmpty()) Text("🚌 ${p.llegar}", fontSize = 12.5.sp, color = k.texto, lineHeight = 16.sp)
+            if (p.llegar.isNotEmpty()) Text("${if (p.como == Paseos.Como.AUTO) "🚗" else "🚌"} ${p.llegar}", fontSize = 12.5.sp, color = k.texto, lineHeight = 16.sp)
             Text(p.detalle, fontSize = 12.5.sp, color = k.suave, lineHeight = 16.sp)
             Text(if (fuimos) "✅ Ya fuimos" else "☐ Marcar que ya fuimos", Modifier.clickable(onClick = alMarcar).padding(vertical = 8.dp),
                 fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (fuimos) k.bien else k.suave)

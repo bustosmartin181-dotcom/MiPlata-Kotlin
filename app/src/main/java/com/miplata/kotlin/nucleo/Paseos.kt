@@ -31,9 +31,24 @@ object Paseos {
     }
 
     /** Un día sugerido. [dia] 1 = el que llegan. [aparte] = lo que se paga además de las entradas, para los dos, y [aparteDe] dice qué es. */
-    data class Dia(val dia: Int, val titulo: String, val consejo: String, val turnos: List<Turno>, val aparte: Int = 0, val aparteDe: String = "") {
+    data class Dia(val dia: Int, val titulo: String, val consejo: String, val turnos: List<Turno>, val aparte: Int = 0, val aparteDe: String = "",
+                   /** Si ese día también se puede hacer en auto. */
+                   val auto: EnAuto? = null) {
         val paseos: List<Paseo> get() = turnos.map { it.paseo }
         val paraDos: Int get() = turnos.sumOf { it.paraDos } + aparte
+        /** El mismo día, con los mismos horarios, pero en auto. */
+        fun enAuto(v: Vacaciones): Dia = if (auto == null) this else copy(consejo = auto.consejo, aparte = auto.bencina(v) + auto.estacionar, aparteDe = "bencina (${miles(auto.bencina(v))}) y estacionar (${miles(auto.estacionar)})",
+            turnos = turnos.map { t -> t.copy(paseo = t.paseo.copy(como = Como.AUTO, llegar = auto.llegar[t.paseo.nombre] ?: t.paseo.llegar)) })
+    }
+
+    /** Un día de paseo en auto. [km] ida y vuelta con margen; [estacionar] todo el día, estimado. */
+    data class EnAuto(val km: Int, val estacionar: Int, val consejo: String, val llegar: Map<String, String>) {
+        /** Con lo que hace el auto y el precio de la bencina del viaje, de a 500 para arriba. */
+        fun bencina(v: Vacaciones): Int {
+            val vj = v.viaje
+            val litros = km / (vj?.kmPorLitro?.takeIf { it > 0 } ?: 12.0)
+            return (Math.ceil(litros * (vj?.precioAfuera?.takeIf { it > 0 } ?: 1500.0) / 500 - 1e-9) * 500).toInt()
+        }
     }
 
     /** "10:30" → minutos desde las 0. */
@@ -93,7 +108,7 @@ object Paseos {
         Paseo("🦀", "Playa Amarilla y mariscos en Concón", -1, "La playa, todo el día; para almorzar, desde las 12:30", "Está en la lista de playas aptas para bañarse. Cerca hay varios restaurantes de pescado y mariscos.", "Playa Amarilla, Concón", Como.MICRO,
             llegar = "Desde las dunas, la misma micro que sigue a Concón. Confirmen con el chofer que baje a la costa.",
             punto = en(-32.92330, -71.52500, 300, 120, "1-7 09:00-20:00")),
-        Paseo("🌅", "Playa Reñaca", 0, "Todo el día", "Para caminar y ver el mar. No figura entre las aptas para bañarse. Si van en auto, estacionar en la costa sale CLP 22 por minuto, de 11 a 21.", "Playa Reñaca, Viña del Mar", Como.MICRO,
+        Paseo("🌅", "Playa Reñaca", 0, "Todo el día", "Para caminar y ver el mar. No figura entre las aptas para bañarse. En auto, estacionar en la costa sale CLP 22 por minuto, de 11 a 21.", "Playa Reñaca, Viña del Mar", Como.MICRO,
             llegar = "Micro 601: va y vuelve por la costa entre Concón, Reñaca y Viña.",
             punto = en(-32.96849, -71.5463, 450, 75, "1-7 08:00-21:00")),
         Paseo("🏊", "Playa Las Salinas", 0, "Todo el día", "Está en la lista de playas aptas para bañarse.", "Playa Las Salinas, Viña del Mar", Como.MICRO,
@@ -127,14 +142,28 @@ object Paseos {
             Dia(3, "Valparaíso y mariscos, en tren", "Se arranca por arriba y se va bajando. Después de las 9:30 el tren sale menos. Cuiden el celular en la zona del puerto y vuelvan antes de que oscurezca. Subir hasta La Sebastiana en colectivo o auto se paga aparte.",
                 listOf(t("La Sebastiana, casa de Neruda", "10:15", "9:30"), t("Museo a Cielo Abierto", "11:35"), t("Cerros de Valparaíso", "12:10"), t("Lancha en el Muelle Prat", "13:30"), t("Mariscos en Caleta Portales", "14:45", "14:25")),
                 10_700, "tren con tarjeta (8.700) y ascensor (2.000)"),
-            /* micro: hasta 4 viajes por persona a la tarifa más cara de las líneas 601 a 611 (610 desde el 28/2/2026) = 4.880 */
-            Dia(4, "Dunas, Concón y Reñaca, en micro", "Las dunas temprano, antes del calor. Después se almuerza en Concón y se vuelve por la costa. La micro se paga en efectivo al chofer: lleven monedas y billetes chicos.",
-                listOf(t("Dunas de Concón", "10:00", "9:15"), t("Playa Amarilla y mariscos en Concón", "12:00", "11:20"), t("Playa Reñaca", "15:15", "14:40"), t("Playa Las Salinas", "17:00", "16:40")), 5000, "unos 4 viajes en micro cada uno"),
+            /* en auto: unos 35 km ida y vuelta por la costa (Reñaca a Concón son 7), 40 con margen. Estacionar sale CLP 22 por minuto entre el Muelle Vergara y
+               Cochoa (temporada 2026-2027): 1.700 en Reñaca y 1.700 en Las Salinas. En Concón no hay precio confirmado: 3 horas a lo mismo, 4.000. Total 7.400, para arriba 8.000
+               micro: hasta 4 viajes por persona a la tarifa más cara de las líneas 601 a 611 (610 desde el 28/2/2026) = 4.880 */
+            Dia(4, "Playas de Concón y Reñaca", "Las dunas temprano, antes del calor. Después se almuerza en Concón y se vuelve por la costa. La micro se paga en efectivo al chofer: lleven monedas y billetes chicos.",
+                listOf(t("Dunas de Concón", "10:00", "9:15"), t("Playa Amarilla y mariscos en Concón", "12:00", "11:20"), t("Playa Reñaca", "15:15", "14:40"), t("Playa Las Salinas", "17:00", "16:40")), 5000, "unos 4 viajes en micro cada uno",
+                EnAuto(40, 8000, "Las dunas temprano, antes del calor. Después se almuerza en Concón y se vuelve por la costa. Lleven monedas para estacionar y no dejen nada a la vista en el auto. El que maneja, sin alcohol.", mapOf(
+                    "Dunas de Concón" to "En auto por la costa. Dejen el auto en una calle con movimiento, no arriba de la arena.",
+                    "Playa Amarilla y mariscos en Concón" to "Siguiendo la costa, unos minutos más. Pregunten el precio antes de estacionar.",
+                    "Playa Reñaca" to "Volviendo por la costa. Estacionar sale CLP 22 por minuto, de 11 a 21.",
+                    "Playa Las Salinas" to "Volviendo por la costa, antes de llegar a Viña. Estacionar sale CLP 22 por minuto."))),
             Dia(5, "Museos, muelle y la rueda", "Los dos museos quedan cerca uno del otro. La rueda es más barata antes de las 19.",
                 listOf(t("Palacio Rioja", "10:30", "10:05"), t("Museo Fonck", "11:30", "11:20"), t("Muelle Vergara", "16:00", "15:35"), t("La Gran Rueda", "17:30", "17:10"))),
             Dia(6, "La vuelta", "Solo si salen con tiempo. Está a unos 8 km del centro: en auto, de camino.", listOf(t("Jardín Botánico Nacional", "9:30"))),
         ).filter { it.dia <= noches + 1 }
     }
+
+    /** 🚗 La marca de "ese día vamos en auto" (va junto con lo que sacaron con la ✕, y se comparte igual). */
+    fun enAuto(fecha: String) = "auto|$fecha"
+
+    /** El itinerario de este viaje, con los días que eligieron hacer en auto. */
+    fun itinerario(v: Vacaciones, marcas: Set<String>): List<Dia> = itinerario(v.destino, v.dias).map { d ->
+        if (d.auto != null && v.enAuto && v.fechaIda.isNotEmpty() && enAuto(Fechas.iso(Fechas.dia(v.fechaIda) + d.dia - 1)) in marcas) d.enAuto(v) else d }
 
     /** Los que no están en el itinerario. */
     fun siSobraTiempo(destino: String, noches: Int): List<Paseo> {

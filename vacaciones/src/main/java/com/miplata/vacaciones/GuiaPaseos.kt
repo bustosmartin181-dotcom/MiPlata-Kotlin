@@ -128,7 +128,11 @@ class GuiaPaseos : Service(), LocationListener {
             val o = Datos(ctx).crudo
             val codigo = ctx.getSharedPreferences("compartir", Context.MODE_PRIVATE).getString("codigo", "") ?: ""
             val v = ViajeMarcado.viaje(o, codigo) ?: Vacaciones.desde(o)
-            Paseos.para(v.destino).takeIf { it.isNotEmpty() }?.let { Plan(v, it, Paseos.itinerario(v.destino, v.dias)) }
+            Paseos.para(v.destino).takeIf { it.isNotEmpty() }?.let { l ->
+                val dias = Paseos.itinerario(v, Datos(ctx).sacados(v.fechaIda))
+                /* si un día van en auto, los lugares de ese día se buscan y se indican en auto */
+                val delPlan = dias.flatMap { it.paseos }.associateBy { it.nombre }
+                Plan(v, l.map { delPlan[it.nombre] ?: it }, dias) }
         }.getOrNull()
 
         /** Prende la guía: los avisos por hora quedan para todo el viaje; el GPS, solo en los días del viaje. */
