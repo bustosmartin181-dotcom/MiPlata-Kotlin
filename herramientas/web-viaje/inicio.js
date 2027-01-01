@@ -40,12 +40,21 @@ export function inicio(x) {
     <section class="dia"><h2>${esc(d.t)}</h2>${playa(d, x.saca)}${d.cuando !== "falta" && (d.real > 0 || d.cuando === "paso") ? ren("real", "🧾", d.cuando === "hoy" ? "Ya anotaron hoy" : "Lo que anotaron ese día", d.real > 0 ? plata(d.real) : "Nada") : ""}
       ${d.cuando === "paso" ? "" : d.cosas.map((c, i) => ren("cosa" + i, c.i, c.n, c.m > 0 ? plata(c.m) : c.sacadas.length ? "Nada" : "Gratis", !x.saca ? "" : c.sacadas.length === 1 ? "sacaron: " + c.sacadas[0].n.toLowerCase() : c.sacadas.length ? `sacaron ${c.sacadas.length} cosas` : c.tipo === "com" ? "tocá para sacar algo" : "")).join("")}
       <div class="noche"><span>${sel === p.dias.length - 1 ? (d.queda >= 0 ? "Llegan a casa con" : "Les faltan") : d.queda >= 0 ? "Esa noche les quedan" : "Ese día ya les faltan"}</span><b>${usd(Math.abs(S[sel + 1]))}</b></div></section>
+    ${termino ? "" : `<div class="hueco"><button class="comer" data-v="comer"><i>🍽️</i><span>Comer cerca<small>Mariscos, menú del día y más, en Google Maps</small></span><b>›</b></button></div>`}
     ${x.volver ? `<div class="hueco">${x.volver}</div>` : ""}
     <section class="sec"><h2>Esto no sale de los dólares</h2><p>Tocá un sello para ver el detalle.</p><div class="sellos">${x.sellos.map((s) => `<button class="sello${s.falta ? " c" : ""}" data-v="sello-${s.clave}"><i>${s.i}</i>${esc(s.n)}<small>${esc(s.e)}</small></button>`).join("")}</div></section>
     <div class="hueco">${x.abajo}</div>
     <nav class="dock"><button data-ir="cambio"><i>💱</i>Cambio</button>${x.alojamiento ? `<a target="_blank" rel="noopener" href="${esc(x.alojamiento)}"><i>🏠</i>Volver</a>` : `<button data-sec="aloj"><i>🏠</i>Volver</button>`}<button class="mas2" data-v="gasto">＋ Gasto</button><button data-ir="lista"><i>🧳</i>Lista</button><button data-v="mas"><i>☰</i>Más</button></nav></div>`;
 }
 
+/* 🍽️ Las mismas búsquedas que nucleo/ComerCerca.kt: de viaje, donde está el teléfono; antes de salir, en la ciudad a la que van. */
+const COMER = [["🦐", "Mariscos y pescado", "restaurante de mariscos"], ["🍛", "Menú del día", "restaurante menú del día"], ["🥟", "Empanadas", "empanadas"], ["☕", "Café y algo dulce", "cafetería"]];
+export function ventanaComer(destino, enViaje) {
+  const ciudad = String(destino || "").split(",")[0].trim();
+  const link = (q) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(enViaje || !ciudad ? q : `${q} en ${ciudad}`);
+  return ["¿Qué tienen ganas?", enViaje ? "Se abre Google Maps con lo que hay cerca de ustedes." : `Por ahora busca en ${ciudad || "Google Maps"}. Durante el viaje, cerca de donde estén.`,
+    COMER.map(([i, n, q]) => `<a class="g" target="_blank" rel="noopener" href="${esc(link(q))}"><i>${i}</i><span>${n}</span><b>Ver ›</b></a>`).join("") + `<p class="va">Los precios de Maps son orientativos: miren la carta antes de sentarse.</p>`];
+}
 export const linea = (n, m, sub, cls) => `<div class="f${cls ? " t " + cls : ""}"><span>${n}${sub ? `<small>${sub}</small>` : ""}</span><b>${m}</b></div>`;
 /** 🛟 A dónde va lo que sacan con la ✕: a imprevistos (de fábrica) o repartido en los días. */
 export function adondeVa(sacados) {
