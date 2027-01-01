@@ -28,7 +28,9 @@ object PlanCarga {
      * @param desdeUltima litros que se gastan desde Uspallata hasta volver a Uspallata (con paseo, sin reserva).
      */
     data class Plan(val litrosAca: Double, val litrosAlla: Double, val desdeUltima: Double, val tanque: Double, val kmPaseo: Double,
-                    val ultimaEstacion: String, val hastaUltima: Double = 0.0) {
+                    val ultimaEstacion: String, val hastaUltima: Double = 0.0,
+                    /** Litros de Uspallata a casa, bajando: a la vuelta alcanza con cargar eso, porque se llega ahí con la reserva. */
+                    val aCasa: Double = 0.0) {
         val alcanza: Boolean get() = litrosAlla <= 0.0
         val litros: Double get() = litrosAca + litrosAlla
     }
@@ -46,6 +48,6 @@ object PlanCarga {
         val desdeUltima = l(usp, kmAlla) + kmPaseo / kmPorLitro + (if (idaYVuelta) l(kmAlla, usp) else 0.0)
         val cargarAlla = ceil(max(0.0, desdeUltima + RESERVA - tanque))
         val total = llanoIda + llanoVuelta + desdeUltima
-        return Plan(total - cargarAlla, cargarAlla, desdeUltima, tanque, kmPaseo, ultimaEstacion, llanoIda)
+        return Plan(total - cargarAlla, cargarAlla, desdeUltima, tanque, kmPaseo, ultimaEstacion, llanoIda, llanoVuelta)
     }
 }

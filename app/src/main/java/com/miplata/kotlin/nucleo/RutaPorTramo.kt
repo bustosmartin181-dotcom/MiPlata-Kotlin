@@ -52,7 +52,7 @@ object RutaPorTramo {
                 val alla = p.moneda != "ARS"
                 val usp = v.planCarga?.ultimaEstacion ?: "Uspallata"
                 val titulo = when (p.id) { "salida" -> "Salís con el tanque lleno"; "usp-ida" -> "Llenás en $usp"
-                    "usp-vuelta" -> "Llenás en $usp"; "alla" -> "Cargás bencina en Los Andes"; else -> p.titulo }
+                    "usp-vuelta" -> "Cargás lo justo en $usp"; "alla" -> "Cargás bencina en Los Andes"; else -> p.titulo }
                 val paso = Paso("⛽", titulo,
                     when (p.id) { "alla" -> "antes de subir la cordillera, en efectivo"; "usp-ida" -> "última estación antes de la frontera"; else -> p.detalle },
                     p.monto, p.moneda, if (alla) v.naftaAfuera else p.monto, p.litros)
@@ -62,7 +62,10 @@ object RutaPorTramo {
                 } else if (p.id == "salida" && vj.idaYVuelta) {
                     /* salís con el tanque lleno (eso ya lo tenés): lo que usás de ese tanque lo reponés al volver a casa */
                     ida += Paso("⛽", "Salís con el tanque lleno", "en $desde · ${Math.round(vj.tanque)} L de tanque", 0.0, "ARS", 0.0, vj.tanque, lleno = true)
-                    alFinal = Paso("⛽", "Al llegar, reponés lo que usaste", "del tanque lleno con el que saliste", p.monto, "ARS", p.monto, p.litros)
+                    /* en Uspallata a la vuelta se carga solo lo justo: el resto del plan se repone en casa */
+                    val faltan = (plan.litrosAca - EnElCamino.paradas(v).filter { it.tipo == EnElCamino.Tipo.NAFTA && it.moneda == "ARS" && it.id != EnElCamino.SALIDA }.sumOf { it.litros }).coerceAtLeast(0.0)
+                    val repone = Math.round(faltan * vj.precioLitro).toDouble()
+                    alFinal = Paso("⛽", "Al llegar, reponés lo que usaste", "para dejar el tanque lleno, como saliste", repone, "ARS", repone, faltan)
                 } else if (p.vuelta) vuelta += paso else ida += paso
             }
             /* ida: cargas y después los peajes; vuelta: bencina allá, peajes y Uspallata al final */
