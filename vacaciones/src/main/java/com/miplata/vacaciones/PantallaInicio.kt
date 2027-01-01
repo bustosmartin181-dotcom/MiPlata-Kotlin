@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.miplata.kotlin.nucleo.ComerCerca
 import com.miplata.kotlin.nucleo.DiaPorDia
 import com.miplata.kotlin.nucleo.EnElCamino
 import com.miplata.kotlin.nucleo.Fechas
@@ -59,6 +60,7 @@ private sealed interface Ventana {
     data class DeReal(val dia: DiaPorDia.Dia) : Ventana
     data class DeSello(val sello: DiaPorDia.Sello) : Ventana
     data object Sobra : Ventana
+    data object Comer : Ventana
 }
 
 internal fun usd(n: Long) = "US$\u00A0$n"
@@ -132,6 +134,14 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                         Text(usd(Math.abs(saldos[i + 1])), color = SOL, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
+                if (!termino) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(SOL).clickable { ventana = Ventana.Comer }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("🍽️", fontSize = 30.sp); Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Comer cerca", fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Mariscos, menú del día y más, en Google Maps", fontSize = 15.sp, lineHeight = 18.sp)
+                    }
+                    Text("›", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                }
                 Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) { CajaParaVolver(plata, hoy, corta = true, alListo = alVolverListo) }
                 Text("Esto no sale de los dólares", Modifier.padding(start = 18.dp, end = 18.dp, top = 22.dp), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Tocá un sello para ver el detalle.", Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp), color = ESPUMA)
@@ -158,6 +168,7 @@ fun PantallaInicio(v: Vacaciones, plan: DiaPorDia.Plan, plata: LaPlata, sellos: 
                 Linea(if (de >= 0) "Gastaron menos" else "Se pasaron", m(Math.abs(de)), grande = true, color = if (de >= 0) VERDE else CORAL)
             }
             Ventana.Sobra -> VentanaSobra(plan, sacados, alSacar, ::m) { ventana = null }
+            Ventana.Comer -> VentanaComer(v.destino, deHoy >= 0) { ventana = null }
             is Ventana.DeSello -> VentanaSello(w.sello, v, plata, hechas, { ventana = null }) { ventana = null; ir(it) }
         }
     }
@@ -363,6 +374,16 @@ private fun VentanaSobra(p: DiaPorDia.Plan, sacados: Set<String>, alSacar: (Set<
         Linea("Tienen", m(p.gastan + sobra)); Linea("Gastan en todo el viaje", m(p.gastan))
         Linea(if (sobra >= 0) "Les sobran" else "Les faltan", m(Math.abs(sobra)), "unos " + usd(Math.floor(Math.abs(sobra) / r + 1e-6).toLong()), grande = true, color = if (sobra >= 0) VERDE else CORAL)
         if (p.cambioMinimo > 0) Text("Alcanza mientras paguen ${m(p.cambioMinimo)} o más.", color = GRIS, lineHeight = 21.sp)
+    }
+}
+
+/** 🍽️ Qué tienen ganas de comer: cada renglón abre Google Maps ya buscando. */
+@Composable
+private fun VentanaComer(destino: String, enViaje: Boolean, alCerrar: () -> Unit) {
+    val enlaces = androidx.compose.ui.platform.LocalUriHandler.current
+    Ventanita("¿Qué tienen ganas?", if (enViaje) "Se abre Google Maps con lo que hay cerca de ustedes." else "Por ahora busca en ${destino.substringBefore(',').trim().ifEmpty { "Google Maps" }}. Durante el viaje, cerca de donde estén.", alCerrar) {
+        ComerCerca.OPCIONES.forEach { o -> Renglon(o.icono, o.nombre, "Ver ›") { runCatching { enlaces.openUri(ComerCerca.link(o, destino, enViaje)) } } }
+        Text("Los precios de Maps son orientativos: miren la carta antes de sentarse.", Modifier.padding(top = 8.dp), color = GRIS, fontSize = 14.sp, lineHeight = 18.sp)
     }
 }
 

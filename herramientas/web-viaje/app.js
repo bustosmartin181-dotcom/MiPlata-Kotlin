@@ -11,7 +11,7 @@ import {
 } from "firebase/firestore";
 import { leerMapa, aconsejar, ubicar, litrosAca, titulo, dibujar } from "./nafta.js";
 import { REPARTIR, enAuto, calcular, paraElPlan, sellos, cambiosParaProbar } from "./dias.js";
-import { adondeVa, inicio, elegidoAlAbrir, linea, ventanaCosa, usd } from "./inicio.js";
+import { adondeVa, inicio, elegidoAlAbrir, linea, ventanaComer, ventanaCosa, usd } from "./inicio.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyBoeZQ1niyZxlgQx3O4Kj_aNwQLEp_1QC8",
@@ -862,6 +862,7 @@ function abrirVentana(que) {
     E.mapa ? ["⛽", "Nafta", `data-ir="nafta"`] : null, ["🏠", "Alojamiento", `data-sec="aloj"`], ["🗺️", "La ruta", `data-sec="ruta"`], ["📋", "Cuánto sale el viaje", `data-ir="cuentas"`]].filter((x) => x).map(([i, n, a]) => `<button data-cierra ${a}><i>${i}</i>${n}</button>`).join("")}</div>`);
   else if (que === "real") { const de = d.plan - d.real; ventana("Lo que anotaron ese día", "", linea("Gastaron", m(d.real)) + linea("El plan era", m(d.plan)) + linea(de >= 0 ? "Gastaron menos" : "Se pasaron", m(Math.abs(de)), "", signo(de >= 0)), ["Ver los gastos", () => irA("gastos")]); }
   else if (que.startsWith("cosa")) { const c = d.cosas[+que.slice(4)]; if (c) ventanaDelDia(d.f, c.tipo); }
+  else if (que === "comer") ventana(...ventanaComer(r.destino, p.dias.some((y) => y.cuando === "hoy")));
   else if (que === "sobra") {
     const probar = cambiosParaProbar(p.r), cuerpo = (x) => { const p = elPlan(), s = p.sobraA(x);
       return (p.ahorro > 0 ? linea("Sobra del viaje", m(p.sobra - p.ahorro)) + linea("Lo que sacaron", "+ " + m(p.ahorro)) : "") + linea("Tienen", usd(p.enDolares(p.sobra)), m(p.sobra), "ok") + adondeVa(losSacados()) + `<h4>¿Y si pagan menos por el dólar?</h4><div class="op">${probar.map((y, i) => `<button data-c="${y}" aria-pressed="${y === x}">${miles(y)}<small>${["ahora", "si baja", "si baja más"][i]}</small></button>`).join("")}</div>` + linea("Tienen", m(p.gastan + s)) + linea("Gastan en todo el viaje", m(p.gastan)) +
