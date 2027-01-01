@@ -14,31 +14,6 @@ import com.miplata.kotlin.nucleo.Estado
 /* 💰 Ventanitas del día de cobro: el sueldo nuevo (empieza el período) y el aguinaldo. */
 
 @Composable
-fun HojaCobroSueldo(S: Estado, c: Calculo, inicio: String, alEmpezar: (sueldo: Double, previo: Double, inicio: String, fin: String) -> Unit,
-                    alTodaviaNo: () -> Unit) {
-    val k = LocalColores.current
-    val cfg = Cobro.config(S.crudo)
-    val fin = Cobro.finDelPeriodo(inicio, cfg.dia)
-    val sueldoAntes = S.ingresos.firstOrNull { it.cat.equals("Sueldo", true) }?.a ?: S.sueldo
-    var sueldo by remember { mutableStateOf(textoMonto(sueldoAntes)) }
-    var previo by remember { mutableStateOf(com.miplata.kotlin.nucleo.Nucleo.sobranteDelPeriodo(c)) }
-    Hoja(alTodaviaNo, "💰 ¡Período nuevo!") {
-        Text("Hoy, ${Cobro.conNombre(inicio)}, es tu ${cfg.dia}º día hábil. ¿Cuál es tu sueldo nuevo?", color = k.texto, fontSize = 16.sp)
-        CampoMonto(sueldo, { sueldo = it }, "Sueldo nuevo")
-        SaldoPrevioAuto(previo, { previo = it })
-        Text("Período nuevo: del ${Cobro.conNombre(inicio)} al ${Cobro.conNombre(fin)} (tu próximo cobro).", fontSize = 13.sp, color = k.suave)
-        Text("Se guarda el período actual en el historial. Quedan tus ingresos y los gastos importantes que se repiten; las cuotas avanzan y tus planes del mes que viene se activan.",
-            fontSize = 13.sp, color = k.suave)
-        val monto = aNumero(sueldo)
-        Button(onClick = { if (monto > 0) alEmpezar(monto, previo, inicio, fin) }, Modifier.fillMaxWidth().height(52.dp), enabled = monto > 0) {
-            Text("Empezar período nuevo", fontWeight = FontWeight.SemiBold)
-        }
-        OutlinedButton(onClick = alTodaviaNo, Modifier.fillMaxWidth()) { Text("⏳ Todavía no depositaron") }
-        Text("Con \"Todavía no depositaron\" te vuelvo a preguntar en una hora.", fontSize = 12.sp, color = k.suave)
-    }
-}
-
-@Composable
 fun HojaCobroAguinaldo(alCargar: (Double) -> Unit, alTodaviaNo: () -> Unit) {
     val k = LocalColores.current
     var monto by remember { mutableStateOf("") }

@@ -2,7 +2,6 @@ package com.miplata.kotlin.aviso
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -10,10 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.miplata.kotlin.MainActivity
-import com.miplata.kotlin.R
 import com.miplata.kotlin.datos.Almacen
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.Nucleo
@@ -26,19 +22,12 @@ import kotlinx.coroutines.launch
    para que lo pases a tu reserva de Mercado Pago. A diferencia de la versión web, el monto se calcula
    EN EL MOMENTO del aviso, con tus datos de ese instante: siempre es el número real. */
 object AvisoReserva {
-    private const val CANAL = "reserva"
     private const val ID_NOTI = 7100
     private const val ID_PRUEBA = 7199
     const val YA_PASE = "com.miplata.kotlin.YA_PASE"
 
     fun hayPermiso(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-    private fun canal(ctx: Context) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CANAL, "Aviso de la reserva", NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = "Cada noche, cuánto pasar a tu reserva de Mercado Pago" })
-    }
 
     private fun pendiente(ctx: Context, accion: String) = PendingIntent.getBroadcast(ctx, 0,
         Intent(ctx, ReceptorAviso::class.java).setAction(accion), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -75,7 +64,7 @@ object AvisoReserva {
     fun datos(ctx: Context): Pair<String, Double>? {
         val S = Almacen(ctx).estado ?: return null
         val c = Nucleo.calcular(S, Fechas.hoy())
-        if (!c.fondo.activo) return null
+        if (!c.fondo.activo || com.miplata.kotlin.nucleo.Dique.sinDatos(S, Fechas.hoy())) return null
         val sobra = c.fondo.hoySuma
         val total = Nucleo.faltaPasar(S, c) + sobra
         if (sobra < 1) return null
@@ -89,14 +78,8 @@ object AvisoReserva {
         if (monto < 1) return
         Almacen(ctx).sumarPasado(monto)
         if (!hayPermiso(ctx)) return
-        canal(ctx)
-        val n = NotificationCompat.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_noti)
-            .setContentTitle("Mi plata · ✅ Listo")
-            .setContentText("Anotado: pasaste ${pesos(monto)} a tu reserva.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("Anotado: pasaste ${pesos(monto)} a tu reserva. En Mis cuentas ya bajó Mercado Pago y subió Reserva MP."))
-            .setContentIntent(PendingIntent.getActivity(ctx, 1, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
-            .setAutoCancel(true).setTimeoutAfter(15_000).build()
+        val n = Avisos.base(ctx, Avisos.IMPORTANTE, 1, "Mi plata · ✅ Listo", "Anotado: lo pasaste a tu reserva.", "Anotado: pasaste ${pesos(monto)} a tu reserva. En Mis cuentas ya pasó de Mercado Pago a la Reserva.")
+            .setOnlyAlertOnce(true).setTimeoutAfter(15_000).build()
         ctx.getSystemService(NotificationManager::class.java).notify(ID_NOTI, n)
     }
 
@@ -121,20 +104,16 @@ object AvisoReserva {
     fun textoRecordatorio(ctx: Context): String? {
         val S = Almacen(ctx).estado ?: return null
         val c = Nucleo.calcular(S, Fechas.hoy())
+        val dias = com.miplata.kotlin.nucleo.Preparar.diasSinAnotar(S, Fechas.hoy())
+        if (dias >= com.miplata.kotlin.nucleo.Preparar.SIN_ANOTAR) return "Hace $dias días que no anotás. No hace falta cargar todo: poné cuánta plata tenés hoy y seguimos desde ahí."
         return if (c.gastoHoy == 0.0) "¿Anotaste tus gastos de hoy? Todavía no cargaste nada. ${com.miplata.kotlin.ui.textoQuedaHoy(c.quedaHoy)}."
         else "¿Anotaste todo lo de hoy? Llevás ${pesos(c.gastoHoy)} y ${com.miplata.kotlin.ui.textoQuedaHoy(c.quedaHoy, mayus = false)}."
     }
 
     fun mostrar(ctx: Context, cuerpo: String, prueba: Boolean = false, recordatorio: Boolean = false, monto: Double = 0.0) {
         if (!hayPermiso(ctx)) return
-        canal(ctx)
-        val abrir = PendingIntent.getActivity(ctx, 1, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE)
-        val b = NotificationCompat.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_noti)
-            .setContentTitle(if (prueba) "Mi plata · Prueba de aviso" else if (recordatorio) "Mi plata · Recordatorio" else "Mi plata · A tu reserva")
-            .setContentText(cuerpo).setStyle(NotificationCompat.BigTextStyle().bigText(cuerpo))
-            .setContentIntent(abrir).setAutoCancel(true)
+        val b = Avisos.base(ctx, Avisos.IMPORTANTE, 1, if (prueba) "Mi plata · Prueba de aviso" else if (recordatorio) "¿Anotaste lo de hoy?" else "Mi plata · A tu reserva",
+            if (prueba) "Así te va a llegar cada noche." else if (recordatorio) "Dos toques y listo: así el número de mañana es real." else "Hoy te sobró plata: pasala a tu reserva antes de que se gaste.", cuerpo)
         /* El aviso de la reserva trae dos botones: abrir Mercado Pago y "Ya lo pasé" (anota sin abrir la app) */
         if (!recordatorio && (monto >= 1 || prueba)) {
             val mp = ctx.packageManager.getLaunchIntentForPackage(com.miplata.kotlin.ui.MercadoPago.PAQUETE)
@@ -170,13 +149,10 @@ class ReceptorAviso : BroadcastReceiver() {
             "com.miplata.kotlin.RECORDATORIO" -> AvisoReserva.textoRecordatorio(ctx)?.let { AvisoReserva.mostrar(ctx, it, recordatorio = true) }
             else -> if (AvisoCobro.esAccion(intent.action)) runCatching { AvisoCobro.alRecibir(ctx, intent.action) }
                 else if (AvisoTaller.esAccion(intent.action)) runCatching { AvisoTaller.alRecibir(ctx, intent.getStringExtra("tipo")) }
-                else if (AvisoDeuda.esAccion(intent.action)) runCatching { AvisoDeuda.alRecibir(ctx) }
+                else if (Avisos.esAccion(intent.action)) runCatching { Avisos.alRecibir(ctx, intent) }
         }
-        AvisoReserva.programar(ctx)   // los de mañana (y vuelve a programar al prender el teléfono)
-        AvisoReserva.programarRecordatorio(ctx)
-        runCatching { AvisoTaller.programar(ctx) }
-        runCatching { AvisoCobro.programar(ctx) }
-        runCatching { AvisoDeuda.programar(ctx) }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) runCatching { Avisos.ponerseAlDia(ctx) }   // lo que se perdió con el teléfono apagado
+        Avisos.programarTodo(ctx)                                                                      // los que siguen
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) com.miplata.kotlin.widget.Burbuja.reanudar(ctx)
     }
 }

@@ -1,0 +1,2 @@
+HSPLcom/miplata/kotlin/**->**(**)**
+Lcom/miplata/kotlin/**;

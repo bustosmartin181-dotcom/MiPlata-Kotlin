@@ -46,6 +46,13 @@ val PALETAS = linkedMapOf(
 )
 
 fun colores(color: String, oscuro: Boolean): Colores {
+    /* El dique va siempre con sus colores de montaña, sin importar el color elegido */
+    if (Estilo.actual == "dique") return if (!oscuro) Colores(
+        fondo = Color(0xFFE4F1EA), tarjeta = Color(0xFFFFF8EA), texto = Color(0xFF12303A), suave = Color(0xFF4D646B), linea = Color(0xFFDDD0B4),
+        verde = Color(0xFF0B6D86), sobreVerde = Color.White, verdeClaro = Color(0xFFD5ECEF), naranja = Color(0xFF9A5A08), rojo = Color(0xFFB8442A))
+    else Colores(
+        fondo = Color(0xFF0A1F27), tarjeta = Color(0xFF12303A), texto = Color(0xFFEAF4F2), suave = Color(0xFFA9C0C4), linea = Color(0xFF2B4650),
+        verde = Color(0xFF7FD3DF), sobreVerde = Color(0xFF08303C), verdeClaro = Color(0xFF1D4653), naranja = Color(0xFFF0A54A), rojo = Color(0xFFFF9A7D), oscuro = true)
     val p = PALETAS[color] ?: PALETAS["verde"]!!
     val arg = color == "argentina"
     /* Los grises de fondo, tarjeta, texto y líneas cambian con el estilo visual; el color principal es el elegido */
@@ -93,13 +100,16 @@ val Jakarta = FontFamily(
     Font(R.font.jakarta_extrabold, FontWeight.ExtraBold),
 )
 
-/** La letra de los montos grandes: con serifa en los estilos de siempre, Plus Jakarta Sans en Neobanco. */
-val Serif: FontFamily get() = if (Estilo.actual == "neobanco") Jakarta else FontFamily.Serif
+/** Outfit, la letra de "El dique" (la misma de Mis vacaciones: son de la misma familia). */
+val Outfit = FontFamily(Font(R.font.outfit_400, FontWeight.Normal), Font(R.font.outfit_600, FontWeight.SemiBold), Font(R.font.outfit_800, FontWeight.ExtraBold))
 
-/** Toda la letra de la app en Plus Jakarta Sans, con números del mismo ancho (los montos no "bailan"). */
-private fun tipografiaNeobanco(): Typography {
+/** La letra de los montos grandes: con serifa en los estilos de siempre, Plus Jakarta Sans en Neobanco, Outfit en El dique. */
+val Serif: FontFamily get() = when (Estilo.actual) { "neobanco" -> Jakarta; "dique" -> Outfit; else -> FontFamily.Serif }
+
+/** Toda la letra de la app en una sola familia, con números del mismo ancho (los montos no "bailan"). */
+private fun tipografiaDe(familia: FontFamily): Typography {
     val t = Typography()
-    fun TextStyle.j() = copy(fontFamily = Jakarta, fontFeatureSettings = "tnum")
+    fun TextStyle.j() = copy(fontFamily = familia, fontFeatureSettings = "tnum")
     return Typography(
         displayLarge = t.displayLarge.j(), displayMedium = t.displayMedium.j(), displaySmall = t.displaySmall.j(),
         headlineLarge = t.headlineLarge.j(), headlineMedium = t.headlineMedium.j(), headlineSmall = t.headlineSmall.j(),
@@ -121,7 +131,7 @@ fun TemaMiPlata(color: String = "verde", tema: String = "auto", contenido: @Comp
     else lightColorScheme(primary = c.verde, onPrimary = c.sobreVerde, background = c.fondo, surface = c.tarjeta, onSurface = c.texto,
             surfaceContainerLow = c.tarjeta, surfaceContainerHigh = c.tarjeta, surfaceContainerHighest = c.linea, secondaryContainer = c.verdeClaro,
             onSurfaceVariant = c.suave, outline = c.suave)
-    val tipografia = if (Estilo.actual == "neobanco") tipografiaNeobanco() else Typography()
+    val tipografia = when (Estilo.actual) { "neobanco" -> tipografiaDe(Jakarta); "dique" -> tipografiaDe(Outfit); else -> Typography() }
     CompositionLocalProvider(LocalColores provides c) { MaterialTheme(colorScheme = esquema, typography = tipografia, content = contenido) }
 }
 

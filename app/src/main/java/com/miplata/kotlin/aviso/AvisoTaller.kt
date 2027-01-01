@@ -1,15 +1,12 @@
 package com.miplata.kotlin.aviso
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.core.app.NotificationCompat
 import com.miplata.kotlin.MainActivity
-import com.miplata.kotlin.R
 import com.miplata.kotlin.datos.Almacen
 import com.miplata.kotlin.nucleo.Fechas
 import com.miplata.kotlin.nucleo.Taller
@@ -99,14 +96,11 @@ object AvisoTaller {
 
     fun mostrar(ctx: Context, titulo: String, cuerpo: String, abrirTaller: Boolean = true) {
         if (!AvisoReserva.hayPermiso(ctx)) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CANAL, "Compras del taller", NotificationManager.IMPORTANCE_HIGH)
-            .apply { description = "Te avisa a la hora del desayuno y la merienda del taller" })
         val abrir = PendingIntent.getActivity(ctx, 12, Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_ABRIR, abrirTaller),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        nm.notify(7300, NotificationCompat.Builder(ctx, CANAL).setSmallIcon(R.drawable.ic_noti)
-            .setContentTitle(titulo).setContentText(cuerpo).setStyle(NotificationCompat.BigTextStyle().bigText(cuerpo))
-            .setContentIntent(abrir).setAutoCancel(true).build())
+        val sinMontos = Regex("""\$\s?[\d.]+""")
+        ctx.getSystemService(NotificationManager::class.java).notify(7300, Avisos.base(ctx, Avisos.TALLER, 12, if (Avisos.conMontos(ctx)) titulo else titulo.replace(sinMontos, "plata"),
+            cuerpo.replace(sinMontos, "").replace(" ,", ",").replace(" .", "."), cuerpo).setContentIntent(abrir).build())
     }
 }

@@ -57,6 +57,8 @@ class MainActivity : ComponentActivity() {
     val pedidoTaller = mutableStateOf(false)
     /** 🏡 Texto compartido desde otra app (Airbnb, Booking…: Compartir → Mis cosas) con el link de un alojamiento */
     val compartido = mutableStateOf<String?>(null)
+    /** Se tocó un recordatorio: "mes" (los gastos) o "avisos" */
+    val irA = mutableStateOf<String?>(null)
     companion object { const val CAPTURA = "captura:" }
 
     private fun leerCompartido(i: android.content.Intent?) {
@@ -85,13 +87,16 @@ class MainActivity : ComponentActivity() {
         almacen.estado?.let { apariencia.value = it.color to it.tema }
         val version = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         if (intent?.getBooleanExtra(com.miplata.kotlin.aviso.AvisoTaller.EXTRA_ABRIR, false) == true) pedidoTaller.value = true
-        if (savedInstanceState == null) leerCompartido(intent)
+        if (savedInstanceState == null) { leerCompartido(intent); irA.value = intent?.getStringExtra(com.miplata.kotlin.aviso.Avisos.EXTRA_IR) }
         setContent { TemaMiPlata(apariencia.value.first, apariencia.value.second) {
+            /* Los iconos de arriba (hora, batería) según el modo de la app, no el del teléfono: el cielo pasa por detrás */
+            val noche = LocalColores.current.oscuro
+            SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { it.isAppearanceLightStatusBars = !noche; it.isAppearanceLightNavigationBars = !noche } }
             /* Modo compacto: todo (letras, íconos y espacios) un poco más chico, así entra más en la pantalla */
             val d = androidx.compose.ui.platform.LocalDensity.current
             val densidad = if (com.miplata.kotlin.ui.Estilo.compacto) androidx.compose.ui.unit.Density(d.density * com.miplata.kotlin.ui.Estilo.ESCALA_COMPACTO, d.fontScale) else d
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides densidad) {
-                App(almacen, version, bloqueada, pedidoTaller, compartido) { apariencia.value = it }
+                App(almacen, version, bloqueada, pedidoTaller, compartido, irA) { apariencia.value = it }
                 /* El botón flotante 💱 viene prendido: la primera vez se pide el permiso de Android (después del PIN) */
                 if (!bloqueada.value) PedirPermisoBurbuja()
                 /* Si hay una versión nueva en GitHub, ofrece "Actualizar" (la baja e instala sin links) */
@@ -103,6 +108,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(com.miplata.kotlin.aviso.AvisoTaller.EXTRA_ABRIR, false)) pedidoTaller.value = true
         leerCompartido(intent)
+        intent.getStringExtra(com.miplata.kotlin.aviso.Avisos.EXTRA_IR)?.let { irA.value = it }
     }
     override fun onStop() { super.onStop(); enSegundoPlanDesde = System.currentTimeMillis() }
     override fun onStart() {
@@ -115,14 +121,16 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, pedidoTaller: MutableState<Boolean> = mutableStateOf(false),
-        compartido: MutableState<String?> = mutableStateOf(null),
+        compartido: MutableState<String?> = mutableStateOf(null), irA: MutableState<String?> = mutableStateOf(null),
         alCambiarTema: (Pair<String, String>) -> Unit = {}) {
     val ctx = LocalContext.current
     val k = LocalColores.current
     var vuelta by remember { mutableIntStateOf(0) }          // sube cada vez que cambian los datos
     val estado = remember(vuelta) { almacen.estado }
     val nombre = remember(vuelta) { almacen.crudo?.get("nombre").texto()?.takeIf { it.isNotBlank() } ?: "" }
-    var pestana by rememberSaveable { mutableStateOf(Pestana.HOY) }
+    var pestana by rememberSaveable { mutableStateOf(Pestana.DIQUE) }
+    var vuelveA by rememberSaveable { mutableStateOf(Pestana.TODO) }      // a dónde vuelve la flecha de las pantallas de siempre
+    var cuotaAbierta by remember { mutableStateOf<Int?>(null) }; var topeAbierto by remember { mutableStateOf("") }   // hojas del dique
     var hojaAbierta by remember { mutableStateOf(false) }
     var conDictado by remember { mutableStateOf(false) }           // abrir la ventanita escuchando
     var ordenandoBloques by remember { mutableStateOf(false) }     // ✏️ en Hoy
@@ -173,7 +181,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         hojaAbierta = true
     }
     /** Desayuno / merienda: pedidos, lista para comprar y "Ya pagué" */
-    fun abrirTaller() { hojaAbierta = false; pestana = Pestana.HOY; hojaHoy = "pedidos" }
+    fun abrirTaller() { hojaAbierta = false; hojaHoy = "pedidos" }
     fun pagarTaller(cosas: Set<String>? = null) { hojaHoy = ""; editando = null; conDictado = false; tallerAlAbrir = true; prepararPago(cosas); hojaAbierta = true }
     fun aviso(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
 
@@ -247,12 +255,12 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     /* Cada vez que cambian los datos se reprograma el aviso de la noche */
     LaunchedEffect(vuelta) {
         if (runCatching { almacen.aplicarRendimientos() }.getOrDefault(false)) { vuelta++; return@LaunchedEffect }   // rendimientos a Mis cuentas
-        runCatching { AvisoReserva.programar(ctx) }
-        runCatching { AvisoReserva.programarRecordatorio(ctx) }
-        runCatching { com.miplata.kotlin.aviso.AvisoCobro.programar(ctx) }
-        runCatching { com.miplata.kotlin.aviso.AvisoTaller.programar(ctx) }
-        runCatching { com.miplata.kotlin.aviso.AvisoDeuda.programar(ctx) }
-        com.miplata.kotlin.widget.Widget.actualizar(ctx)
+        /* fuera del hilo de la pantalla y una sola vez si hay varios cambios seguidos: así tocar un botón no la frena */
+        kotlinx.coroutines.delay(350)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
+            com.miplata.kotlin.aviso.Avisos.programarTodo(ctx)
+            runCatching { com.miplata.kotlin.widget.Widget.actualizar(ctx) }
+        }
         /* la copia automática ya la escribe el Almacén cada vez que guarda un cambio */
     }
     /* Al abrir: cierre nocturno de los días que quedaron sin cerrar (si la app estaba cerrada a medianoche) */
@@ -333,9 +341,11 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         abrirMP()
     }
     val dueño = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var miradas by remember { mutableIntStateOf(0) }
     DisposableEffect(dueño) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
             if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME && almacen.recargarSiCambio()) vuelta++   // p. ej. "Ya lo pasé" desde el aviso
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) miradas++
             if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) pagando?.let { (i, n, desde) ->
                 if (System.currentTimeMillis() - desde > 2500) { pagando = null
                     val item = almacen.estado?.items?.getOrNull(i)
@@ -414,7 +424,8 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         confirmButton = { TextButton(onClick = { elegirFoto = false; runCatching { sacarFoto.launch(uriFoto) }.onFailure { aviso("No pude abrir la cámara") } }) { Text("📷 Sacar foto") } },
         dismissButton = { TextButton(onClick = { elegirFoto = false; galeria.launch("image/*") }) { Text("🖼️ De la galería") } })
     /* Se tocó el aviso del taller */
-    LaunchedEffect(pedidoTaller.value) { if (pedidoTaller.value && estado != null) { pedidoTaller.value = false; pestana = Pestana.HOY; abrirTaller() } }
+    LaunchedEffect(irA.value, bloqueada.value) { if (!bloqueada.value && estado != null) irA.value?.let { irA.value = null; hojaHoy = it } }
+    LaunchedEffect(pedidoTaller.value) { if (pedidoTaller.value && estado != null) { pedidoTaller.value = false; abrirTaller() } }
     /* 🏡 Llegó el link de un alojamiento (Compartir → Mis cosas): se guarda en el viaje elegido y se abre el panel */
     compartido.value?.let { t -> if (!bloqueada.value && estado != null)
         DialogoLinkCompartido(t, almacen.crudo, alCerrar = { compartido.value = null }, alElegir = { i ->
@@ -453,19 +464,70 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         return
     }
 
+    /* Hace días que no guardás una copia (o todavía no hay ninguna) */
+    val avisoCopia: (@Composable () -> Unit)? = if (estado == null) null else run {
+                            val auto = com.miplata.kotlin.datos.CopiaAutomatica.uri(ctx) != null
+                            val ultima = maxOf(prefsCopia.getLong("ultima", 0), com.miplata.kotlin.datos.CopiaAutomatica.ultima(ctx))
+                            val dias = if (ultima > 0) ((System.currentTimeMillis() - ultima) / 86_400_000L).toInt() else null
+                            val pospuesto = System.currentTimeMillis() < prefsCopia.getLong("posponer", 0)
+                            avisoCopiaVersion.let { }
+                            if (!auto && !pospuesto && !estado.demo && (if (dias == null) estado.spent.size >= 3 else dias >= 7)) ({
+                                TarjetaAvisoCopia(dias, alGuardar = { abrirExportar() }, alAutomatica = { elegirCopia.launch("mi-plata-copia-automatica.json") },
+                                    alMasTarde = { prefsCopia.edit().putLong("posponer", System.currentTimeMillis() + 3 * 86_400_000L).apply(); avisoCopiaVersion++ })
+                            }) else null
+    }
+    fun salirDemo() { almacen.salirDemo(); vuelta++; pestana = Pestana.DIQUE; aviso("Volviste a tus datos") }
+    fun tocarOjo() { if (Privacidad.mostrando || estado?.pin.isNullOrEmpty()) Privacidad.mostrando = !Privacidad.mostrando else pidiendoPinOjo = true }
+    /* 🌊 Lo que hacen las pantallas del dique */
+    /* los permisos se miran de nuevo cada vez que se vuelve a la app (por ejemplo, del ajuste del teléfono) */
+    val pasosAviso = remember(vuelta, miradas) { com.miplata.kotlin.aviso.Avisos.pasos(ctx) { if (android.os.Build.VERSION.SDK_INT >= 33) pedirNotis.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
+    fun irDe(destino: Pestana) { if (!pestana.deSiempre) vuelveA = pestana; pestana = destino }
+    val viaje = remember { ctx.packageManager.getLaunchIntentForPackage("com.miplata.vacaciones") }
+    val dique = AccionesDique(
+        ir = { when (it) { "cobro" -> pestana = Pestana.COBRO; "gastos" -> pestana = Pestana.GASTOS; "anio" -> pestana = Pestana.ANIO; "todo" -> pestana = Pestana.TODO
+            "plan" -> irDe(Pestana.PLAN); "dias" -> irDe(Pestana.DIAS); "hoy" -> irDe(Pestana.HOY); "ajustes" -> irDe(Pestana.AJUSTES)
+            "aguinaldo" -> { irAAguinaldo = true; irDe(Pestana.PLAN) }; "vacaciones" -> { irAVacaciones = true; irDe(Pestana.PLAN) } } },
+        abrir = { if (it == "ojo") tocarOjo() else hojaHoy = it },
+        porMes = { m -> almacen.cambiarTodo { com.miplata.kotlin.nucleo.Dique.fijarPorMes(it, Fechas.hoy(), m) }; vuelta++ },
+        separarAhora = { almacen.cambiarTodo { com.miplata.kotlin.nucleo.Dique.separarAhora(it, Fechas.hoy()) }; vuelta++; aviso("Separado: ya no cuenta en lo que podés gastar") },
+        yaPase = { pendientePase = it; hojaHoy = "pase" },
+        configurar = { hojaHoy = "dique" }, sacar = { hojaHoy = "sacar" },
+        cuota = { cuotaAbierta = it; hojaHoy = "cuota" },
+        cuotaAlDique = { i, si -> almacen.cambiarItem(i, mapOf(com.miplata.kotlin.nucleo.Dique.AL_DIQUE to if (si) JsonPrimitive(true) else null)); vuelta++ },
+        tope = { topeAbierto = it; hojaHoy = "tope" },
+        unaVez = { almacen.guardarProximos(it); vuelta++; aviso("Sacado") }, agregarUnaVez = { hojaHoy = "unavez" },
+        tocar = { editando = it; conDictado = false; hojaAbierta = true }, abrirMP = ::abrirMP,
+        abrirViaje = viaje?.let { i -> { runCatching { ctx.startActivity(i) }.onFailure { aviso("No pude abrir Mis vacaciones") }; Unit } },
+        persona = { personaAbierta = it.fecha to it.tp }, empezarPeriodo = { hojaHoy = "cobre" },
+        mes = { hojaHoy = if (it) "preparar" else "mes" }, avisos = { hojaHoy = "avisos" }, avisosListos = pasosAviso.all { it.listo })
+    /* Atrás: de una pantalla de siempre a la que la abrió; de cualquier otra, al dique */
+    androidx.activity.compose.BackHandler(enabled = estado != null && pestana != Pestana.DIQUE && !Demo.corriendo) { pestana = if (pestana.deSiempre) vuelveA else Pestana.DIQUE }
+    val nueva = !pestana.deSiempre && !Demo.corriendo && estado != null && !Demo.bienvenida
+
     Box(Modifier.fillMaxSize().background(k.fondo)) { FondoArgentina() }
     /* Con el cartel "Ayudá al creador" abierto, la app queda borrosa detrás (Android 12 o más nuevo) */
     val borroso by androidx.compose.animation.core.animateDpAsState(if (colaboraAbierta || com.miplata.kotlin.ui.FocoDeuda.abierto) 14.dp else 0.dp, label = "borroso")
     Scaffold(modifier = Modifier.blur(borroso), containerColor = if (k.argentina) androidx.compose.ui.graphics.Color.Transparent else k.fondo, bottomBar = {
-        if (estado != null && !Demo.bienvenida) BarraAbajo(pestana, { pestana = it; ordenandoBloques = false }) { abrirAnotar() }
+        if (estado != null && !Demo.bienvenida) { if (Demo.corriendo) BarraAbajo(pestana, { pestana = it; ordenandoBloques = false }) { abrirAnotar() }
+            else DockDique(pestana, { pestana = it; ordenandoBloques = false }) { abrirAnotar() } }
     }) { relleno ->
-        Box(Modifier.padding(relleno).fillMaxSize()) {
+        Column(if (nueva) Modifier.fillMaxSize() else Modifier.padding(relleno).fillMaxSize()) {
+        /* Las pantallas de siempre se abren desde las nuevas: arriba, cómo volver */
+        if (estado != null && pestana.deSiempre && !Demo.corriendo && !Demo.bienvenida) TextButton(onClick = { pestana = vuelveA; ordenandoBloques = false }, Modifier.padding(start = 6.dp).heightIn(min = 48.dp)) {
+            Text("← " + if (vuelveA == Pestana.DIQUE) "Volver al dique" else "Volver a " + vuelveA.titulo.lowercase(), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             if (estado == null || Demo.bienvenida) Bienvenida(abrirImportar) { n, sueldo, ini, fin, gastos ->
                 if (Demo.corriendo) { almacen.entrarDemo(estadoDemo(almacen.crudo)); Demo.bienvenida = false; pestana = Pestana.HOY; vuelta++ }
                 else { almacen.empezarDeCero(n, sueldo, ini, fin, gastos); vuelta++; aviso("¡Bienvenido a Mi plata!") } }
             else {
                 val tocar: (Movimiento) -> Unit = { editando = it; conDictado = false; hojaAbierta = true }
+                val cd = remember(vuelta) { Nucleo.calcular(estado, Fechas.hoy()) }
                 when (pestana) {
+                    Pestana.DIQUE -> PantallaDique(estado, estado.crudo, cd, dique, taller) { AvisosDique(estado, cd, dique, taller, avisoCopia, ::salirDemo) }
+                    Pestana.COBRO -> PantallaCobro(estado, estado.crudo, cd, dique)
+                    Pestana.GASTOS -> PantallaGastos(estado, estado.crudo, dique, taller)
+                    Pestana.ANIO -> PantallaAnio(estado, estado.crudo, cd, dique)
+                    Pestana.TODO -> PantallaTodo(estado, dique)
                     Pestana.HOY -> PantallaHoy(estado, nombre.ifEmpty { "Martín" }, tocar,
                         alAbrirFondo = { hojaHoy = "fondo" }, alAbrirCuentas = { hojaHoy = "cuentas" },
                         alYaPase = { pendientePase = it; hojaHoy = "pase" }, alDejarEnDisponible = { pendienteDejar = it; hojaHoy = "dejar" }, alAbrirMP = ::abrirMP,
@@ -476,7 +538,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         alNoPagaron = { d -> almacen.noPagaron(d.id, d.previo); vuelta++; aviso("Pasó a ser un gasto tuyo") },
                         alPeriodoNuevo = { irAPeriodoNuevo = true; pestana = Pestana.PLAN },
                         alIrAPlan = { pestana = Pestana.PLAN },
-                        alOjo = { if (Privacidad.mostrando || estado.pin.isEmpty()) Privacidad.mostrando = !Privacidad.mostrando else pidiendoPinOjo = true },
+                        alOjo = ::tocarOjo,
                         alCompartir = { hojaHoy = "resumen" },
                         alIA = { hojaHoy = "ia" },
                         alAnotar = { abrirAnotar() },
@@ -486,19 +548,9 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         editandoBloques = ordenandoBloques && !Demo.corriendo,
                         alEditarBloques = { ordenandoBloques = !ordenandoBloques },
                         alTerminarEdicion = { ordenandoBloques = false },
-                        alSalirDemo = { almacen.salirDemo(); vuelta++; aviso("Volviste a tus datos") },
+                        alSalirDemo = ::salirDemo,
                         alReproducirDemo = ::reproducirDemo,
-                        avisoCopia = run {
-                            val auto = com.miplata.kotlin.datos.CopiaAutomatica.uri(ctx) != null
-                            val ultima = maxOf(prefsCopia.getLong("ultima", 0), com.miplata.kotlin.datos.CopiaAutomatica.ultima(ctx))
-                            val dias = if (ultima > 0) ((System.currentTimeMillis() - ultima) / 86_400_000L).toInt() else null
-                            val pospuesto = System.currentTimeMillis() < prefsCopia.getLong("posponer", 0)
-                            avisoCopiaVersion.let { }
-                            if (!auto && !pospuesto && !estado.demo && (if (dias == null) estado.spent.size >= 3 else dias >= 7)) ({
-                                TarjetaAvisoCopia(dias, alGuardar = { abrirExportar() }, alAutomatica = { elegirCopia.launch("mi-plata-copia-automatica.json") },
-                                    alMasTarde = { prefsCopia.edit().putLong("posponer", System.currentTimeMillis() + 3 * 86_400_000L).apply(); avisoCopiaVersion++ })
-                            }) else null
-                        })
+                        avisoCopia = avisoCopia)
                     Pestana.PLAN -> PantallaPlan(estado, almacen, { vuelta++ }, ::aviso, ::pagarMP, irAPeriodoNuevo, alAbrirPeriodo = { irAPeriodoNuevo = false },
                         abrirAguinaldo = irAAguinaldo, alAbrirAgui = { irAAguinaldo = false },
                         abrirVacaciones = irAVacaciones, alAbrirVacas = { irAVacaciones = false })
@@ -548,10 +600,10 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                         restaurarCierre = { i -> if (almacen.cambiarSiHace { com.miplata.kotlin.nucleo.Periodo.restaurarCierre(it, i) }) { vuelta++; aviso("Restaurado") } },
                         reproducirDemo = ::reproducirDemo,
                         demo = { on -> if (on) { almacen.entrarDemo(estadoDemo(almacen.crudo)); pestana = Pestana.HOY; aviso("Modo demo: tus datos quedaron guardados aparte") }
-                                       else { almacen.salirDemo(); aviso("Volviste a tus datos") }; vuelta++ },
+                                       else { almacen.salirDemo(); pestana = Pestana.DIQUE; aviso("Volviste a tus datos") }; vuelta++ },
                         borrarTodo = { pin ->
                             if (estado.pin.isNotEmpty() && !almacen.pinCorrecto(pin)) "PIN incorrecto."
-                            else { almacen.borrarTodo(); vuelta++; pestana = Pestana.HOY; aviso("Listo: la app quedó vacía"); null }
+                            else { almacen.borrarTodo(); vuelta++; pestana = Pestana.DIQUE; aviso("Listo: la app quedó vacía"); null }
                         },
                         tema = { campo("tema", JsonPrimitive(it)) },
                         color = { campo("color", JsonPrimitive(it)) },
@@ -574,6 +626,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                     ))
                 }
             }
+        }
         }
     }
 
@@ -599,16 +652,44 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                 alSi = { preguntaEntrada = null; seguir(true) }, alNo = { preguntaEntrada = null; seguir(false) },
                 alCerrar = { preguntaEntrada = null })
         }
-        if (cobroInicio != null) com.miplata.kotlin.ui.HojaCobroSueldo(estado, c, cobroInicio,
-            alEmpezar = { sueldo, previo, ini, fin ->
-                val terminadas = almacen.periodoNuevoConSueldo(sueldo, previo, ini, fin); vuelta++
-                aviso(if (terminadas.isEmpty()) "¡Período nuevo! Cobraste ${pesos(sueldo)}" else "Período nuevo. Terminaste de pagar: " + terminadas.joinToString(", "))
-            },
-            alTodaviaNo = { almacen.cobroTodaviaNo(); vuelta++; aviso("Dale, te pregunto de nuevo en una hora") })
+        fun empezarMes(inicio: String, filas: List<com.miplata.kotlin.nucleo.Preparar.Fila>, sueldo: Double, previo: Double) {
+            almacen.cambiarTodo { com.miplata.kotlin.nucleo.Preparar.guardar(it, filas, sueldo) }
+            val terminadas = almacen.periodoNuevoConSueldo(sueldo, previo, inicio, com.miplata.kotlin.nucleo.Cobro.finDelPeriodo(inicio, com.miplata.kotlin.nucleo.Cobro.config(estado.crudo).dia)); vuelta++
+            hojaHoy = ""; if (com.miplata.kotlin.nucleo.Dique.desde(almacen.crudo).on) pestana = Pestana.COBRO      // a ver cómo se repartió, con el ahorro primero
+            aviso(if (terminadas.isEmpty()) "¡Listo! Cobraste ${pesos(sueldo)}" else "Listo. Terminaste de pagar: " + terminadas.joinToString(", "))
+        }
+        if (cobroInicio != null) com.miplata.kotlin.ui.HojaMes(estado, estado.crudo, c, com.miplata.kotlin.ui.ModoMes.COBRAR, cobroInicio, alCerrar = { almacen.cobroTodaviaNo(); vuelta++ },
+            alTodaviaNo = { almacen.cobroTodaviaNo(); vuelta++; aviso("Dale, te pregunto de nuevo en una hora") }) { f, s, p -> empezarMes(cobroInicio, f, s, p) }
         else if (aguiPend != null) com.miplata.kotlin.ui.HojaCobroAguinaldo(
             alCargar = { m -> almacen.cargarAguinaldoNuevo(m); vuelta++; irAAguinaldo = true; pestana = Pestana.PLAN; aviso("Aguinaldo cargado: ${pesos(m)}. Ahora repartilo") },
             alTodaviaNo = { almacen.aguiTodaviaNo(); vuelta++; aviso("Dale, te pregunto mañana") })
         when (hojaHoy) {
+            "dique" -> com.miplata.kotlin.ui.HojaArmarDique(estado, estado.crudo, c, { hojaHoy = "" }) { n, meta, mes, sobras, tengo ->
+                val nuevo = !com.miplata.kotlin.nucleo.Dique.desde(almacen.crudo).on
+                almacen.cambiarTodo { com.miplata.kotlin.nucleo.Dique.configurar(it, Fechas.hoy(), n, meta, mes, sobras, tengo) }; vuelta++; hojaHoy = ""
+                if (nuevo) asegurarNotis()
+                aviso(if (nuevo) "¡Listo! En tu próximo cobro el ahorro sale primero" else "Guardado") }
+            "sacar" -> com.miplata.kotlin.ui.HojaSacarDelDique(estado.crudo, com.miplata.kotlin.nucleo.Dique.total(estado, c), c.faltan, { hojaHoy = "" }) { m, n, p ->
+                almacen.usarFondo(m, n, p); vuelta++; hojaHoy = ""; aviso("Sacaste ${pesos(m)} del dique") }
+            "cuota" -> com.miplata.kotlin.ui.HojaCuotas(estado, cuotaAbierta, { hojaHoy = "" }) { n, m, total, ultimo, si ->
+                almacen.cambiarTodo { com.miplata.kotlin.nucleo.Dique.ponerEnCuotas(it, cuotaAbierta, n, m, total, ultimo, si) }; vuelta++; hojaHoy = ""; aviso("Guardado: $n en cuotas") }
+            "tope" -> com.miplata.kotlin.nucleo.Dique.desde(estado.crudo).let { d ->
+                com.miplata.kotlin.ui.HojaTope(com.miplata.kotlin.nucleo.Dique.rubros(estado, d.topes).firstOrNull { it.nombre == topeAbierto } ?: com.miplata.kotlin.nucleo.Dique.Rubro(topeAbierto, 0.0, 0.0), { hojaHoy = "" }) { m ->
+                    almacen.cambiarTodo { com.miplata.kotlin.nucleo.Dique.poner(it, d.copy(topes = if (m > 0) d.topes + (topeAbierto to m) else d.topes - topeAbierto)) }; vuelta++; hojaHoy = "" } }
+            "preparar" -> com.miplata.kotlin.ui.HojaMes(estado, estado.crudo, c, com.miplata.kotlin.ui.ModoMes.PREPARAR, estado.end, { hojaHoy = "" }) { f, s, _ ->
+                almacen.cambiarTodo { com.miplata.kotlin.nucleo.Preparar.guardar(it, f, s) }; vuelta++; hojaHoy = ""; aviso("Guardado. El día que cobres solo lo confirmás") }
+            "mes" -> com.miplata.kotlin.ui.HojaMes(estado, estado.crudo, c, com.miplata.kotlin.ui.ModoMes.CORREGIR, estado.start, { hojaHoy = "" }) { f, _, _ ->
+                almacen.cambiarTodo { com.miplata.kotlin.nucleo.Preparar.corregir(it, f, Fechas.hoy()) }; vuelta++; hojaHoy = ""; aviso("Guardado: ya se acomodó lo del día") }
+            "cobre" -> { val inicio = if (Fechas.dia(Fechas.hoy()) - Fechas.dia(estado.end) in 0..4) estado.end else Fechas.hoy()
+                com.miplata.kotlin.ui.HojaMes(estado, estado.crudo, c, com.miplata.kotlin.ui.ModoMes.COBRAR, inicio, { hojaHoy = "" }, { hojaHoy = "" }) { f, s, p -> empezarMes(inicio, f, s, p) } }
+            "avisos" -> com.miplata.kotlin.ui.HojaAvisos(estado, estado.crudo, pasosAviso, { hojaHoy = "" },
+                alProbar = { if (!AvisoReserva.hayPermiso(ctx)) asegurarNotis() else { com.miplata.kotlin.aviso.Avisos.probar(ctx); aviso("Bloqueá el teléfono: llega en 10 segundos") } },
+                alCambiar = { n -> almacen.cambiarTodo { com.miplata.kotlin.nucleo.Recordatorios.poner(it, n) }; vuelta++ },
+                alVence = { i, dia -> almacen.cambiarItem(i, mapOf(com.miplata.kotlin.nucleo.Recordatorios.VENCE to if (dia > 0) JsonPrimitive(dia) else null)); vuelta++ },
+                alHecho = { id -> almacen.cambiarTodo { com.miplata.kotlin.nucleo.Recordatorios.hecho(it, id, Fechas.hoy()) }; vuelta++ })
+            "volvimos" -> com.miplata.kotlin.ui.HojaVolvimos(estado, estado.crudo, { hojaHoy = "" }, { hojaHoy = "cobre" }, { almacen.cambiarTodo { com.miplata.kotlin.nucleo.Volvimos.deshacer(it) }; vuelta++ }) { total, alDique ->
+                almacen.cambiarTodo { com.miplata.kotlin.nucleo.Volvimos.cargar(it, total, alDique, Fechas.hoy(), System.currentTimeMillis()) }; vuelta++; hojaHoy = ""; aviso("Listo: ya está sumado") }
+            "unavez" -> com.miplata.kotlin.ui.HojaUnaVez({ hojaHoy = "" }) { n, m -> almacen.guardarProximos(estado.proximos.map { it.n to it.a } + (n to m)); vuelta++; hojaHoy = ""; aviso("Anotado para el próximo cobro") }
             "fondo" -> if (c.fondo.activo) HojaFondo(estado, c, { hojaHoy = "" },
                 alSacar = { m, n, p -> almacen.usarFondo(m, n, p); vuelta++; hojaHoy = ""; aviso("Listo: sacaste ${pesos(m)} del fondo") },
                 alQuitarUso = { almacen.quitarUsoFondo(it); vuelta++ }, alAbrirMP = ::abrirMP) else LaunchedEffect(Unit) { hojaHoy = "" }

@@ -67,6 +67,14 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "15.0" to listOf("🌊 Mi plata nueva, con El dique: en cada cobro el ahorro sale primero, antes de repartir el sueldo en los días. El dique es tu fondo de ahorro de siempre (la Reserva), ahora con un objetivo",
+        "💧 Cobro: el sueldo como un río. Movés cuánto separar y ves al toque cuánto te queda por día. También lo que se paga una sola vez",
+        "📋 Los gastos del mes ya vienen puestos: cambiás montos, sacás o agregás, antes y después de cobrar. Si no sabés un monto, lo marcás a confirmar",
+        "🔔 Que no se me pase: avisos con el teléfono bloqueado y encima de cualquier app, para el cobro, el ahorro, lo que vence y lo que vos quieras",
+        "⚡ Más liviana: guarda y calcula mucho menos en cada toque",
+        "🧾 Gastos: poné cualquier gasto en cuotas sabiendo solo cuántas son y cuándo es la última. Cuando termina, esa plata puede ir sola al dique",
+        "🚦 Topes por rubro: lo que se pasa queda en rojo", "📅 El año: cuánto vas a tener mes por mes",
+        "🧩 Lo de antes (Hoy, Plan, Días, Ajustes, taller, súper, sueldo…) está en Todo lo demás, arriba a la derecha del dique"),
     "14.11" to listOf("💸 Mi aguinaldo → Pasar al dinero del mes: elegís cuánto pasás (ej.: \$60.000) y se suma a tus días hasta el cobro. El resto queda aparte",
         "🔄 Después de Empezar de hoy, la plata que sumás a tus días (como la del aguinaldo) ahora sí sube lo que podés gastar por día"),
     "14.10" to listOf("🔄 Empezar de hoy (Accesos rápidos): si dejaste de anotar, ponés cuánta plata tenés hoy y la app arranca de cero hasta el cobro: te dice si te alcanza y cuánto podés gastar por día. El historial no se borra"),

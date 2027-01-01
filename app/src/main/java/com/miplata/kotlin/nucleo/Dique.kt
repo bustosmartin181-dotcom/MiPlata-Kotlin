@@ -49,11 +49,17 @@ data class Dique(
         val libera: String get() = YearMonth.parse(ultimo).plusMonths(1).toString()
     }
 
+    data class Rubro(val nombre: String, val gastado: Double, val tope: Double) {
+        val queda: Double get() = tope - gastado
+        val pasado: Boolean get() = tope > 0 && gastado > tope
+    }
+
     companion object {
         const val CLAVE = "dique"
         const val NOMBRE_ITEM = "🌊 Al dique"
         const val AL_DIQUE = "alDique"
         private const val MARCA = "dique"
+        private const val SIN_SOBRAS = "diqueSinSobras"
 
         fun desde(o: JsonObject?): Dique {
             val d = o?.get(CLAVE) as? JsonObject ?: return Dique()
@@ -67,7 +73,19 @@ data class Dique(
         private fun esDelDique(e: JsonElement?) = (e as? JsonObject)?.get(MARCA).verdadero()
 
         /** Lo que hay en el dique: el fondo de ahorro con lo que rindió. */
-        fun total(S: Estado, c: Calculo): Double = if (c.fondo.activo) c.fondo.totalConRend else S.fondoPrev
+        fun total(S: Estado, c: Calculo, hoy: String = Fechas.hoy()): Double =
+            if (!c.fondo.activo) S.fondoPrev else if (sinDatos(S, hoy)) guardado(S) else c.fondo.totalConRend
+
+        /** Hace días que no se anota nada: las "sobras" que calcula la app son plata que quizás ya se gastó, y no se cuentan como ahorro. */
+        fun sinDatos(S: Estado, hoy: String) = Preparar.diasSinAnotar(S, hoy) >= Preparar.SIN_ANOTAR
+        /** Lo guardado de verdad: lo que venía del período anterior más lo separado, sin las sobras de este. */
+        private fun guardado(S: Estado) = maxOf(0.0, S.fondoPrev - S.fondoUsos.sumOf { it.amt })
+
+        /** Lo que falta pasar a la Reserva (si la diferencia con lo separado son unos pesos, lo separado justo). */
+        fun paraPasar(S: Estado, c: Calculo, hoy: String = Fechas.hoy()): Double {
+            val s = separado(S); val f = Nucleo.faltaPasar(S, c) - (if (c.fondo.activo && sinDatos(S, hoy)) maxOf(0.0, c.fondo.total - guardado(S)) else 0.0)
+            return if (s > 0 && Math.abs(f - s) < 100) s else maxOf(0.0, f)
+        }
 
         private fun items(o: JsonObject) = (o["items"] as? JsonArray)?.toMutableList() ?: mutableListOf()
         private fun mesDe(o: JsonObject) = (o["start"].texto() ?: Fechas.hoy()).take(7)
@@ -82,7 +100,7 @@ data class Dique(
             val m = o.toMutableMap()
             if (!o["modoFondo"].verdadero()) {
                 m["modoFondo"] = JsonPrimitive(true); m["fondoDesde"] = JsonPrimitive(hoy)
-                if (yaTengo != null) m["fondoPrev"] = num(yaTengo)
+                if (yaTengo != null) { m["fondoPrev"] = num(yaTengo); m["resPasado"] = num(yaTengo) }   // ya está guardado: no hay que pasarlo de nuevo
             }
             val reparte = o["sobraReparteDia"].num().toInt()
             if (sobras && reparte == Estado.REPARTE_TODO) m["sobraReparteDia"] = JsonPrimitive(0)
@@ -100,7 +118,7 @@ data class Dique(
             if (k < 0) return con
             val dif = nuevo.entra - (items(con)[k] as JsonObject)["a"].num()
             if (dif == 0.0) return con
-            return JsonObject(Periodo.cambiarMonto(con, k, nuevo.entra, hoy) + ("fondoPrev" to num(redondear2(con["fondoPrev"].num() + dif))))
+            return JsonObject(Periodo.cambiarMonto(conExt(con, hoy), k, nuevo.entra, hoy) + ("fondoPrev" to num(redondear2(con["fondoPrev"].num() + dif))))
         }
 
         /** ¿Este período ya separó lo suyo? */
@@ -110,8 +128,16 @@ data class Dique(
         fun separarAhora(o: JsonObject, hoy: String): JsonObject {
             val d = desde(o)
             if (!d.on || d.entra <= 0 || items(o).any { esDelDique(it) }) return o
-            return separar(o, d.entra, if (Fechas.dia(hoy) > Fechas.dia(o["start"].texto() ?: hoy))
+            return separar(conExt(o, hoy), d.entra, if (Fechas.dia(hoy) > Fechas.dia(o["start"].texto() ?: hoy))
                 Fechas.iso(minOf(Fechas.dia(hoy), Fechas.dia(o["end"].texto() ?: hoy) - 1)) else null)
+        }
+
+        /** Si habías recalibrado el día a mano, el límite quedaba fijo: así lo que se separa desde hoy también lo baja. */
+        private fun conExt(o: JsonObject, hoy: String): JsonObject {
+            val r = o["recal"] as? JsonObject ?: return o
+            if (r["obj"].verdadero() || (r["ext"] as? JsonPrimitive)?.doubleOrNull != null) return o
+            val c = Nucleo.calcular(Estado.desdeJson(o), hoy)
+            return JsonObject(o + ("recal" to JsonObject(r + ("ext" to JsonPrimitive(c.extra(c.hoyIdx))))))
         }
 
         private fun separar(o: JsonObject, monto: Double, desde: String?): JsonObject {
@@ -134,14 +160,16 @@ data class Dique(
             val d = desde(o)
             if (!d.on) return o
             val S = Estado.desdeJson(o)
-            val cierre = redondear2(total(S, Nucleo.calcular(S, hoy)))
+            val c = Nucleo.calcular(S, hoy); val cierre = redondear2(total(S, c, hoy))
             val libera = items(o).mapNotNull { it as? JsonObject }
                 .filter { i -> i[AL_DIQUE].verdadero() && cuotasDe(i)?.let { it.first >= it.second } == true }.sumOf { montoDe(it) }
             return poner(o, d.copy(liberado = redondear2(d.liberado + libera), cierres = d.cierres + (mesDe(o) to cierre)))
+                .let { if (c.fondo.activo && sinDatos(S, hoy)) JsonObject(it + (SIN_SOBRAS to num(redondear2(guardado(S))))) else it }
         }
 
         /** Justo DESPUÉS de empezar el período: el ahorro sale primero. */
-        fun alEmpezar(o: JsonObject): JsonObject {
+        fun alEmpezar(viejo: JsonObject): JsonObject {
+            val o = Preparar.alEmpezar(viejo[SIN_SOBRAS]?.let { JsonObject(viejo - SIN_SOBRAS + mapOf("fondoPrev" to it, "rendPrev" to num(0.0))) } ?: viejo)
             val d = desde(o)
             return if (!d.on || d.entra <= 0) o else separar(o, d.entra, null)
         }
@@ -204,7 +232,7 @@ data class Dique(
                 if (i["v"].verdadero() && cuotasDe(i) == null && i["a"].num() > 0 && i["prox"].num() == 0.0) JsonObject(i + ("prox" to i["a"]!!)) else i
             }
             val d = desde(o)
-            val antes = poner(JsonObject(o + ("items" to JsonArray(estimado))), d.copy(on = true, porMes = porMes))
+            val antes = poner(Preparar.conSueldo(JsonObject(o + ("items" to JsonArray(estimado))), Preparar.sueldoQueViene(o).first), d.copy(on = true, porMes = porMes))
             val nuevo = alEmpezar(LeDebo.acomodar(Periodo.iniciar(alCerrar(antes, hoy), hoy, 0.0, inicio, fin).estado, inicio))
             return repartir(Estado.desdeJson(nuevo), inicio)
         }
@@ -212,7 +240,7 @@ data class Dique(
         /** Los doce meses del [anio]. Lo que viene se estima solo con lo que se separa (las sobras del día son un extra). */
         fun anio(o: JsonObject, hoy: String, anio: Int): List<Mes> {
             val S = Estado.desdeJson(o); val d = desde(o)
-            val ahora = YearMonth.parse(S.start.take(7)); val hay = total(S, Nucleo.calcular(S, hoy))
+            val ahora = YearMonth.parse(S.start.take(7)); val hay = total(S, Nucleo.calcular(S, hoy), hoy)
             val terminan = cuotas(S).filter { it.alDique }
             val futuros = proyectar(d, hay, ahora, terminan, 24)
             return (1..12).map { n ->
@@ -239,7 +267,7 @@ data class Dique(
         /** El mes en que se llega al objetivo ("2027-11"). null = sin monto, ya llegó o falta demasiado (más de 20 años). */
         fun llega(o: JsonObject, hoy: String): String? {
             val d = desde(o); if (d.meta <= 0) return null
-            val S = Estado.desdeJson(o); val hay = total(S, Nucleo.calcular(S, hoy))
+            val S = Estado.desdeJson(o); val hay = total(S, Nucleo.calcular(S, hoy), hoy)
             if (hay >= d.meta) return null
             return proyectar(d, hay, YearMonth.parse(S.start.take(7)), cuotas(S).filter { it.alDique }, 240).firstOrNull { it.total >= d.meta }?.mes
         }
@@ -249,10 +277,6 @@ data class Dique(
 
         /* ---------- Rubros ---------- */
 
-        data class Rubro(val nombre: String, val gastado: Double, val tope: Double) {
-            val queda: Double get() = tope - gastado
-            val pasado: Boolean get() = tope > 0 && gastado > tope
-        }
         const val SIN_RUBRO = "Sin rubro"
 
         /** Lo gastado en el período por rubro, del más grande al más chico (los que tienen tope están siempre). */

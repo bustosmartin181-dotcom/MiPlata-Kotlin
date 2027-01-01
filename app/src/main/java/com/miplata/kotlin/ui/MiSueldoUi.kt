@@ -233,7 +233,7 @@ fun HojaMiSueldo(S: Estado, almacen: Almacen, alCambiar: () -> Unit, aviso: (Str
             } else Renglon("Te quedaría en mano", "≈ " + dinero(e.neto), colorDer = k.verde)
             if (e.horasPerdidas > 0) Text("⚠️ Por las vacaciones se cayeron ${fmtHoras(e.horasPerdidas)} h extra (≈ ${dinero(e.horasPerdidas * s.hora100(mes) * (1 - s.cfg.descuentos / 100))} en mano)",
                 fontSize = 13.sp, color = k.naranja)
-            if (e.diasVacaciones > 0) Text("Las vacaciones se pagan ÷ 25 (no ÷ 30) y, por ley, al empezarlas. Preguntá en Personal cuándo te las depositan: puede que no lleguen junto con este sueldo.",
+            if (e.diasVacaciones > 0) Text("Las vacaciones se pagan ÷ 25 (no ÷ 30) y ya están sumadas en este sueldo.",
                 fontSize = 12.sp, color = k.suave)
             recibo?.let { r ->
                 HorizontalDivider(color = k.linea)
