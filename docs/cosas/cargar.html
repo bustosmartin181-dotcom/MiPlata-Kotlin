@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Cargar en Mi plata</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0b6e86,#0a4d5e);color:#fff;text-align:center}
+main{padding:28px;max-width:380px}h1{font-size:26px;margin:8px 0}p{font-size:16px;line-height:1.45}a{display:block;background:#fff;color:#0b4d5e;font-weight:800;font-size:19px;padding:18px;border-radius:18px;text-decoration:none;margin:22px 0}small{opacity:.92;font-size:14px;line-height:1.4;display:block}</style></head>
+<body><main><div style="font-size:46px">🌊</div><h1>Tus datos listos</h1><p id="t">Tocá el botón y la app te muestra lo que va a cargar.</p><a id="b" href="#">Cargar en Mi plata</a>
+<small>Si no pasa nada, primero actualizá Mi plata y volvé a tocar este botón.</small></main>
+<script>
+// Los datos viajan después del # del link: quedan en el teléfono, no se mandan a ningún servidor.
+const m = location.hash.match(/cosas=([A-Za-z0-9_-]+)/), b = document.getElementById("b");
+if (m) b.href = "intent://cargar?cosas=" + m[1] + "#Intent;scheme=miscosas;package=com.miplata.kotlin;end";
+else { b.remove(); document.getElementById("t").textContent = "A este link le faltan los datos. Copialo entero y abrilo de nuevo."; }
+</script></body></html>

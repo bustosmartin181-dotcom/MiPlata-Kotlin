@@ -65,9 +65,19 @@ object Recordatorios {
         val faltan = S.items.withIndex().filter { (_, i) -> !i.p && i.a > 0 && !Dique.esDelDique(i) && LeDebo.idsDelItem(i.extra).isEmpty() }
         val (conDia, sinDia) = faltan.partition { venceEl(it.value, inicio) != null }
         conDia.forEach { (k, i) ->
-            val v = venceEl(i, inicio)!!; val nombre = i.n.ifBlank { "Un gasto" }
+            val v = venceEl(i, inicio)!!; val nombre = Compras.nombre(i)
             val texto = when { v < hoy -> "Venció el ${v.dayOfMonth}/${v.monthValue}"; v == hoy -> "Vence hoy"; else -> "Vence el ${v.dayOfMonth}/${v.monthValue}" }
             r += Aviso("item:$k:${i.n}", "Pagar: $nombre", "$texto.", "$texto: ${pesos(i.a)}.", (listOf(a(v.minusDays(2))) + cada(v, 1)).filter { it.toLocalDate() in desde..hasta }, "item:$k")
+        }
+        /* las compras con fecha: la cuota que sigue avisa aunque todavía no hayas empezado el mes (o aunque ya lo hayas cambiado) */
+        S.items.withIndex().forEach { (k, i) ->
+            val q = i.q ?: return@forEach
+            listOf(q.actual - 1, q.actual + 1).filter { it in 1..q.total }.forEach { n ->
+                val v = Compras.vence(i, n) ?: return@forEach
+                if (v < hoy || (n > q.actual && !i.p)) return@forEach
+                val m = Compras.monto(i.extra, n); val t = "Cuota $n de ${q.total}. " + if (v == hoy) "Vence hoy" else "Vence el ${v.dayOfMonth}/${v.monthValue}"
+                r += Aviso("cuota:$k:$n", "Pagar: ${Compras.nombre(i)}", "$t.", "$t: ${pesos(m)}.", listOf(a(v.minusDays(2)), a(v)).filter { it.toLocalDate() in desde..hasta })
+            }
         }
         if (sinDia.isNotEmpty()) {
             val n = sinDia.map { it.value.n.ifBlank { "un gasto" } }; val cuales = n.take(4).joinToString(", ") + if (n.size > 4) " y ${n.size - 4} más" else ""
@@ -95,6 +105,7 @@ object Recordatorios {
 
     /** La fecha en que vence [i] en el período que empezó el [inicio] (un día menor al del cobro cae en el mes siguiente). */
     fun venceEl(i: Item, inicio: LocalDate): LocalDate? {
+        i.q?.let { q -> Compras.vence(i, q.actual)?.let { return it } }
         val n = i.extra[VENCE].num().toInt(); if (n !in 1..31) return null
         fun en(m: LocalDate) = m.withDayOfMonth(minOf(n, m.lengthOfMonth()))
         val este = en(inicio.withDayOfMonth(1))

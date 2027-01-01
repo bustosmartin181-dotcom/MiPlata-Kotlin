@@ -69,7 +69,7 @@ object ArrancarHoy {
            Se usa lo libre y no la cuenta de la app porque, con modo fondo, la app suma un fondo que quizás no existe. */
         /* ext: lo que entre después (aguinaldo "a mis días", recomposiciones) sube el día en vez de perderse */
         val ext = Nucleo.calcular(Estado.desdeJson(r), hoy).extra(c.hoyIdx)
-        return JsonObject(r + mapOf("objetivo" to JsonPrimitive(0), "objetivoDesde" to JsonPrimitive(""),
+        return JsonObject(r - EnCero.CLAVE + mapOf("objetivo" to JsonPrimitive(0), "objetivoDesde" to JsonPrimitive(""),
             "recal" to JsonObject(mapOf("day" to JsonPrimitive(c.hoyIdx), "base" to num(v.porDia), "ext" to JsonPrimitive(ext))),
             "arranque" to JsonPrimitive(hoy)))
     }

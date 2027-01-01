@@ -71,7 +71,7 @@ fun HojaAvisos(S: Estado, o: JsonObject, pasos: List<PasoAviso>, alCerrar: () ->
         }
         NuevoRecordatorio { n, d, h, r -> alCambiar(c.copy(on = true, propios = c.propios + Recordatorios.Propio(System.currentTimeMillis(), n, d, h, r))) }
 
-        val cuentas = S.items.withIndex().filter { (_, i) -> i.f != false && !Dique.esDelDique(i) && LeDebo.idsDelItem(i.extra).isEmpty() && i.extra["vac"] == null }
+        val cuentas = S.items.withIndex().filter { (_, i) -> i.f != false && !Dique.esDelDique(i) && LeDebo.idsDelItem(i.extra).isEmpty() && i.extra["vac"] == null && i.extra[Compras.VENCE1] == null }
         if (cuentas.isNotEmpty()) {
             Titulo("¿Qué día vence cada cuenta?")
             Text("Si ponés el día, te aviso dos días antes, ese día y después hasta que la pagues. Sin día, te recuerdo todas juntas cada tres días.", fontSize = 14.sp, color = k.suave)

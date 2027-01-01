@@ -323,3 +323,34 @@ fun Estado.deudasTallerDe(fecha: String): List<Movimiento> = spent.filter { it.d
 /** Plata a favor de cada compañero (te la dio antes, o le debés vuelto): id → monto. */
 fun Estado.favoresTaller(): Map<String, Double> = spent.filter { it.dev == 1 && it.amt < 0 && it.extra["tp"] != null }
     .groupBy { it.extra["tp"].texto() ?: "" }.mapValues { (_, l) -> -l.sumOf { it.amt } }
+
+/** Un compañero cargado dos veces (mismo nombre y mismo apodo, sin mirar mayúsculas): queda el primero, con todo lo del otro. */
+fun unirRepetidos(o: JsonObject): JsonObject {
+    val l = ((o["taller"] as? JsonObject)?.get("muchachos") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    fun id(m: JsonObject) = m["id"].texto() ?: ""
+    val cambia = l.filter { id(it).isNotEmpty() && !it["nombre"].texto().isNullOrBlank() }
+        .groupBy { it["nombre"].texto()!!.trim().lowercase() to (it["apodo"].texto() ?: "").trim().lowercase() }.values
+        .flatMap { g -> g.drop(1).map { id(it) to id(g[0]) } }.toMap()
+    if (cambia.isEmpty()) return o
+    /* dos pedidos del mismo día se suman; si son listas u otra cosa, queda la del primero */
+    fun sumar(a: JsonElement, b: JsonElement): JsonElement = when {
+        a is JsonObject && b is JsonObject -> JsonObject(a + b.map { (k, v) -> k to (a[k]?.let { sumar(it, v) } ?: v) })
+        a is JsonPrimitive && b is JsonPrimitive && a.intOrNull != null && b.intOrNull != null -> JsonPrimitive(a.int + b.int)
+        else -> a
+    }
+    fun pasar(e: JsonElement): JsonElement = when (e) {
+        is JsonObject -> { val m = LinkedHashMap<String, JsonElement>()
+            e.forEach { (k, v) -> val n = cambia[k] ?: k; val x = pasar(v); m[n] = m[n]?.let { sumar(it, x) } ?: x }; JsonObject(m) }
+        is JsonArray -> JsonArray(e.map { pasar(it) })
+        is JsonPrimitive -> if (e.isString) cambia[e.content]?.let { JsonPrimitive(it) } ?: e else e
+    }
+    val t = o["taller"] as JsonObject
+    val taller = JsonObject((pasar(JsonObject(t - "muchachos")) as JsonObject) + ("muchachos" to JsonArray((t["muchachos"] as JsonArray).filter { (it as? JsonObject)?.let { m -> id(m) in cambia } != true })))
+    return JsonObject(o + ("taller" to taller) + listOf("spent", "meDeben").mapNotNull { c -> o[c]?.let { c to pasar(it) } })
+}
+
+/** "Estoy al día con todos": nadie queda con plata a favor. Lo que ellos deben, su historial y las cuentas no se tocan. */
+fun saldarFavores(o: JsonObject, hoy: String): JsonObject = JsonObject(o + ("spent" to JsonArray((o["spent"] as? JsonArray).orEmpty().map { e ->
+    val x = e as? JsonObject ?: return@map e
+    if (x["dev"].num().toInt() == 1 && x["amt"].num() < 0 && x["tp"] != null) JsonObject(x + mapOf("dev" to JsonPrimitive(2), "cob" to JsonPrimitive(hoy))) else x
+})))

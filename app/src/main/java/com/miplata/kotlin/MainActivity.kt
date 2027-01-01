@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     companion object { const val CAPTURA = "captura:" }
 
     private fun leerCompartido(i: android.content.Intent?) {
+        if (i?.action == android.content.Intent.ACTION_VIEW) { i.dataString?.let { compartido.value = it }; return }      // 📥 un link con datos listos
         if (i?.action != android.content.Intent.ACTION_SEND) return
         /* 📷 una captura de Airbnb, Booking…: la lee la IA */
         if (i.type?.startsWith("image/") == true) {
@@ -130,6 +131,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     val nombre = remember(vuelta) { almacen.crudo?.get("nombre").texto()?.takeIf { it.isNotBlank() } ?: "" }
     var pestana by rememberSaveable { mutableStateOf(Pestana.DIQUE) }
     var vuelveA by rememberSaveable { mutableStateOf(Pestana.TODO) }      // a dónde vuelve la flecha de las pantallas de siempre
+    var compraAbierta by remember { mutableStateOf<Int?>(null) }
     var cuotaAbierta by remember { mutableStateOf<Int?>(null) }; var topeAbierto by remember { mutableStateOf("") }   // hojas del dique
     var hojaAbierta by remember { mutableStateOf(false) }
     var conDictado by remember { mutableStateOf(false) }           // abrir la ventanita escuchando
@@ -427,7 +429,10 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
     LaunchedEffect(irA.value, bloqueada.value) { if (!bloqueada.value && estado != null) irA.value?.let { irA.value = null; hojaHoy = it } }
     LaunchedEffect(pedidoTaller.value) { if (pedidoTaller.value && estado != null) { pedidoTaller.value = false; abrirTaller() } }
     /* 🏡 Llegó el link de un alojamiento (Compartir → Mis cosas): se guarda en el viaje elegido y se abre el panel */
-    compartido.value?.let { t -> if (!bloqueada.value && estado != null)
+    val carga = remember(compartido.value) { compartido.value?.let { com.miplata.kotlin.nucleo.CargaCosas.leer(it) } }
+    if (carga != null && !bloqueada.value && estado != null) com.miplata.kotlin.ui.HojaCarga(carga, almacen.crudo ?: estado.crudo, { compartido.value = null }) {
+        almacen.cambiarTodo { carga.aplicar(it, Fechas.hoy()) }; vuelta++; compartido.value = null; pestana = Pestana.DIQUE; aviso("Listo: ya quedó todo cargado") }
+    compartido.value?.takeIf { carga == null && !it.startsWith("miscosas:") }?.let { t -> if (!bloqueada.value && estado != null)
         DialogoLinkCompartido(t, almacen.crudo, alCerrar = { compartido.value = null }, alElegir = { i ->
             val c = com.miplata.kotlin.nucleo.LinkAlojamiento.extraer(t)
             compartido.value = null
@@ -493,6 +498,7 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
         yaPase = { pendientePase = it; hojaHoy = "pase" },
         configurar = { hojaHoy = "dique" }, sacar = { hojaHoy = "sacar" },
         cuota = { cuotaAbierta = it; hojaHoy = "cuota" },
+        compra = { compraAbierta = it; hojaHoy = "compra" },
         cuotaAlDique = { i, si -> almacen.cambiarItem(i, mapOf(com.miplata.kotlin.nucleo.Dique.AL_DIQUE to if (si) JsonPrimitive(true) else null)); vuelta++ },
         tope = { topeAbierto = it; hojaHoy = "tope" },
         unaVez = { almacen.guardarProximos(it); vuelta++; aviso("Sacado") }, agregarUnaVez = { hojaHoy = "unavez" },
@@ -673,6 +679,10 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                 almacen.usarFondo(m, n, p); vuelta++; hojaHoy = ""; aviso("Sacaste ${pesos(m)} del dique") }
             "cuota" -> com.miplata.kotlin.ui.HojaCuotas(estado, cuotaAbierta, { hojaHoy = "" }) { n, m, total, ultimo, si ->
                 almacen.cambiarTodo { com.miplata.kotlin.nucleo.Dique.ponerEnCuotas(it, cuotaAbierta, n, m, total, ultimo, si) }; vuelta++; hojaHoy = ""; aviso("Guardado: $n en cuotas") }
+            "compra" -> { val x = com.miplata.kotlin.nucleo.Compras.de(estado).firstOrNull { it.indice == compraAbierta }
+                com.miplata.kotlin.ui.HojaCompra(estado, x, x?.grupo ?: com.miplata.kotlin.nucleo.Compras.GOCUOTAS, { hojaHoy = "" },
+                    { compraAbierta?.let { k -> almacen.cambiarTodo { com.miplata.kotlin.nucleo.Compras.quitar(it, k) } }; vuelta++; hojaHoy = ""; aviso("Listo, la saqué") }) { n ->
+                    almacen.cambiarTodo { com.miplata.kotlin.nucleo.Compras.poner(it, compraAbierta, n, Fechas.hoy()) }; vuelta++; hojaHoy = ""; aviso("Guardado") } }
             "tope" -> com.miplata.kotlin.nucleo.Dique.desde(estado.crudo).let { d ->
                 com.miplata.kotlin.ui.HojaTope(com.miplata.kotlin.nucleo.Dique.rubros(estado, d.topes).firstOrNull { it.nombre == topeAbierto } ?: com.miplata.kotlin.nucleo.Dique.Rubro(topeAbierto, 0.0, 0.0), { hojaHoy = "" }) { m ->
                     almacen.cambiarTodo { com.miplata.kotlin.nucleo.Dique.poner(it, d.copy(topes = if (m > 0) d.topes + (topeAbierto to m) else d.topes - topeAbierto)) }; vuelta++; hojaHoy = "" } }
@@ -714,7 +724,8 @@ fun App(almacen: Almacen, version: String, bloqueada: MutableState<Boolean>, ped
                 alCopiar = { MercadoPago.copiar(ctx, "Resumen", it); aviso("Copiado") })
             "sueldo" -> com.miplata.kotlin.ui.HojaMiSueldo(estado, almacen, { vuelta++ }, ::aviso) { hojaHoy = "" }
             "empezar" -> com.miplata.kotlin.ui.HojaEmpezarDeHoy(estado, c, { hojaHoy = "" }) { l ->
-                almacen.guardarCuentas(l); almacen.arrancarDeHoy(); vuelta++; hojaHoy = ""; aviso("¡Listo! Arrancaste de cero desde hoy") }
+                almacen.guardarCuentas(l)
+                if (l.filter { it.cuenta }.sumOf { it.m } > 0) almacen.arrancarDeHoy() else almacen.cambiarTodo { com.miplata.kotlin.nucleo.EnCero.poner(it, Fechas.hoy(), false) }; vuelta++; hojaHoy = ""; aviso("¡Listo! Arrancaste de cero desde hoy") }
             "reajuste" -> com.miplata.kotlin.ui.HojaReajusteMP(estado, nombre, almacen, { vuelta++ }, ::aviso) { hojaHoy = "" }
             "super" -> HojaSuper(almacen, { hojaHoy = "" },
                 alAnotarGasto = { total ->

@@ -114,6 +114,64 @@ fun HojaUnaVez(alCerrar: () -> Unit, alGuardar: (String, Double) -> Unit) {
     }
 }
 
+/** Una compra de GOcuotas: dónde, qué fue, cuánto es la cuota, cuál es la próxima y cuándo vence. */
+@Composable
+fun HojaCompra(S: Estado, c: Compras.Compra?, grupo: String, alCerrar: () -> Unit, alQuitar: () -> Unit, alGuardar: (Compras.Compra) -> Unit) {
+    val k = LocalColores.current; val num = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+    var nombre by remember { mutableStateOf(c?.nombre ?: "") }; var que by remember { mutableStateOf(c?.que ?: "") }
+    var monto by remember { mutableStateOf(textoMonto(c?.monto ?: 0.0)) }
+    var total by remember { mutableStateOf((c?.total ?: 3).toString()) }; var proxima by remember { mutableStateOf((c?.proxima?.coerceAtMost(c.total) ?: 1).toString()) }
+    var vence by remember { mutableStateOf(c?.vence ?: S.end) }; var seguro by remember { mutableStateOf(false) }
+    val t = total.toIntOrNull() ?: 0; val p = proxima.toIntOrNull() ?: 0; val m = aNumero(monto)
+    var solo by remember { mutableIntStateOf(0) }
+    val cambio = c != null && p == c.proxima && p < t && (Math.abs(m - c.monto) > 0.005 || vence != c.vence || c.distinta)
+    val nueva = Compras.Compra(grupo, nombre.trim(), que.trim(), m, p, t, vence, c?.indice ?: -1).let { if (cambio && solo == 0) it.copy(montoDemas = c!!.comun, vence1 = c.vence1) else it }; val sirve = t in 2..60 && p in 1..t
+    Hoja(alCerrar, if (c == null) "Compra nueva en $grupo" else c.nombre) {
+        OutlinedTextField(nombre, { nombre = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("¿Dónde compraste?") }, singleLine = true)
+        OutlinedTextField(que, { que = it.take(50) }, Modifier.fillMaxWidth(), label = { Text("¿Qué fue? (opcional)") }, singleLine = true)
+        CampoMonto(monto, { monto = it }, "¿Cuánto es cada cuota?")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(proxima, { proxima = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f), label = { Text("Próxima cuota") }, singleLine = true, keyboardOptions = num)
+            OutlinedTextField(total, { total = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f), label = { Text("De cuántas") }, singleLine = true, keyboardOptions = num)
+        }
+        CampoFecha("Vence", vence, { vence = it })
+        if (cambio) { Text("¿El monto y la fecha cambian solo en esta cuota?", color = k.texto, fontWeight = FontWeight.SemiBold)
+            Opciones(listOf("Solo esta", "Todas las que faltan"), solo) { solo = it } }
+        Text(when {
+            !sirve -> "Revisá el número de cuota: no puede ser más que el total."
+            vence < S.end -> "Vence antes de que cobres: sale de la plata que tenés ahora."
+            else -> "Sale del cobro del ${Fechas.diaYMes(S.end)} en adelante." + if (p < t) " La última vence el ${Fechas.diaYMes(nueva.venceCuota(t))}." else " Es la última."
+        }, color = if (sirve) k.texto else k.rojo, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        BotonDique("Guardar", Tono.SOL, prendido = sirve && m > 0 && nombre.isNotBlank()) { alGuardar(nueva) }
+        if (c != null) BotonDique(if (seguro) "Sí, sacarla" else "Sacar esta compra", Tono.ARENA) { if (seguro) alQuitar() else seguro = true }
+    }
+}
+
+/** Llegaron datos listos en un link: qué se va a cargar, y se pregunta una sola vez. */
+@Composable
+fun HojaCarga(c: CargaCosas, o: JsonObject, alCerrar: () -> Unit, alCargar: () -> Unit) {
+    val k = LocalColores.current; val d = Dique.desde(o)
+    Hoja(alCerrar, "Tus datos listos") {
+        if (c.yaEsta(o)) { Text("Ya los cargaste. No hace falta hacer nada más.", fontSize = 17.sp, color = k.texto); BotonDique("Listo", Tono.SOL, alTocar = alCerrar); return@Hoja }
+        Text("Se carga solo esto. El resto de lo que pusiste en la app queda como está.", color = k.suave)
+        if (c.dique != null && !d.on) { Raya(); Text("Dique para ${c.dique.first}: ${dinero(c.dique.second)} en cada cobro", color = k.texto, fontSize = 16.sp) }
+        c.compras.forEach { n -> Linea("${n.compra.grupo}: ${n.compra.nombre}", listOfNotNull(n.compra.que.ifEmpty { null }, "cuota ${n.compra.proxima} de ${n.compra.total}, vence el ${Fechas.diaYMes(n.compra.vence)}").joinToString(". "), dinero(n.compra.monto)) }
+        if (c.para == o["end"].texto()) {
+            if (c.enCero) { Linea("Plata disponible, dique y aguinaldo", "en cero hasta que cobres, el ${Fechas.diaYMes(c.para)}", dinero(0.0))
+                Linea("Rendimientos", "apagados. Se prenden de nuevo en Ajustes") }
+            val mes = Dique.nombreMes(c.para.ifEmpty { Fechas.hoy() })
+            c.noVan.forEach { Linea(it, "no va en $mes") }
+            c.unaVez.forEach { (n, m) -> Linea(n, "solo en $mes", dinero(m)) }
+        }
+        if (c.alDia) Estado.desdeJson(o).favoresTaller().let { f -> if (f.isNotEmpty()) Linea("Taller: al día con todos", "se borra lo que ${if (f.size == 1) "uno tenía" else "${f.size} tenían"} a favor (${dinero(f.values.sum())}). Lo que te deben no se toca", dinero(0.0)) }
+        if (c.alDia) { val t = Estado.desdeJson(unirRepetidos(o)).crudo["taller"]; val n = { x: kotlinx.serialization.json.JsonElement? -> ((x as? JsonObject)?.get("muchachos") as? kotlinx.serialization.json.JsonArray)?.size ?: 0 }
+            val sobran = n(o["taller"]) - n(t); if (sobran > 0) Linea("Taller: compañero repetido", "queda una sola vez, con todo su historial") }
+        c.recordar.forEach { Linea(it.n, "recordatorio del ${Fechas.diaYMes(it.dia)} a las ${it.hora}") }
+        BotonDique("Cargar todo", Tono.SOL, alTocar = alCargar)
+        BotonDique("Ahora no", Tono.ARENA, alTocar = alCerrar)
+    }
+}
+
 /** Volvió plata del viaje: primero cubre lo que hay que devolverle a Mariela; lo que queda, al mes o al dique. */
 @Composable
 fun HojaVolvimos(S: Estado, o: JsonObject, alCerrar: () -> Unit, alEmpezarMes: () -> Unit, alDeshacer: () -> Unit, alGuardar: (total: Double, alDique: Double) -> Unit) {
