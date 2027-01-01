@@ -27,7 +27,7 @@ object EnElCamino {
                       val litros: Double = 0.0, val vuelta: Boolean = false)
 
     /** Las paradas del plan, en el orden en que van a pasar: salir lleno, llenar en Uspallata, peajes de ida,
-        bencina allá antes de volver, peajes de vuelta y llenar en Uspallata a la vuelta. */
+        bencina allá antes de volver, peajes de vuelta y lo justo en Uspallata a la vuelta. */
     fun paradas(v: Vacaciones): List<Parada> {
         val vj = v.viaje?.takeIf { it.medio == Viaje.AUTO } ?: return emptyList()
         val lista = if (v.peajesDeLista) v.peajesDelCamino.orEmpty().filter { !it.sinPrecio } else emptyList()
@@ -45,6 +45,8 @@ object EnElCamino {
             /* lo que se gasta de casa a Uspallata (subiendo) es lo que se vuelve a cargar en Uspallata */
             val llano = plan.hastaUltima
             val uspVuelta = (plan.desdeUltima - plan.litrosAlla).coerceAtLeast(0.0)
+            /* a la vuelta no hace falta llenar: con lo que gasta hasta casa alcanza, y los pesos rinden más */
+            val vueltaJusta = Math.min(uspVuelta, Math.ceil(plan.aCasa - 1e-9))
             val salida = (plan.litrosAca - llano - (if (vj.idaYVuelta) uspVuelta else 0.0)).coerceAtLeast(0.0)
             r += Parada(SALIDA, Tipo.NAFTA, "Salir con el tanque lleno", "en $desde, lo que le falte", Math.round(salida * pl).toDouble(), "ARS", salida)
             r += Parada("usp-ida", Tipo.NAFTA, "Llenar en $usp", "es la última estación antes de la frontera", Math.round(llano * pl).toDouble(), "ARS", llano)
@@ -54,8 +56,8 @@ object EnElCamino {
                 Math.ceil(plan.litrosAlla * vj.precioAfuera), v.moneda, plan.litrosAlla, vuelta = true)
             if (vj.idaYVuelta) {
                 lista.filter { it.vaDeVuelta }.reversed().forEachIndexed { i, p -> r += peaje(p, i, true) }
-                r += Parada("usp-vuelta", Tipo.NAFTA, "Llenar en $usp a la vuelta", "para llegar a casa con margen",
-                    Math.round(uspVuelta * pl).toDouble(), "ARS", uspVuelta, vuelta = true)
+                r += Parada("usp-vuelta", Tipo.NAFTA, "Cargar lo justo en $usp", "a la vuelta, para llegar a casa con la reserva; el tanque lo llenan después",
+                    Math.round(vueltaJusta * pl).toDouble(), "ARS", vueltaJusta, vuelta = true)
             }
         } else {
             val litros = v.litrosAca
