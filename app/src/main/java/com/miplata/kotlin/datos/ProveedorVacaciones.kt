@@ -49,7 +49,7 @@ class ProveedorVacaciones : ContentProvider() {
         var cambio = false
         viajes.forEach { (viaje, l) -> if (almacen.recibirDeudas(viaje, LeDebo.deJson(l.toString()))) cambio = true }
         if (cambio) {
-            runCatching { com.miplata.kotlin.aviso.AvisoDeuda.programar(ctx) }
+            runCatching { com.miplata.kotlin.aviso.Avisos.programar(ctx) }
             runCatching { runBlocking { com.miplata.kotlin.widget.Widget.actualizar(ctx) } }
         }
         return true

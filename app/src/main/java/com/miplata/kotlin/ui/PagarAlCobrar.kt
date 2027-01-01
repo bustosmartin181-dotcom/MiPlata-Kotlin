@@ -37,7 +37,7 @@ fun TarjetaPagarAlCobrar(S: Estado, alPagado: (Int, Boolean) -> Unit, alDetalles
                          alPagarMP: (Int) -> Unit = {}, alIPC: (Int) -> Unit = {}) {
     val k = LocalColores.current
     var filtro by remember { mutableIntStateOf(if (S.items.any { !it.p && it.a > 0 }) 0 else 1) }   // 0 pendientes, 1 pagados, 2 todos
-    val visibles = S.items.withIndex().filter { (_, it) -> it.n.isNotBlank() || it.a != 0.0 }
+    val visibles = S.items.withIndex().filter { (_, it) -> (it.n.isNotBlank() || it.a != 0.0) && !Dique.esDelDique(it) }
     val pendientes = visibles.count { !it.value.p }; val pagados = visibles.count { it.value.p }
     val totalPendiente = visibles.filter { !it.value.p }.sumOf { it.value.a }
     val pleg = rememberPlegado("pagar", abiertoAlPrincipio = false)

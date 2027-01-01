@@ -25,6 +25,9 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     constructor(context: Context) : this(context.filesDir, context.applicationContext)
     private val archivo = File(carpeta, "estado.json")
     private val respaldo = File(carpeta, "estado.anterior.json")
+    /* Las 14 copias de cada noche pesan 15 veces más que todo lo demás: van en su archivo y se escriben solo cuando cambian.
+       Hacia afuera no cambia nada: "crudo" y la copia que se exporta las siguen trayendo adentro. */
+    private val noches = File(carpeta, "estado.copias.json")
     private val real = File(carpeta, "estado.real.json")   // datos reales guardados mientras está el modo demo
 
     var crudo: JsonObject? = leer()
@@ -61,20 +64,39 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     val estado: Estado? get() = crudo?.let { runCatching { Estado.desdeJson(it) }.getOrNull() }
 
-    private fun leer(): JsonObject? =
-        if (archivo.exists()) runCatching { Json.parseToJsonElement(archivo.readText()).jsonObject }.getOrNull() else null
+    private fun leer(): JsonObject? {
+        if (!archivo.exists()) return null
+        val marca = Marca(archivo)
+        /* los avisos, el widget y la pantalla leen todo el tiempo: si el archivo no cambió, sirve lo ya leído */
+        synchronized(leidos) { leidos[archivo.path]?.let { (m, o) -> if (m == marca) return o } }
+        val o = runCatching { Json.parseToJsonElement(archivo.readText()).jsonObject }.getOrNull() ?: return null
+        val todo = if (o["copias"] != null || !noches.exists()) o
+            else runCatching { JsonObject(o + ("copias" to Json.parseToJsonElement(noches.readText()).jsonArray)) }.getOrDefault(o)
+        synchronized(leidos) { leidos[archivo.path] = marca to todo }
+        return todo
+    }
+    private data class Marca(val cambio: Long, val largo: Long) { constructor(f: File) : this(f.lastModified(), f.length()) }
+    private companion object { val leidos = HashMap<String, Pair<Marca, JsonObject>>() }
 
     private fun guardar(nuevo: JsonObject) {
         /* copia del día (aparte), salvo en el modo demo: ahí los datos reales ya están guardados aparte */
         if (!real.exists()) runCatching { Historial.anotar(carpeta, archivo) }
         if (archivo.exists()) archivo.copyTo(respaldo, overwrite = true)
-        val tmp = File(archivo.parent, "estado.tmp")
-        tmp.writeText(nuevo.toString())
-        tmp.renameTo(archivo)
+        val copias = nuevo["copias"]
+        if (copias == null) noches.delete()
+        else if (copias !== crudo?.get("copias") || !noches.exists()) escribir(noches, copias.toString())
+        escribir(archivo, (if (copias == null) nuevo else JsonObject(nuevo - "copias")).toString())
         crudo = nuevo
+        synchronized(leidos) { leidos[archivo.path] = Marca(archivo) to nuevo }
         leidoEn = archivo.lastModified()
         /* cada cambio guardado actualiza la copia automática (si está activada), sin depender de la pantalla */
         ctx?.let { c -> runCatching { CopiaAutomatica.programar(c) } }
+    }
+
+    private fun escribir(f: File, texto: String) {
+        val tmp = File(carpeta, "estado.tmp")
+        tmp.writeText(texto)
+        if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
     }
 
     /** Importa una copia .json. Devuelve un mensaje de error o null si salió bien. */
@@ -104,7 +126,10 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     /** Vuelve a cómo estaban los datos ese día. Devuelve un mensaje de error o null si salió bien. */
     fun restaurarDia(dia: String): String? {
         val texto = Historial.leer(carpeta, dia) ?: return "No encontré la copia de ese día."
-        return importar(texto)
+        /* la copia del día no trae las de cada noche (van aparte): se conservan las que hay */
+        val noche = crudo?.get("copias")
+        return importar(if (noche == null) texto else runCatching { val o = Json.parseToJsonElement(texto).jsonObject
+            if (o["copias"] != null) texto else JsonObject(o + ("copias" to noche)).toString() }.getOrDefault(texto))
     }
 
     /** Id nuevo y único: la hora en milisegundos, o uno más que el mayor que ya exista (si dos se guardan en el mismo milisegundo). */
@@ -522,7 +547,7 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
     fun borrarTodo() {
         if (!real.exists()) runCatching { Historial.anotar(carpeta, archivo) }
         if (archivo.exists()) archivo.copyTo(respaldo, overwrite = true)
-        archivo.delete(); crudo = null
+        archivo.delete(); noches.delete(); crudo = null
     }
 
     /** Empezar de cero sin copia (como la introducción de Mi plata). */
@@ -545,6 +570,6 @@ class Almacen(private val carpeta: File, private val ctx: Context? = null) {
 
     /* ---- Modo demo: los datos reales se guardan aparte y vuelven al salir ---- */
     val enDemo: Boolean get() = real.exists()
-    fun entrarDemo(demo: JsonObject) { if (!enDemo && archivo.exists()) archivo.copyTo(real, overwrite = true); guardar(demo) }
+    fun entrarDemo(demo: JsonObject) { if (!enDemo && archivo.exists()) { val o = crudo; if (o != null) escribir(real, o.toString()) else archivo.copyTo(real, overwrite = true) }; guardar(demo) }
     fun salirDemo() { if (real.exists()) { val o = Json.parseToJsonElement(real.readText()).jsonObject; guardar(o); real.delete() } }
 }

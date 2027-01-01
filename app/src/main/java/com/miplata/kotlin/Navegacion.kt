@@ -45,10 +45,38 @@ import com.miplata.kotlin.nucleo.texto
 import com.miplata.kotlin.ui.*
 import kotlinx.coroutines.launch
 
-/* Las pestañas de abajo (Hoy, Plan, Días, Ajustes) y el botón + del medio */
+/* Las pestañas de abajo: Dique, Cobro, Gastos y El año, con Anotar en el medio (DockDique).
+   Hoy, Plan, Días y Ajustes siguen estando: se abren desde "Todo lo demás" (y son las de la demo automática, con BarraAbajo). */
 enum class Pestana(val titulo: String, val icono: ImageVector) {
     HOY("Hoy", Icons.Outlined.Home), PLAN("Plan", Icons.Outlined.ListAlt),
-    DIAS("Días", Icons.Outlined.CalendarMonth), AJUSTES("Ajustes", Icons.Outlined.Settings)
+    DIAS("Días", Icons.Outlined.CalendarMonth), AJUSTES("Ajustes", Icons.Outlined.Settings),
+    DIQUE("Dique", Icons.Outlined.WaterDrop), COBRO("Cobro", Icons.Outlined.CallSplit), GASTOS("Gastos", Icons.Outlined.ReceiptLong),
+    ANIO("El año", Icons.Outlined.BarChart), TODO("Todo lo demás", Icons.Outlined.Apps);
+    /** Las pantallas de siempre: se entra desde las nuevas y se vuelve con la flecha. */
+    val deSiempre get() = this == HOY || this == PLAN || this == DIAS || this == AJUSTES
+}
+
+/** El muelle flotante del dique. */
+@Composable
+fun DockDique(actual: Pestana, alElegir: (Pestana) -> Unit, alSumar: () -> Unit) {
+    val a = aguas()
+    val fondo = if (a.noche) androidx.compose.ui.graphics.Color(0xFF1D4450) else a.papel
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).widthIn(max = 460.dp)
+        .shadow(12.dp, RoundedCornerShape(24.dp)).background(fondo, RoundedCornerShape(24.dp)).padding(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        @Composable fun Boton(p: Pestana) {
+            val si = p == actual
+            Column(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(17.dp)).background(if (si) a.agua else androidx.compose.ui.graphics.Color.Transparent).clickable { alElegir(p) }.padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                val c = if (si) androidx.compose.ui.graphics.Color.White else a.tinta
+                Icon(p.icono, null, Modifier.size(24.dp), tint = c); com.miplata.kotlin.ui.LetraJusta(p.titulo, 13.sp, c, Modifier.fillMaxWidth().padding(horizontal = 2.dp), FontWeight.SemiBold, centro = true)
+            }
+        }
+        Boton(Pestana.DIQUE); Boton(Pestana.COBRO)
+        Box(Modifier.weight(1.35f).heightIn(min = 56.dp).clip(RoundedCornerShape(17.dp)).background(androidx.compose.ui.graphics.Color(0xFFB8442A)).clickable(onClick = alSumar), contentAlignment = Alignment.Center) {
+            com.miplata.kotlin.ui.LetraJusta("Anotar", 16.sp, androidx.compose.ui.graphics.Color.White, Modifier.fillMaxWidth().padding(horizontal = 4.dp), FontWeight.ExtraBold, centro = true) }
+        Boton(Pestana.GASTOS); Boton(Pestana.ANIO)
+    }
 }
 
 @Composable

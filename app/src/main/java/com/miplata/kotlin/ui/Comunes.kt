@@ -31,11 +31,13 @@ object Bordes {
     - "moderno": el rediseño (sombras suaves, barra con puntas redondeadas).
     - "oneui": al estilo Samsung One UI (títulos grandes, tarjetas bien redondeadas, barra flotante tipo píldora). */
 object Estilo {
-    val OPCIONES = listOf("original" to "Original", "moderno" to "Moderno", "oneui" to "One UI", "neobanco" to "Neobanco")
-    var actual by mutableStateOf("moderno")
+    val OPCIONES = listOf("dique" to "El dique", "original" to "Original", "moderno" to "Moderno", "oneui" to "One UI", "neobanco" to "Neobanco")
+    var actual by mutableStateOf("dique")
     fun cargar(ctx: android.content.Context) {
         val p = ctx.getSharedPreferences("apariencia", 0)
-        actual = p.getString("estilo", "moderno") ?: "moderno"
+        /* 15.0: el rediseño entra solo una vez; después manda lo que elijas en Ajustes */
+        if (!p.getBoolean("dique_15", false)) p.edit().putBoolean("dique_15", true).putString("estilo", "dique").apply()
+        actual = p.getString("estilo", "dique") ?: "dique"
         compacto = p.getBoolean("compacto", false)
     }
     /** Modo compacto: todo un poco más chico y con menos aire entre bloques, así entra más en la pantalla. */
@@ -49,7 +51,7 @@ object Estilo {
     /** Neobanco: el estilo de Google Stitch (banco digital, verde menta, letra Plus Jakarta Sans) */
     val neobanco get() = actual == "neobanco"
     /** Título de cada pantalla ("Ajustes", "Plan del período"…) */
-    val tituloPantalla get() = when (actual) { "original" -> 22.sp; "oneui" -> 30.sp; "neobanco" -> 28.sp; else -> 24.sp }
+    val tituloPantalla get() = when (actual) { "original" -> 22.sp; "oneui" -> 30.sp; "neobanco", "dique" -> 28.sp; else -> 24.sp }
     /** Espacio entre bloques */
     val separacion get() = (when (actual) { "original" -> 14.dp; "oneui" -> 18.dp; else -> 16.dp }).compacto()
     val separacionDias get() = (when (actual) { "original" -> 8.dp; "oneui", "neobanco" -> 12.dp; else -> 14.dp }).compacto()
@@ -82,6 +84,9 @@ fun Tarjeta(
     when (Estilo.actual) {
         "original" -> Column(modifier.fillMaxWidth().bordeBloque(22).background(color, RoundedCornerShape(22.dp)).padding(18.dp.compacto()),
             verticalArrangement = Arrangement.spacedBy(8.dp.compacto()), content = contenido)
+        /* El dique: papel crema, sin sombras ni bordes */
+        "dique" -> Column(modifier.fillMaxWidth().bordeBloque(22).background(color, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp.compacto(), vertical = 18.dp.compacto()),
+            verticalArrangement = Arrangement.spacedBy(11.dp.compacto()), content = contenido)
         "oneui" -> {
             val forma = RoundedCornerShape(26.dp)
             Column(modifier.fillMaxWidth().shadow(4.dp, forma, clip = false, ambientColor = Color(0x33192819), spotColor = Color(0x22192819))

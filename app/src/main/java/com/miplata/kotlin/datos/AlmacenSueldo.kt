@@ -106,10 +106,12 @@ internal object AccionesSueldo {
                 com.miplata.kotlin.nucleo.ResumenPeriodo.de(est, com.miplata.kotlin.nucleo.Nucleo.calcular(est, hoy), hoy,
                     o[com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE] as? JsonObject)
             }.getOrNull()
-            val r = com.miplata.kotlin.nucleo.Periodo.iniciar(o, hoy, previo, inicio, fin); terminadas = r.terminadas
+            val r = com.miplata.kotlin.nucleo.Periodo.iniciar(com.miplata.kotlin.nucleo.Dique.alCerrar(o, hoy), hoy, previo, inicio, fin); terminadas = r.terminadas
             /* 🤝 lo que hay que devolverle a Mariela en este período entra en "Pagar al cobrar" */
-            com.miplata.kotlin.nucleo.LeDebo.acomodar(
+            val conDeudas = com.miplata.kotlin.nucleo.LeDebo.acomodar(
                 if (resumen != null) JsonObject(r.estado + (com.miplata.kotlin.nucleo.ResumenPeriodo.CLAVE to resumen.aJson())) else r.estado, hoy)
+            /* 🌊 el ahorro sale primero, antes de repartir el sueldo en los días */
+            com.miplata.kotlin.nucleo.Dique.alEmpezar(conDeudas)
         }
         return terminadas
     } }
