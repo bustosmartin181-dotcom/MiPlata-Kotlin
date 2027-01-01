@@ -74,7 +74,7 @@ private fun hitos(e: EstadoViaje, v: Vacaciones, plata: LaPlata, ps: List<Parada
             p.id == EnElCamino.SALIDA -> Hito(Clase.LUGAR, casa, if (v.tanqueMariela) "tanque lleno, con tarjeta" else "salir con el tanque lleno", "",
                 if (v.tanqueMariela) "El primer tanque va con la tarjeta de crédito de Mariela, antes de salir." else "Lo que le falte al tanque, antes de salir. Sale de los pesos.", p)
             p.id == "usp-ida" -> Hito(Clase.NAFTA, usp, "cargar nafta", m, "Es la última estación antes de la frontera. Sale de los pesos de la cuenta.", p)
-            p.id == "usp-vuelta" -> Hito(Clase.NAFTA, usp, "llenar el tanque", m, "Sale de los pesos de la cuenta. Es un cálculo: si cargan otro monto, lo corrigen acá.", p)
+            p.id == "usp-vuelta" -> Hito(Clase.NAFTA, usp, "cargar lo justo, unos ${Math.round(p.litros)} litros", m, "Sale de los pesos de la cuenta. Es un cálculo: si cargan otro monto, lo corrigen acá.", p)
             p.id == "alla" -> Hito(Clase.NAFTA, "Los Andes", "lo justo de bencina", m, "Lo necesario para llegar a $usp. En efectivo, en pesos chilenos.", p)
             else -> Hito(Clase.PEAJE, p.titulo.removePrefix("Peaje "), if (p.moneda == "ARS") "peaje, en pesos" else "peaje", m,
                 p.detalle.trimEnd('.') + (if (p.detalle.isBlank()) "" else ". ") + "En efectivo" + if (p.moneda == "ARS") "." else ", en pesos chilenos.", p)

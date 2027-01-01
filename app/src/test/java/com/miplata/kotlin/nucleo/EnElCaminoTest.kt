@@ -22,8 +22,10 @@ class EnElCaminoTest {
         assertEquals("usp-ida", p[1].id)
         assertEquals("usp-vuelta", p.last().id)
         val plan = v.planCarga!!
-        /* los litros de Argentina suman lo mismo que el plan */
-        assertEquals(plan.litrosAca, p.filter { it.tipo == EnElCamino.Tipo.NAFTA && it.moneda == "ARS" }.sumOf { it.litros }, 0.01)
+        /* a la vuelta, en Uspallata, se carga lo justo para llegar a casa: no hace falta llenar */
+        val justo = p.last().litros
+        assertTrue(justo >= plan.aCasa && justo < plan.aCasa + 1)
+        assertEquals(plan.hastaUltima, p[1].litros, 0.01)
         assertTrue(p.any { it.tipo == EnElCamino.Tipo.PEAJE && !it.vuelta })
         assertTrue(p.any { it.tipo == EnElCamino.Tipo.PEAJE && it.vuelta })
         val idIda = p.indexOfFirst { it.id == "usp-ida" }
