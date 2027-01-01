@@ -74,7 +74,7 @@ object Nucleo {
                 if (i >= d0) x.amt / max(1, dias - d0) else 0.0
             }
         }
-        val presupuestoDia: (Int) -> Double = { i -> if (recal != null && i >= recal.day!!) recal.base + (recal.ext?.let { extra(i) - it } ?: 0.0) else base + extra(i) }
+        val presupuestoDia: (Int) -> Double = { i -> if (recal != null && i >= recal.day!!) recal.base + (if (i == recal.day) recal.ya else 0.0) + (recal.ext?.let { extra(i) - it } ?: 0.0) else base + extra(i) }
 
         fun idxDe(e: Movimiento) = Fechas.dia(e.date) - inicio
         fun gastado(a: Long, b: Long) = S.spent.filter { it.cuentaEnDia && idxDe(it) in a..b }.sumOf { it.amt }
@@ -171,7 +171,7 @@ object Nucleo {
             var arrastre = 0.0
             var aportesAcum = 0.0
             for (i in 0 until dias) {
-                if (recal != null && i == recal.day) arrastre = 0.0
+                if (recal != null && i == recal.day) { arrastre = 0.0; if (!recal.obj) repartoSobra.clear() }   // lo que sobró antes ya está adentro de la base nueva
                 val sin = presupuestoDia(i) + (extraRetiro[i] ?: 0.0) + (repartoSobra[i] ?: 0.0)
                 val presupuesto = if (i <= hoyIdx + 1) sin + arrastre else sin
                 val gasto = gastoDiario(i)
@@ -233,7 +233,7 @@ object Nucleo {
             val fs = mutableListOf<Fila>()
             var arrastre = 0.0
             for (i in 0 until dias) {
-                if (recal != null && i == recal.day) arrastre = 0.0
+                if (recal != null && i == recal.day) { arrastre = 0.0; if (!recal.obj) reparto.clear() }   // lo que sobró antes ya está adentro de la base nueva
                 val sin = presupuestoDia(i) + (reparto[i] ?: 0.0)
                 val presupuesto = if (i <= hoyIdx + 1) sin + arrastre else sin
                 val gasto = gastoDiario(i)

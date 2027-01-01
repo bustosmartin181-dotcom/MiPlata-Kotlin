@@ -44,8 +44,8 @@ fun HojaEmpezarDeHoy(S: Estado, c: Calculo, alCerrar: () -> Unit, alEmpezar: (Li
             }
         }
 
-        Titulo("2. Lo que ya tiene dueño")
-        Tarjeta(color = k.verdeClaro) {
+        if (v.tengo > 0) Titulo("2. Lo que ya tiene dueño")
+        if (v.tengo > 0) Tarjeta(color = k.verdeClaro) {
             Renglon("Tenés hoy", dinero(v.tengo))
             if (v.fijosSinPagar >= 1) Renglon("− Gastos importantes sin pagar", dinero(v.fijosSinPagar), negrita = false)
             if (v.planesSinPagar >= 1) Renglon("− Mis planes sin pagar", dinero(v.planesSinPagar), negrita = false)
@@ -53,14 +53,16 @@ fun HojaEmpezarDeHoy(S: Estado, c: Calculo, alCerrar: () -> Unit, alEmpezar: (Li
             HorizontalDivider(color = k.linea)
             Renglon("Libre hasta el cobro (${Fechas.diaYMes(v.cobro)})", dinero(v.libre), colorDer = if (v.alcanza) k.verde else k.rojo)
         }
-        if (v.fijosSinPagar >= 1) Text("Si algún gasto importante ya lo pagaste, marcalo pagado en Plan antes de seguir: si no, se descuenta dos veces.",
+        if (v.tengo > 0 && v.fijosSinPagar >= 1) Text("Si algún gasto importante ya lo pagaste, marcalo pagado en Plan antes de seguir: si no, se descuenta dos veces.",
             color = k.suave, fontSize = 13.sp)
 
-        Titulo("3. ¿Te alcanza?")
-        if (v.alcanza) {
+        if (v.tengo > 0) Titulo("3. ¿Te alcanza?")
+        if (v.alcanza && v.tengo > 0) {
             Text("Sí: podés gastar ${dinero(v.porDia)} por día", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = k.verde)
             Text("durante ${v.faltan} día${if (v.faltan == 1) "" else "s"} (contando hoy).", color = k.texto)
             if (v.gastoHoy >= 1) Text("Hoy ya anotaste ${dinero(v.gastoHoy)}: para hoy te quedan ${dinero(v.porDia - v.gastoHoy)}.", color = k.suave, fontSize = 13.sp)
+        } else if (v.tengo <= 0) {
+            Text("Estás en ${dinero(0.0)} hasta que cobres, el ${Fechas.diaYMes(v.cobro)}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = k.texto)
         } else {
             Text("No te alcanza: te faltan ${dinero(-v.libre)}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = k.rojo)
             Text("Lo que tenés no cubre los gastos importantes que te quedan. Revisá si alguno se puede pasar al mes que viene o cubrir con el aguinaldo.",
@@ -69,7 +71,7 @@ fun HojaEmpezarDeHoy(S: Estado, c: Calculo, alCerrar: () -> Unit, alEmpezar: (Li
 
         Text("Tus gastos viejos no se borran: quedan en el historial. Lo apartado (aguinaldo, vacaciones) no se toca. Desde hoy, anotá cada gasto.",
             color = k.suave, fontSize = 13.sp)
-        Button(onClick = { confirmar = true }, enabled = v.tengo > 0, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Empezar de hoy") }
+        Button(onClick = { confirmar = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (v.tengo > 0) "Empezar de hoy" else "No tengo nada hasta que cobre") }
     }
     if (confirmar) AlertDialog(onDismissRequest = { confirmar = false }, title = { Text("¿Empezar de hoy?") },
         text = { Text("Tus cuentas quedan con lo que pusiste y desde hoy cada día vale ${dinero(maxOf(0.0, v.porDia))}. " +

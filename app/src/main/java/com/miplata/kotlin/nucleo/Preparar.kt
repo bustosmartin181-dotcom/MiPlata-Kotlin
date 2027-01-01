@@ -17,6 +17,8 @@ object Preparar {
                     val duda: Boolean = false, val pagado: Boolean = false)
     /** Un gasto que se agrega desde la lista. */
     const val NUEVO = -1
+    /** Los anotados para pagar una sola vez en el próximo cobro: el primero es -10, el segundo -11… */
+    private const val UNA_VEZ = -10
 
     private fun items(o: JsonObject) = (o["items"] as? JsonArray).orEmpty()
     private fun cuota(i: JsonObject): Pair<Int, Int>? = (i["q"] as? JsonObject)?.let { it["actual"].num().toInt() to it["total"].num().toInt() }?.takeIf { it.second > 1 }
@@ -42,8 +44,14 @@ object Preparar {
                 sube != null -> "con el aumento por inflación"
                 i["v"].verdadero() -> "cambia cada mes: revisá el monto"
                 else -> ""
-            }, i[DUDA].verdadero())
-        }
+            }.let { t -> grupoDe(i, q?.let { it.first + 1 }, t) }, i[DUDA].verdadero())
+        } + (o["proximos"] as? JsonArray).orEmpty().mapIndexedNotNull { k, e -> (e as? JsonObject)?.let { Fila(UNA_VEZ - k, it["n"].texto()?.ifBlank { null } ?: "Gasto", it["a"].num(), true, false, "solo este mes") } }
+    }
+    /** "GOcuotas, cuota 2 de 3, vence el 8/1" */
+    private fun grupoDe(i: JsonObject, n: Int?, t: String): String {
+        val g = i[Compras.GRUPO].texto() ?: return t
+        val v = n?.let { Compras.vence(i, it) }
+        return listOfNotNull(g, t, v?.let { "vence el ${it.dayOfMonth}/${it.monthValue}" }).joinToString(", ")
     }
 
     /** Los gastos del período que está corriendo, para corregirlos cuando haga falta. */
@@ -52,7 +60,7 @@ object Preparar {
         if (i["dique"].verdadero() || LeDebo.idsDelItem(i).isNotEmpty() || i["vac"] != null) return@mapIndexedNotNull null
         val q = cuota(i); val a = i["a"].num(); val prox = i["prox"].num(); val va = a > 0 || prox <= 0
         Fila(k, i["n"].texto()?.ifBlank { null } ?: "Gasto", if (a > 0) a else prox, va, q != null || (i["f"] as? JsonPrimitive)?.booleanOrNull != false,
-            listOfNotNull(q?.let { "cuota ${it.first} de ${it.second}" }, if (!va) "este mes no va" else if (i["p"].verdadero()) "pagado" else "falta pagar").joinToString(", "),
+            listOfNotNull(q?.let { grupoDe(i, it.first, "cuota ${it.first} de ${it.second}") }, if (!va) "este mes no va" else if (i["p"].verdadero()) "pagado" else "falta pagar").joinToString(", "),
             i[DUDA].verdadero(), va && i["p"].verdadero())
     }
 
@@ -110,7 +118,8 @@ object Preparar {
         /* lo agregado: si se repite es un gasto más (hoy en cero, desde el cobro con su monto); si no, va a "una sola vez" */
         val agregados = filas.filter { it.indice == NUEVO && it.va && it.monto > 0 }
         val mas = agregados.filter { it.seRepite }.map { f -> JsonObject(nuevo(f, 0.0, true) + ("prox" to num(f.monto))) }
-        val unaVez = (o["proximos"] as? JsonArray).orEmpty() + agregados.filter { !it.seRepite }.map { JsonObject(mapOf("n" to JsonPrimitive(it.nombre), "a" to num(it.monto))) }
+        val unaVez = (o["proximos"] as? JsonArray).orEmpty().mapIndexedNotNull { k, e -> val f = porIndice[UNA_VEZ - k]
+            if (f == null) e else if (!f.va || f.monto <= 0) null else JsonObject((e as JsonObject) + ("a" to num(f.monto))) } + agregados.filter { !it.seRepite }.map { JsonObject(mapOf("n" to JsonPrimitive(it.nombre), "a" to num(it.monto))) }
         return JsonObject(o + mapOf("items" to JsonArray(l + mas), "proximos" to JsonArray(unaVez), CLAVE to JsonObject(mapOf("para" to (o["end"] ?: JsonNull), "s" to num(sueldo)))))
     }
 

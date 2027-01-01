@@ -43,7 +43,7 @@ data class Dique(
 
     data class Cuota(val indice: Int, val nombre: String, val monto: Double, val actual: Int, val total: Int, val pagada: Boolean,
                      /** Mes de la última cuota ("2027-06"). */
-                     val ultimo: String, val alDique: Boolean) {
+                     val ultimo: String, val alDique: Boolean, val grupo: String? = null) {
         /** Cuántas faltan pagar, contando la de este período si no está paga. */
         val faltan: Int get() = total - actual + if (pagada) 0 else 1
         val libera: String get() = YearMonth.parse(ultimo).plusMonths(1).toString()
@@ -169,7 +169,7 @@ data class Dique(
 
         /** Justo DESPUÉS de empezar el período: el ahorro sale primero. */
         fun alEmpezar(viejo: JsonObject): JsonObject {
-            val o = Preparar.alEmpezar(viejo[SIN_SOBRAS]?.let { JsonObject(viejo - SIN_SOBRAS + mapOf("fondoPrev" to it, "rendPrev" to num(0.0))) } ?: viejo)
+            val o = Preparar.alEmpezar(Compras.alEmpezar(viejo[SIN_SOBRAS]?.let { JsonObject(viejo - SIN_SOBRAS + mapOf("fondoPrev" to it, "rendPrev" to num(0.0))) } ?: viejo))
             val d = desde(o)
             return if (!d.on || d.entra <= 0) o else separar(o, d.entra, null)
         }
@@ -201,7 +201,7 @@ data class Dique(
         fun cuotas(S: Estado): List<Cuota> = S.items.withIndex().mapNotNull { (i, it) ->
             val q = it.q?.takeIf { q -> q.total > 1 } ?: return@mapNotNull null
             Cuota(i, it.n.ifBlank { "Gasto en cuotas" }, it.a.takeIf { a -> a > 0 } ?: it.extra["prox"].num(), q.actual, q.total, it.p,
-                YearMonth.parse(S.start.take(7)).plusMonths((q.total - q.actual).coerceAtLeast(0).toLong()).toString(), it.extra[AL_DIQUE].verdadero())
+                YearMonth.parse(S.start.take(7)).plusMonths((q.total - q.actual).coerceAtLeast(0).toLong()).toString(), it.extra[AL_DIQUE].verdadero(), Compras.grupo(it))
         }
 
         /** Gastos que por el nombre parecen la tarjeta Naranja y nunca se cargaron en cuotas. */
@@ -214,7 +214,7 @@ data class Dique(
             val con = S.items.filter { !esDelDique(it) && it.a > 0 }.map { it to (it.n.ifBlank { "Gasto" } to it.a) }
             fun enCuotas(i: Item) = (i.q?.total ?: 0) > 1
             return Reparto(S.start, c.dias, separado(S),
-                cuotas = con.filter { enCuotas(it.first) }.map { it.second },
+                cuotas = con.filter { enCuotas(it.first) }.groupBy { Compras.grupo(it.first) ?: it.second.first }.map { (n, l) -> n to redondear2(l.sumOf { it.second.second }) },
                 fijos = con.filter { !enCuotas(it.first) && it.first.f != false }.map { it.second },
                 unaVez = con.filter { !enCuotas(it.first) && it.first.f == false }.map { it.second },
                 planes = S.planes.filter { it.activo && !it.fin }.sumOf { it.cuota }, libre = c.disp)

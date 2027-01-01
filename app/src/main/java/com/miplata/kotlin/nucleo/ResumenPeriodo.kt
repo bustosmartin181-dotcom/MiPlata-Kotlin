@@ -42,7 +42,7 @@ data class ResumenPeriodo(
             val cats = gastos.groupBy { it.cat?.takeIf { c -> c.isNotBlank() } ?: "Sin categoría" }
                 .map { (k, l) -> k to l.sumOf { it.amt } }.sortedByDescending { it.second }
             return ResumenPeriodo(S.start, S.end, gastos.sumOf { it.amt }, c.saldo,
-                if (c.fondo.activo) c.fondo.ahorroPeriodo else null, sinGastos, dias,
+                if (c.fondo.activo && !Dique.sinDatos(S, hoy)) c.fondo.ahorroPeriodo else null, sinGastos, dias,
                 porDia.maxByOrNull { it.value }?.toPair(), cats,
                 (anterior?.get("gastado") as? JsonPrimitive)?.doubleOrNull)
         }

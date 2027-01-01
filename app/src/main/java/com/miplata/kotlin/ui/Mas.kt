@@ -67,6 +67,9 @@ fun TarjetaCierres(copias: List<String>, alRestaurar: (Int) -> Unit) {
 
 /* ---------- Novedades por versión ---------- */
 val NOVEDADES = listOf(
+    "15.1" to listOf("🛍️ GOcuotas: todas las compras juntas, cada una con su nombre, su cuota y su vencimiento. Avisa dos días antes y el mismo día",
+        "⚙️ Los Ajustes, a un toque desde el dique", "0️⃣ Si te quedaste sin plata, todo en $0 hasta que cobres, sin números inventados",
+        "📥 Un link puede traer tus datos listos: se suman sin tocar lo que ya pusiste", "✏️ Lo de una sola vez también se cambia en la lista del mes"),
     "15.0" to listOf("🌊 Mi plata nueva, con El dique: en cada cobro el ahorro sale primero, antes de repartir el sueldo en los días. El dique es tu fondo de ahorro de siempre (la Reserva), ahora con un objetivo",
         "💧 Cobro: el sueldo como un río. Movés cuánto separar y ves al toque cuánto te queda por día. También lo que se paga una sola vez",
         "📋 Los gastos del mes ya vienen puestos: cambiás montos, sacás o agregás, antes y después de cobrar. Si no sabés un monto, lo marcás a confirmar",

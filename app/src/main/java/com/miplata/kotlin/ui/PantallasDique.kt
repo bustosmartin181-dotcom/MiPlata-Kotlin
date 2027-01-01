@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +42,7 @@ class AccionesDique(
     val sacar: () -> Unit,
     val cuota: (Int?) -> Unit,                        // abrir la hoja de cuotas (null = una compra nueva)
     val cuotaAlDique: (Int, Boolean) -> Unit,
+    val compra: (Int?) -> Unit,                       // una compra de GOcuotas (null = una nueva)
     val tope: (String) -> Unit,
     val unaVez: (List<Pair<String, Double>>) -> Unit, // gastos de una sola vez del próximo cobro
     val agregarUnaVez: () -> Unit,
@@ -97,6 +100,7 @@ fun PantallaDique(S: Estado, o: JsonObject, c: Calculo, a: AccionesDique, taller
                     Letra(if (d.on) d.nombre else "Mi plata", 17.sp, g.tinta, Modifier.weight(1f).then(if (d.on) Modifier.clickable(onClick = a.configurar) else Modifier), FontWeight.SemiBold, 1)
                     if (S.ocultar) TextButton(onClick = { a.abrir("ojo") }) { Letra(if (Privacidad.oculto) "Ver" else "Ocultar", 16.sp, g.tinta, peso = FontWeight.ExtraBold) }
                     TextButton(onClick = { a.ir("todo") }) { Letra("Todo lo demás", 16.sp, g.tinta, peso = FontWeight.ExtraBold) }
+                    IconButton(onClick = { a.ir("ajustes") }) { Icon(Icons.Outlined.Settings, "Ajustes", Modifier.size(28.dp), tint = g.tinta) }
                 }
                 LetraJusta(dinero(hay), 46.sp, g.tinta, peso = FontWeight.ExtraBold)
                 Letra(if (d.on) "guardados en el dique. " + cuando(o, d, hoy, hay) else "guardados. Elegí para qué ahorrás y la app lo separa antes de repartir el sueldo.", 18.sp, g.tinta, peso = FontWeight.SemiBold)
@@ -106,7 +110,12 @@ fun PantallaDique(S: Estado, o: JsonObject, c: Calculo, a: AccionesDique, taller
         }
         PasosDeArranque(S, o, a)
         val dias = remember(o, hoy) { Preparar.diasSinAnotar(S, hoy) }
-        if (Dique.sinDatos(S, hoy)) { if (hoy < S.end) SinAnotar(S, o, dias, a) } else Column(Modifier.fillMaxWidth().background(g.agua).clickable(onClickLabel = "Ver día por día") { a.ir("dias") }.padding(horizontal = 18.dp, vertical = 18.dp)) {
+        if (EnCero.es(S, c) && hoy < S.end) Column(Modifier.fillMaxWidth().background(g.agua).padding(18.dp)) {
+            Letra("Hasta que cobres", 24.sp, g.sobreAgua, peso = FontWeight.ExtraBold)
+            LetraJusta(dinero(0.0), 56.sp, g.sobreAgua, peso = FontWeight.ExtraBold)
+            Letra("Cobrás el ${diaLargo(S.end)}. Ese día arrancás limpio, con todo ya separado.", 16.sp, g.espuma, Modifier.padding(top = 4.dp, bottom = 14.dp))
+            BotonDique("Me entró plata", Tono.ARENA) { a.abrir("empezar") }
+        } else if (Dique.sinDatos(S, hoy)) { if (hoy < S.end) SinAnotar(S, o, dias, a) } else Column(Modifier.fillMaxWidth().background(g.agua).clickable(onClickLabel = "Ver día por día") { a.ir("dias") }.padding(horizontal = 18.dp, vertical = 18.dp)) {
             Letra(if (pasado) "Hoy te pasaste" else "Hoy podés gastar", 24.sp, g.sobreAgua, peso = FontWeight.ExtraBold)
             LetraJusta(dinero(Math.abs(c.quedaHoy)), 56.sp, if (pasado) Color(0xFFFFB9A3) else g.sobreAgua, Modifier.padding(bottom = 8.dp), FontWeight.ExtraBold)
             BarraAgua(if (presupuesto > 0) (c.quedaHoy / presupuesto).toFloat() else 0f, g.hondo, g.claro)
@@ -135,7 +144,10 @@ fun PantallaDique(S: Estado, o: JsonObject, c: Calculo, a: AccionesDique, taller
             if (Volvimos.sePuede(o, hoy) && Volvimos.cargado(o) == null && Volvimos.mariela(S) > 0)
                 Linea("¿Volvió plata del viaje?", "Cubre primero lo que le devolvés a Mariela", "Cargar") { a.abrir("volvimos") }
             Preparar.dudas(S).let { l -> if (l.isNotEmpty()) Linea("Montos a confirmar", l.joinToString(", ") { it.n }, "Ver") { a.mes(false) } }
-            Dique.cuotas(S).sortedBy { it.ultimo }.take(3).forEach { q ->
+            val compras = Compras.de(S).filter { !it.terminada }
+            compras.groupBy { it.grupo }.forEach { (n, l) -> val v = l.first().vence; val ya = l.filter { it.vence == v }
+                Linea(n, "Vence el ${Fechas.diaYMes(v)}: " + ya.joinToString(", ") { it.nombre } + if (l.size > ya.size) ". Después, ${l[ya.size].nombre} el ${Fechas.diaYMes(l[ya.size].vence)}" else "", dinero(ya.sumOf { it.monto })) { a.ir("gastos") } }
+            Dique.cuotas(S).filter { it.grupo == null }.sortedBy { it.ultimo }.take(3).forEach { q ->
                 Linea(q.nombre, "Cuota ${q.actual} de ${q.total}, termina en ${Dique.nombreMes(q.ultimo, anioVista(o))}", dinero(q.monto)) { a.ir("gastos") } }
             LeDebo.pendientes(o).filter { it.monto > 0 }.let { l -> if (l.isNotEmpty()) Linea("Devolverle a Mariela", "vence el ${Fechas.diaYMes(l.first().vence.ifEmpty { cobro })}", dinero(l.sumOf { it.monto })) { a.ir("plan") } }
             deudas(S).filter { it.monto > 0 }.let { l -> if (l.isNotEmpty() && Secciones.prendida("medeben")) Linea("Te deben", if (l.size == 1) "una cosa anotada" else "${l.size} cosas anotadas", dinero(l.sumOf { it.monto })) { a.ir("hoy") } }
@@ -291,10 +303,19 @@ private fun Redondo(t: String, que: String, alTocar: () -> Unit) {
 @Composable
 fun PantallaGastos(S: Estado, o: JsonObject, a: AccionesDique, taller: Taller = Taller()) {
     val g = aguas(); val d = Dique.desde(o); val anio = anioVista(o)
-    val cuotas = Dique.cuotas(S).sortedBy { it.ultimo }
+    val cuotas = Dique.cuotas(S).filter { it.grupo == null }.sortedBy { it.ultimo }; val grupos = Compras.de(S).groupBy { it.grupo }
     Pantalla(g.papel) {
         Spacer(Modifier.fillMaxWidth().background(g.cieloMedio).statusBarsPadding())
         Dique.naranjaSinCuotas(S)?.let { k -> AvisoDique("${S.items[k].n} no dice cuántas cuotas le quedan", "Ponela en cuotas y la app sabe cuándo termina y qué hacer con esa plata después.", "Ponerla en cuotas") { a.cuota(k) } }
+        grupos.forEach { (n, l) ->
+            val vivas = l.filter { !it.terminada }; val faltan = vivas.sumOf { it.faltan }
+            Papel("$n: " + when (faltan) { 0 -> "todo pagado"; 1 -> "te queda 1 cuota"; else -> "te quedan $faltan cuotas" },
+                if (vivas.isEmpty()) "No debés nada." else "${if (vivas.size == 1) "En una compra" else "En ${vivas.size} compras"}. En total faltan ${dinero(vivas.sumOf { it.falta })}.") {
+                l.forEach { c -> Linea(c.nombre + if (c.que.isNotEmpty()) " (${c.que})" else "", if (c.terminada) "Terminada" else "Cuota ${c.proxima} de ${c.total}, vence el ${Fechas.diaYMes(c.vence)}. Tocá para cambiarla", dinero(c.monto)) { a.compra(c.indice) } }
+                vivas.maxOfOrNull { it.venceCuota(it.total) }?.let { u -> Letra("La última vence el ${Fechas.diaYMes(u)}.", 15.sp, g.sub, Modifier.padding(top = 12.dp)) }
+                BotonDique("Agregar una compra", Tono.SOL, Modifier.fillMaxWidth().padding(top = 10.dp)) { a.compra(null) }
+            }
+        }
         cuotas.forEach { q ->
             Papel("${q.nombre}: " + when (q.faltan) { 0 -> "terminada"; 1 -> "te queda 1 cuota"; else -> "te quedan ${q.faltan} cuotas" },
                 "Plan de ${q.total} cuotas. La última es en ${Dique.nombreMes(q.ultimo, anio)}.") {
@@ -323,7 +344,8 @@ fun PantallaGastos(S: Estado, o: JsonObject, a: AccionesDique, taller: Taller = 
                 }
             }
             Linea("Gastos fijos del mes", "Cambiar montos, sacar o agregar", dinero(S.items.filter { !Dique.esDelDique(it) }.sumOf { it.a })) { a.mes(false) }
-            BotonDique("Agregar una compra en cuotas", Tono.ARENA, Modifier.fillMaxWidth().padding(top = 8.dp)) { a.cuota(null) }
+            if (Compras.GOCUOTAS !in grupos) BotonDique("Agregar una compra de ${Compras.GOCUOTAS}", Tono.ARENA, Modifier.fillMaxWidth().padding(top = 8.dp)) { a.compra(null) }
+            BotonDique("Agregar otra compra en cuotas", Tono.ARENA, Modifier.fillMaxWidth().padding(top = 8.dp)) { a.cuota(null) }
         }
         Box(Modifier.fillMaxWidth().background(g.agua).padding(horizontal = 12.dp, vertical = 14.dp)) { TarjetaGastosYEntradas(S, a.tocar, taller, a.persona) }
     }
